@@ -9,6 +9,8 @@
     "key_env": "ANTHROPIC_AUTH_TOKEN",
     "default_model": "opus",
     "quota_by_model": false,
+    "efforts": ["low", "medium", "high"],
+    "effort_mode": "slash",
     "models": [
       {"id": "opus", "name": "opus · 自动（跟随 Claude Code 默认）"},
       {"id": "sonnet", "name": "sonnet · 自动（跟随 Claude Code 默认）"},
@@ -135,6 +137,8 @@
     "default_model": null,
     "models": [],
     "quota_by_model": true,
+    "efforts": ["low", "medium", "high"],
+    "effort_mode": "model_suffix",
     "model_families": {"gemini": ["gemini-"], "claude": ["claude-"]},
     "extra_env": {},
     "tips": "用 Google 账号登录 agy；额度按 5 小时窗口刷新，用完可把任务转交给其它会话。"
@@ -148,6 +152,8 @@
     "needs_key": false,
     "key_env": null,
     "default_model": "gpt-6.3-astra",
+    "efforts": ["low", "medium", "high"],
+    "effort_mode": "codex_config",
     "models": [
       "gpt-6.3-astra",
       "gpt-6.2-astra",

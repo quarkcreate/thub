@@ -1547,5 +1547,10 @@
   "当前系统不支持内嵌终端，已切回原始屏幕": "This system does not support the embedded terminal; showing the raw screen instead",
   "终端连接超时，已切回原始屏幕": "The terminal connection timed out; showing the raw screen instead",
   "会话 {} 没有对应的 tmux 窗口": "Session {} has no corresponding tmux window",
-  "排队发送": "Queue send"
+  "排队发送": "Queue send",
+  "思考强度": "Reasoning effort",
+  "思考强度：{}": "Reasoning effort: {}",
+  "低": "Low",
+  "中": "Medium",
+  "高": "High"
 }

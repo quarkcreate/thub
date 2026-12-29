@@ -2412,7 +2412,8 @@ def state(refresh_agy_usage=False, poll_agy_usage=False):
             ask_raw_sig = _ask_raw_sig_for(n, a.get("kind"), ask_choice)
         started = bool(running) or _agent_started(n, a)
         row = {"name": n, "kind": a["kind"], "provider": a.get("provider"),
-               "model": a.get("model") or _t("默认"), "role": a.get("role", ""),
+               "model": a.get("model") or _t("默认"), "effort": a.get("effort") or "",
+               "role": a.get("role", ""),
                "cwd": a.get("cwd"), "session": (a.get("session_id") or "")[:8], "st": st, "status_label": label,
                "started": started,
                "menu": bool(menu_sig) and st != "ask", "menu_sig": menu_sig if st != "ask" else "",
@@ -2610,6 +2611,7 @@ def _sidebar_project(pname, meta, pending, deliverd, with_agents=False):
                 boss_status_label = label
             row = {"name": n, "st": st, "status_label": label, "boss": n == reg.get("boss"),
                    "kind": a.get("kind") or "", "model": a.get("model") or _t("默认"),
+                   "effort": a.get("effort") or "",
                    "switch_suspect": a.get("switch_suspect") or "",
                    "switch_unconfirmed": bool(a.get("switch_unconfirmed")), "undelivered": undelivered(n, st)}
             if a.get("label"):
@@ -3143,7 +3145,7 @@ def _action_unlocked(d):
     invalidate_pending_cache()
     act, n = d.get("act"), d.get("name", "")
     agent_acts = {"send", "key", "approve", "deny", "boss", "stop", "role",
-                  "ignore_switch", "model_switch", "quota-auto-resume"}
+                  "ignore_switch", "model_switch", "model", "quota-auto-resume"}
     if ((act in agent_acts or (act == "up" and n)) and not known_agent(n)):
         return _t("没有会话 {}（可能已改名/删除）", n)
     if act == "send":
@@ -3297,12 +3299,14 @@ def _action_unlocked(d):
         return out
     if act == "ignore_switch":
         return sh(HUB, "model", n, "--ignore", timeout=20)
-    if act == "model_switch":
+    if act in ("model_switch", "model"):
         args = [HUB, "model", n]
         if d.get("provider"):
             args += ["--provider", str(d["provider"])]
         if d.get("model"):
             args += ["--model", str(d["model"])]
+        if "effort" in d and d.get("effort") is not None:
+            args += ["--effort", str(d.get("effort") or "")]
         return sh(*args, timeout=60)
     if act == "task_add":
         out = sh(HUB, "task", "add", d["title"], *(["--to", d["to"]] if d.get("to") else []),

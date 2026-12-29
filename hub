@@ -1222,11 +1222,45 @@ def _screen_input_matches_entry(screen, entry, allow_placeholder=False):
     return False
 
 
+UNRECOGNIZED_CMD_RE = re.compile(r"Unrecognized command", re.I)
+
+
+def _unrecognized_line(text):
+    clean = _strip_ansi(text or "")
+    m = UNRECOGNIZED_CMD_RE.search(clean)
+    if not m:
+        return ""
+    line = clean[m.start():].splitlines()[0].strip()
+    return line[:200] or "Unrecognized command"
+
+
+def _entry_unrecognized(entry, *screens):
+    if not (entry.get("input_pending") or entry.get("enter_stuck") or entry.get("sent_ts")
+            or int(entry.get("tries") or 0) > 0):
+        return ""
+    for text in screens:
+        line = _unrecognized_line(text)
+        if not line:
+            continue
+        if entry.get("input_pending") or entry.get("enter_stuck") or entry.get("sent_ts"):
+            return line
+        cmd = (str(entry.get("text") or "").strip().split() or [""])[0]
+        if cmd.startswith("/") and cmd in _strip_ansi(text or ""):
+            return line
+    return ""
+
+
 def _post_enter_check(to, entry, allow_placeholder=False):
     """回车后看屏幕：留在输入框且条件满足才补按一次回车；仍不在就阻止重复粘贴。"""
     if ENTER_SETTLE_SEC > 0:
         time.sleep(ENTER_SETTLE_SEC)
     screen = _capture_input(to, 500)
+    if not _screen_input_matches_entry(screen, entry, allow_placeholder=allow_placeholder):
+        unrec = _unrecognized_line(screen)
+        if unrec:
+            entry["last_error"] = _t("终端报错：{}", unrec)
+            entry["last_error_ts"] = NOW()
+            return "unrecognized"
     if _screen_has_blocking_dialog(screen):
         if _screen_input_matches_entry(screen, entry, allow_placeholder=allow_placeholder):
             entry["input_pending"] = True
@@ -1256,6 +1290,11 @@ def _post_enter_check(to, entry, allow_placeholder=False):
     if ENTER_SETTLE_SEC > 0:
         time.sleep(ENTER_SETTLE_SEC)
     screen2 = _capture_input(to, 500)
+    unrec = _unrecognized_line(screen2)
+    if unrec:
+        entry["last_error"] = _t("终端报错：{}", unrec)
+        entry["last_error_ts"] = NOW()
+        return "unrecognized"
     if _screen_has_blocking_dialog(screen2):
         if _screen_input_matches_entry(screen2, entry, allow_placeholder=allow_placeholder):
             entry["input_pending"] = True
@@ -1462,6 +1501,24 @@ def _inbox_clear_fields(to, eid, keys):
             if changed:
                 inbox_write(to, es)
             return changed
+    return False
+
+
+def _inbox_fail_entry(to, eid, error):
+    """把卡死的投递项标 failed，同时清掉回车卡死/发送中标记，放行后面排队的消息。"""
+    with inbox_locked():
+        es = inbox_read(to)
+        for e in es:
+            if e.get("id") != eid:
+                continue
+            e["status"] = "failed"
+            e["last_error"] = str(error or "")[:500]
+            e["last_error_ts"] = NOW()
+            for k in ("input_pending", "enter_stuck", "enter_retries", "enter_cleared",
+                      "sending_since", "sending_ts", "sending_at", "sending_recovered_at"):
+                e.pop(k, None)
+            inbox_write(to, es)
+            return True
     return False
 
 
@@ -1967,6 +2024,26 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                 if (e.get("enter_cleared") and not input_has
                         and not _screen_has_blocking_dialog(tail_screen)):
                     found = True
+                # enter_stuck 重试超限或终端明确报 Unrecognized command：标 failed、清标记，放行后续队列
+                unrec = "" if found else _entry_unrecognized(e, tail_screen, screen_now)
+                stuck_limit = ((e.get("input_pending") or e.get("enter_stuck")) and not found
+                               and (int(e.get("enter_retries") or 0) >= 3
+                                    or int(e.get("tries") or 0) >= max_tries))
+                if unrec or stuck_limit:
+                    if unrec:
+                        err = _t("终端报错：{}", unrec)
+                    else:
+                        err = _t("回车重试 {} 次仍未送达，已标为失败",
+                                 max(int(e.get("enter_retries") or 0), int(e.get("tries") or 0)))
+                    _inbox_fail_entry(to, e["id"], err)
+                    e["status"] = "failed"; e["last_error"] = err; e["last_error_ts"] = NOW()
+                    for k in ("input_pending", "enter_stuck", "enter_retries", "enter_cleared"):
+                        e.pop(k, None)
+                    _clear_inflight(to, e["id"])
+                    changed = True
+                    results.append((e["id"], "failed", to))
+                    log(f"投递卡死标失败 {e['id']} -> {to}: {err}")
+                    continue
                 # 1.1.17 崩溃/超时恢复后：消息仍在输入框且条件安全时才补按一次回车，不重粘
                 if (st != "menu" and e.get("sent_ts") and not found and input_has and not e.get("enter_retries")
                         and not e.get("input_pending") and not e.get("enter_stuck")):
@@ -2135,7 +2212,16 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                                     ("enter_retries", "enter_cleared", "input_pending", "enter_stuck",
                                      "last_error", "last_error_ts")
                                     if k in e}
-                    if post_state == "retry_cleared":
+                    if post_state == "unrecognized":
+                        err = e.get("last_error") or _t("终端报错：Unrecognized command")
+                        _inbox_fail_entry(to, e["id"], err)
+                        e["status"] = "failed"; e["last_error"] = err; e["last_error_ts"] = NOW()
+                        for k in ("input_pending", "enter_stuck", "enter_retries", "enter_cleared"):
+                            e.pop(k, None)
+                        _clear_inflight(to, e["id"])
+                        log(f"投递遇到 Unrecognized command 标失败 {e['from']} -> {to} {_marker(e)}")
+                        results.append((e["id"], "failed", to))
+                    elif post_state == "retry_cleared":
                         e["status"] = "delivered"
                         e["delivered_ts"] = NOW()
                         e["read"] = True
@@ -2185,8 +2271,8 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
         for mid, kind, to in results:
             if kind == "failed":
                 log(f"投递失败 {mid} -> {to}")
-                why = next((x.get("last_error") for x in inbox_read(to) if x.get("id") == mid
-                            and x.get("unsent_pastes")), None) or _t("3 次未确认送达")
+                failed_entry = next((x for x in inbox_read(to) if x.get("id") == mid), None)
+                why = ((failed_entry or {}).get("last_error") or _t("3 次未确认送达"))
                 if boss and to != boss:
                     inbox_append(boss, _t("投递器"), _t("给 {} 的消息 {} 投递失败（{}）", to, mid, why))
                 else:  # 总管自己收不到，只能告诉用户
@@ -3102,9 +3188,10 @@ def start_cmd(name, a):
         return f"agy --resume {q(sid)}{m}" if sid else f"agy{m} -i {first}"
     if kind == "codex":
         sandbox = _codex_sandbox_args()
+        eflag = _codex_effort_args(a)
         if sid:
-            return f"codex resume {q(sid)}{m}{sandbox}"
-        return f"codex{m}{sandbox} {first}"
+            return f"codex resume {q(sid)}{m}{eflag}{sandbox}"
+        return f"codex{m}{eflag}{sandbox} {first}"
     raise SystemExit(_t("未知类型 {}", kind))
 
 
@@ -5330,22 +5417,25 @@ def _inbox_cancel_cutoff(value):
 
 
 def _cmd_inbox_cancel(me, args):
-    """作废排队中的消息：按 id（可前缀）或 --before 日期；只改 status，不删除记录。"""
-    target, before = "", None
+    """作废排队中的消息：按 id（可前缀）或 --before 日期；--force 可强制取消卡死项并清标记。"""
+    target, before, force = "", None, False
+    usage = _t("用法: hub inbox cancel <id> | hub inbox cancel --before <日期> [--force]")
     i = 0
     while i < len(args):
         a = str(args[i])
+        if a == "--force":
+            force = True; i += 1; continue
         if a == "--before":
             if i + 1 >= len(args):
-                raise SystemExit(_t("用法: hub inbox cancel <id> | hub inbox cancel --before <日期>"))
+                raise SystemExit(usage)
             before = args[i + 1]; i += 2; continue
         if a.startswith("--before="):
             before = a.split("=", 1)[1]; i += 1; continue
         if a.startswith("-"):
-            raise SystemExit(_t("用法: hub inbox cancel <id> | hub inbox cancel --before <日期>"))
+            raise SystemExit(usage)
         target = a; i += 1
     if not target and before is None:
-        raise SystemExit(_t("用法: hub inbox cancel <id> | hub inbox cancel --before <日期>"))
+        raise SystemExit(usage)
     cutoff = None
     if before is not None:
         cutoff = _inbox_cancel_cutoff(before)
@@ -5365,7 +5455,9 @@ def _cmd_inbox_cancel(me, args):
                 match = cutoff is not None and _parse_ts(e.get("ts")) < cutoff
             if not match:
                 continue
-            if st == "sending":
+            if force:
+                hit.append(e)
+            elif st == "sending":
                 blocked.append(e)
             elif e.get("sent_ts"):
                 blocked_sent.append(e)  # 已发出、正在等对方收到，不算还在排队
@@ -5374,6 +5466,12 @@ def _cmd_inbox_cancel(me, args):
         for e in hit:
             e["status"] = "cancelled"
             e["cancelled_ts"] = NOW()
+            if force:
+                # 卡死项的残留标记一并清掉，后续队列不再被它挡住
+                for k in ("input_pending", "enter_stuck", "enter_retries", "enter_cleared",
+                          "sent_ts", "sending_since", "sending_ts", "sending_at",
+                          "sending_recovered_at"):
+                    e.pop(k, None)
         if hit:
             inbox_write(me, es)
     if blocked:
@@ -5765,10 +5863,85 @@ def _cli_kind_for(kind_or_prov):
     return PROVIDER_KIND.get(k, k or "claude")
 
 
+EFFORT_LEVELS = ("low", "medium", "high")
+
+
+def _normalize_effort(value):
+    """--effort 只接受 low/medium/high 或空字符串（清空）。"""
+    if value is True or value is None:
+        raise SystemExit(_t("思考强度只能是 low、medium、high 或空"))
+    s = str(value).strip().casefold()
+    if s in ("",) + EFFORT_LEVELS:
+        return s
+    raise SystemExit(_t("思考强度只能是 low、medium、high 或空"))
+
+
+def _effort_mode_for(prov, kind):
+    mode = str((prov or {}).get("effort_mode") or "")
+    if mode:
+        return mode
+    return {"claude": "slash", "codex": "codex_config",
+            "agy": "model_suffix"}.get(_cli_kind_for(kind), "")
+
+
+def _codex_effort_args(a):
+    """codex 的思考强度只能走启动配置，绝不发 /effort（实测会报 Unrecognized command）。"""
+    effort = str((a or {}).get("effort") or "").strip().casefold()
+    if effort not in EFFORT_LEVELS:
+        return ""
+    return f" -c {q('model_reasoning_effort=' + effort)}"
+
+
+def _agy_available_models():
+    """读取面板缓存的 agy 模型清单；读不到返回空集合（用于判断是否有对应后缀模型）。"""
+    ids = set()
+    try:
+        raw = json.loads((HOME / "state" / "agy-models.json").read_text())
+        rows = raw.get("models") if isinstance(raw, dict) else raw
+        for m in rows or []:
+            if isinstance(m, str):
+                ids.add(m)
+            elif isinstance(m, dict):
+                mid = m.get("id") or m.get("name")
+                if mid:
+                    ids.add(str(mid))
+    except (OSError, ValueError, TypeError):
+        pass
+    return ids
+
+
+def _agy_effort_base(model):
+    s = str(model or "").strip()
+    low = s.casefold()
+    for level in EFFORT_LEVELS:
+        suf = "-" + level
+        if low.endswith(suf) and len(s) > len(suf):
+            return s[:-len(suf)], True
+    return s, False
+
+
+def _agy_effort_model(model, effort):
+    """把 effort 映射到 agy 模型名后缀；没有对应后缀模型时返回 None（回退 /effort）。"""
+    if not effort or not model:
+        return None
+    s = str(model).strip()
+    if s.casefold() in ("默认", "default"):
+        return None
+    base, had_suffix = _agy_effort_base(s)
+    if not base:
+        return None
+    cand = f"{base}-{effort}"
+    avail = _agy_available_models()
+    if avail:
+        return cand if cand in avail else None
+    # 没有缓存清单时：已经带 -low/-medium/-high 的模型家族按后缀映射；无后缀模型不乱造名字
+    return cand if had_suffix else None
+
+
 def cmd_model(args):
     _reject_helper_config()
     if not args:
-        raise SystemExit(_t("用法: hub model <名字> [--provider <id>] [--model <模型>]"))
+        raise SystemExit(_t("用法: hub model <名字> [--provider <id>] [--model <模型>] [--effort low|medium|high]"))
     name, opts = args[0], parse_opts(args[1:])
     if opts.get("ignore"):
         with locked():
@@ -5780,10 +5953,15 @@ def cmd_model(args):
             save(AGENTS, r)
         print(_t("{}: 已忽略模型切换提示", name))
         return
+    effort_given = "effort" in opts
+    effort_value = _normalize_effort(opts.get("effort")) if effort_given else None
     old_sid = None
     inline = False
     running = False
     tgt_pid = tgt_model = None
+    tgt_effort = ""
+    slash_effort = ""
+    slash_only = False
     with locked():
         r = reg(); a = r["agents"].get(name)
         if not a:
@@ -5791,6 +5969,7 @@ def cmd_model(args):
         if (a.get("switch_check") or {}).get("mode") == "inline":
             raise SystemExit(_t("{}: 上一次 /model 尚未确认，请稍候再切换", name))
         cur_pid, cur_model = _provider_of(a), a.get("model")
+        cur_effort = str(a.get("effort") or "").strip().casefold()
         tgt_pid = opts.get("provider") or cur_pid
         prov = provider_by_id(tgt_pid)
         if not prov:
@@ -5801,54 +5980,104 @@ def cmd_model(args):
         if tgt_pid == "agy" and tgt_model and str(tgt_model).casefold() not in ("默认", "default"):
             if not hubquota.valid_model_name(tgt_model):
                 raise SystemExit(_t("agy 模型名只能含字母、数字、点、下划线、冒号、斜线或横线，且最多 64 字符"))
-        if tgt_pid != cur_pid or tgt_model != cur_model:
-            hubquota.set_quota_context(HOME / "state", name, quota_context_for_agent(a))
-            if cur_pid == "agy":
-                hubquota.set_quota_family(HOME / "state", name, quota_family_for_agent(a))
+        tgt_effort = effort_value if effort_given else cur_effort
+        effort_mode = _effort_mode_for(prov, a.get("kind"))
+        effort_action = ""
+        if tgt_effort:
+            if effort_mode == "model_suffix":
+                cand = _agy_effort_model(tgt_model, tgt_effort)
+                if cand:
+                    tgt_model = cand
+                    if not hubquota.valid_model_name(tgt_model):
+                        raise SystemExit(_t("agy 模型名只能含字母、数字、点、下划线、冒号、斜线或横线，且最多 64 字符"))
+                else:
+                    effort_action = "slash"
+            elif effort_mode == "slash":
+                effort_action = "slash"
         # agy 的“默认”不是真实模型名；同厂商选默认/同名模型一律不重启、不探测
         agy_default = (a["kind"] == "agy" and tgt_pid == cur_pid
                        and str(tgt_model or "").casefold() in ("", "默认", "default"))
-        if tgt_pid == cur_pid and (tgt_model == cur_model or agy_default):
+        model_changed = not (tgt_pid == cur_pid and (tgt_model == cur_model or agy_default))
+        effort_changed = tgt_effort != cur_effort
+        if not model_changed and not effort_changed:
             print(_t("{}: 已经是 {}，不切换", name, tgt_model or _t('默认')))
             return
-        a["switch_unconfirmed"] = False
-        a["switch_suspect"] = ""
-        cur_cli, tgt_cli = _cli_kind_for(a["kind"]), _cli_kind_for(prov)
-        if tgt_pid != cur_pid and cur_cli != tgt_cli:
-            raise SystemExit(_t("不能在 {} 和 {} 之间切换厂商（CLI 不同，请新建会话）", cur_cli, tgt_cli))
-        pids = pane_pids()
-        running = name in pids and cli_running(name, pids)
-        st = _switch_status(name, a, pids) if running else "off"
-        inline_enabled = (a["kind"] != "agy" or
-                          bool(hubconfig.load().get("agy_inline_model_switch", False)))
-        inline = (tgt_pid == cur_pid and a["kind"] in INLINE_MODEL_KINDS and running
-                  and inline_enabled and st != "menu"
-                  and (a["kind"] != "agy" or st == "idle"))
-        if inline:
-            a["provider"], a["model"] = tgt_pid, tgt_model
-            a["model_error_mute_until"] = time.time() + 120  # 换模型后先不显示旧错误
-            _record_switch(a, cur_pid, cur_model, tgt_pid, tgt_model, "inline")
-            e = inbox_append(name, _t("系统"), f"/model {tgt_model}")
-            if a["kind"] == "agy":
-                a["switch_check"] = {"probe_id": e["id"], "probe": f"/model {tgt_model}",
-                                      "since": time.time(), "old_sid": a.get("session_id"),
-                                      "provider": tgt_pid, "model": tgt_model, "mode": "inline"}
+        if model_changed:
+            hubquota.set_quota_context(HOME / "state", name, quota_context_for_agent(a))
+            if cur_pid == "agy":
+                hubquota.set_quota_family(HOME / "state", name, quota_family_for_agent(a))
+        if effort_action == "slash" and tgt_effort and (effort_given or model_changed):
+            slash_effort = tgt_effort
+        codex_restart = bool(effort_mode == "codex_config" and effort_changed)
+        if not model_changed and not codex_restart:
+            # 只改思考强度：claude/agy 走 /effort 命令；agy 后缀模型已命中时只需记下 effort
+            a["effort"] = tgt_effort
+            if slash_effort:
+                pids = pane_pids()
+                running = name in pids and cli_running(name, pids)
+                inbox_append(name, _t("系统"), f"/effort {slash_effort}")
+                slash_only = True
             save(AGENTS, r)
-        elif running and st not in ("idle", "quota"):
-            a["pending_provider"], a["pending_model"] = tgt_pid, tgt_model
-            a["model_error_mute_until"] = time.time() + 120
-            _record_switch(a, cur_pid, cur_model, tgt_pid, tgt_model, "pending")
-            save(AGENTS, r)
-            print(_t("{}: 正忙/等确认，已排队，空闲后重启切换", name))
-            return
+            if not slash_only:
+                print(_t("{}: 思考强度已设为 {}", name, tgt_effort or _t("默认")))
         else:
-            old_sid = a.get("session_id")
-            a["provider"], a["model"] = tgt_pid, tgt_model
-            a["model_error_mute_until"] = time.time() + 120
-            a.pop("pending_provider", None); a.pop("pending_model", None)
-            _record_switch(a, cur_pid, cur_model, tgt_pid, tgt_model, "restart" if running else "config")
-            save(AGENTS, r)
-            a_saved = dict(a)
+            a["switch_unconfirmed"] = False
+            a["switch_suspect"] = ""
+            cur_cli, tgt_cli = _cli_kind_for(a["kind"]), _cli_kind_for(prov)
+            if tgt_pid != cur_pid and cur_cli != tgt_cli:
+                raise SystemExit(_t("不能在 {} 和 {} 之间切换厂商（CLI 不同，请新建会话）", cur_cli, tgt_cli))
+            pids = pane_pids()
+            running = name in pids and cli_running(name, pids)
+            st = _switch_status(name, a, pids) if running else "off"
+            inline_enabled = (a["kind"] != "agy" or
+                              bool(hubconfig.load().get("agy_inline_model_switch", False)))
+            inline = (model_changed and tgt_pid == cur_pid and a["kind"] in INLINE_MODEL_KINDS and running
+                      and inline_enabled and st != "menu"
+                      and (a["kind"] != "agy" or st == "idle"))
+            if slash_effort:
+                inbox_append(name, _t("系统"), f"/effort {slash_effort}")
+            if inline:
+                a["provider"], a["model"] = tgt_pid, tgt_model
+                if effort_given or tgt_effort:
+                    a["effort"] = tgt_effort
+                a["model_error_mute_until"] = time.time() + 120  # 换模型后先不显示旧错误
+                _record_switch(a, cur_pid, cur_model, tgt_pid, tgt_model, "inline")
+                e = inbox_append(name, _t("系统"), f"/model {tgt_model}")
+                if a["kind"] == "agy":
+                    a["switch_check"] = {"probe_id": e["id"], "probe": f"/model {tgt_model}",
+                                          "since": time.time(), "old_sid": a.get("session_id"),
+                                          "provider": tgt_pid, "model": tgt_model, "mode": "inline"}
+                save(AGENTS, r)
+            elif running and st not in ("idle", "quota"):
+                a["pending_provider"], a["pending_model"] = tgt_pid, tgt_model
+                if effort_given or tgt_effort:
+                    a["pending_effort"] = tgt_effort
+                else:
+                    a.pop("pending_effort", None)
+                a["model_error_mute_until"] = time.time() + 120
+                _record_switch(a, cur_pid, cur_model, tgt_pid, tgt_model, "pending")
+                save(AGENTS, r)
+                print(_t("{}: 正忙/等确认，已排队，空闲后重启切换", name))
+                return
+            else:
+                old_sid = a.get("session_id")
+                a["provider"], a["model"] = tgt_pid, tgt_model
+                if effort_given or tgt_effort:
+                    a["effort"] = tgt_effort
+                a["model_error_mute_until"] = time.time() + 120
+                a.pop("pending_provider", None); a.pop("pending_model", None); a.pop("pending_effort", None)
+                _record_switch(a, cur_pid, cur_model, tgt_pid, tgt_model, "restart" if running else "config")
+                save(AGENTS, r)
+                a_saved = dict(a)
+    if slash_only:
+        if running:
+            deliver_pass()
+            print(_t("{}: 已排队 /effort {}（空闲时送达）", name, slash_effort))
+        else:
+            print(_t("{}: 会话未运行，已记录思考强度为 {}（启动后送达 /effort）", name, tgt_effort))
+        return
+    if not model_changed and not codex_restart:
+        return
     if inline:
         deliver_pass()
         print(_t("{}: 已排队 /model {}（空闲时送达并验证；失败回退重启）", name, tgt_model))
@@ -5864,39 +6093,50 @@ def apply_pending_switches():
     """投递器每轮调用：待切换的会话空闲后重启到新 provider/model。"""
     with locked():
         r = reg()
-        todo = [(n, dict(a)) for n, a in r["agents"].items() if a.get("pending_provider")]
+        todo = [(n, dict(a)) for n, a in r["agents"].items()
+                if a.get("pending_provider") or "pending_effort" in a]
     if not todo:
         return
     pids = pane_pids()
     for name, a in todo:
         if name not in pids or _switch_status(name, a, pids) != "idle":
             continue
-        pending_prov = provider_by_id(a.get("pending_provider"))
-        cur_cli, tgt_cli = _cli_kind_for(a.get("kind")), _cli_kind_for(pending_prov or a.get("pending_provider"))
+        pending_pid = a.get("pending_provider") or _provider_of(a)
+        pending_prov = provider_by_id(pending_pid)
+        cur_cli, tgt_cli = _cli_kind_for(a.get("kind")), _cli_kind_for(pending_prov or pending_pid)
         if not pending_prov or cur_cli != tgt_cli:
             with locked():
                 r = reg(); a2 = r["agents"].get(name)
                 if a2:
                     a2.pop("pending_provider", None); a2.pop("pending_model", None)
+                    a2.pop("pending_effort", None)
                     save(AGENTS, r)
             print(_t("{}: 不能在 {} 和 {} 之间切换厂商（CLI 不同，请新建会话）", name, cur_cli, tgt_cli))
             continue
-        target = dict(a, provider=a.get("pending_provider"), model=a.get("pending_model"))
+        target = dict(a, provider=pending_pid, model=a.get("pending_model"))
+        if "pending_effort" in a:
+            target["effort"] = a.get("pending_effort")
         pending_quota = hubquota.quota_info(HOME / "state", name,
                                             family=quota_family_for_agent(target),
                                             context=quota_context_for_agent(target))
         pending_reset = pending_quota.get("reset_at")
         if pending_reset and time.time() < float(pending_reset):
             continue  # 保持 pending，额度恢复或切换上下文后再处理；不刷屏
-        inline_agy = (a.get("kind") == "agy" and a.get("pending_provider") == _provider_of(a)
+        inline_agy = (a.get("kind") == "agy" and pending_pid == _provider_of(a)
                       and bool(hubconfig.load().get("agy_inline_model_switch", False)))
         with locked():
             r = reg(); a2 = r["agents"].get(name)
-            if not a2 or not a2.get("pending_provider"):
+            if not a2 or (not a2.get("pending_provider") and "pending_effort" not in a2):
                 continue
             old_pid, old_model = _provider_of(a2), a2.get("model")
             hubquota.set_quota_context(HOME / "state", name, quota_context_for_agent(a2))
-            tgt_pid, tgt_model = a2.pop("pending_provider"), a2.pop("pending_model", None)
+            tgt_pid = a2.pop("pending_provider", None) or _provider_of(a2)
+            if "pending_model" in a2:
+                tgt_model = a2.pop("pending_model")
+            else:
+                tgt_model = a2.get("model")
+            if "pending_effort" in a2:
+                a2["effort"] = a2.pop("pending_effort")
             a2["provider"], a2["model"] = tgt_pid, tgt_model
             a2["switch_unconfirmed"] = False
             a2["switch_suspect"] = ""

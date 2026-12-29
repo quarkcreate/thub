@@ -98,7 +98,7 @@
   /* 中间屏幕 */
   #center { display: flex; flex-direction: column; position: relative; overflow: hidden; }
 
-  #ahead { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; flex: none; }
+  #ahead { display: flex; align-items: center; gap: 8px; padding: 3px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; flex: none; }
   #ahead .t { font-weight: 600; font-size: 14px; }
   .smark { font-size: 11px; color: var(--quota); white-space: nowrap; flex: none; margin-left: 4px; font-variant-numeric: tabular-nums; }
   .menuhint { flex: none; padding: 2px 14px 0; font-size: 11px; color: var(--muted); }
@@ -318,6 +318,7 @@
                font-size: 12px; white-space: nowrap; overflow-x: auto; overflow-y: hidden; }
   #itermHint button { flex: none; white-space: nowrap; padding: 2px 8px; font-size: 12px; }
   #itermHint .field-err { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  body.view-term #itermHint { display: none !important; }
   #center { grid-column: 1; grid-row: 3; }
 
   /* 左侧常驻项目栏 */
@@ -401,10 +402,10 @@
   .sbmenu-pop button { display: block; width: 100%; text-align: left; margin: 3px 0; }
   #pathMenu { max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; }
   #pathMenu .path { max-height: 4.2em; overflow: auto; }
-  #tabs { display: none; gap: 4px; padding: 2px 12px 0; overflow-x: auto; white-space: nowrap; border-bottom: 1px solid var(--line);
+  #tabs { display: none; gap: 4px; padding: 3px 10px; overflow-x: auto; white-space: nowrap; border-bottom: 1px solid var(--line);
           flex: 0 0 auto; scrollbar-width: thin; }
   #tabs.on { display: flex; }
-  .tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; max-width: 210px; padding: 4px 10px;
+  .tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; max-width: 210px; padding: 2px 8px;
          border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted);
          cursor: pointer; font-family: inherit; font-size: 12.5px; line-height: 1.4; white-space: nowrap;
          transition: background .12s, border-color .12s, color .12s; }
@@ -464,7 +465,7 @@
     .askrawmeta { margin-bottom: 2px; }
     #keys { flex-wrap: nowrap; overflow-x: auto; }
     #keys > * { flex: none; white-space: nowrap; }
-    #ahead { flex-wrap: nowrap; overflow-x: auto; padding: 6px 10px; }
+    #ahead { flex-wrap: nowrap; overflow-x: auto; padding: 3px 10px; }
     #banner > .hint.canhide, #banner > span.hint { display: none; }  /* 没有“允许”按钮时要留着原因 */
     #statusbar, #hqStatusbar { padding: 2px 14px 4px; display: block; white-space: nowrap; overflow: hidden; }
     #inputrow { padding: 4px 14px 6px; }
@@ -532,8 +533,8 @@
   /* 内嵌真终端（xterm.js）：占满会话区，断开/不可用时降级到原始抓屏 */
   .term-wrap { display:none; flex-direction:column; flex:1 1 0px; min-height:120px; min-width:0; overflow:hidden;
                background:var(--panel); border:1px solid var(--line); border-radius:8px; }
-  #termWrap, #hqTermWrap { flex:1 1 0px; min-height:120px; }
-  .term-host { flex:1 1 auto; min-height:0; min-width:0; width:100%; padding:6px 8px; overflow:hidden; background:var(--panel); }
+  #termWrap, #hqTermWrap { flex:1 1 0px; min-height:120px; padding:6px 8px 8px; }
+  .term-host { flex:1 1 auto; min-height:0; min-width:0; width:100%; padding:0; overflow:hidden; background:var(--panel); }
   .term-host .xterm { height:100%; width:100%; }
   .term-host .xterm-viewport { background:transparent !important; }
   .term-notice { display:none; flex:none; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 10px; font-size:12px;
@@ -553,6 +554,18 @@
   body.view-term:not(.term-composer-open) #hqAttach { display:none !important; }
   body.view-term #termQueueBtn,
   body.view-term #hqTermQueueBtn { display:inline-flex !important; }
+  /* v1.5.2 真终端：底部按键栏与状态栏压成紧凑单行，把高度让给终端 */
+  body.view-term #keys { flex-wrap:nowrap; overflow-x:auto; gap:2px; padding:1px 10px; align-items:center; scrollbar-width:none; }
+  body.view-term #keys::-webkit-scrollbar { display:none; }
+  body.view-term #keys > * { flex:none; white-space:nowrap; }
+  body.view-term #keys button { padding:1px 6px; font-size:11px; line-height:1.2; border-radius:4px; }
+  body.view-term #keys span { font-size:11px; }
+  body.view-term #keysMore { flex-wrap:nowrap; gap:3px; }
+  body.view-term #statusbar { flex-wrap:nowrap; align-items:center; gap:0 4px; padding:0 10px 1px; font:11px/1.25 var(--mono);
+                              white-space:nowrap; overflow:hidden; }
+  body.view-term #statusbar > span { flex:none; }
+  body.view-term #statusbar .sb-refresh { flex:none; padding:0 4px; margin-left:2px; font-size:12px; line-height:1.1;
+                                          border-color:transparent; background:transparent; color:var(--muted); }
 </style>
 </head>
 <body>
@@ -901,6 +914,15 @@
   <label>厂商</label><select id="mProv" onchange="modelProvChanged()"></select>
   <label>模型</label><select id="mModelSel" onchange="modelSelectChanged('mModelSel','mModel')"></select><input id="mModel" placeholder="手动填写模型名（留空用该厂商默认）" style="display:none">
   <div class="hint" id="mModelHint"></div>
+  <div id="mEffortRow" style="display:none">
+    <label for="mEffort">思考强度</label>
+    <select id="mEffort">
+      <option value="">默认</option>
+      <option value="low">低</option>
+      <option value="medium">中</option>
+      <option value="high">高</option>
+    </select>
+  </div>
   <div class="row"><button id="mRefresh" onclick="refreshModelList()" style="display:none">刷新模型列表</button></div>
   <div class="hint" id="modelSwitchHint">切换模型可能会短暂重启，对话会保留。</div>
   <div class="row"><button onclick="dModel.close()">取消</button><button class="primary" onclick="applyModel()">切换</button></div>
@@ -1089,6 +1111,7 @@ const PTY_THEME_DARK = {
 let ptyConnSeq = 0, ptyWs = null, ptyRo = null, ptyTerm = null, ptyFit = null, ptyDebounceTimer = 0;
 let ptyTarget = null, ptyState = "idle", ptyReadonly = false, ptyFailKey = "", ptyInfoCache = null;
 let ptySentCols = 0, ptySentRows = 0, ptyDarkMq = null, ptyHostsReady = false, ptyConnectTimer = 0;
+let ptyLayoutFitTimer = 0, ptyFontsBound = false;
 const PTY_CONNECT_TIMEOUT = 10000;
 function ptyEls(home) {
   return home
@@ -1194,6 +1217,7 @@ function ptyArmTimeout(seq, home) {
 function ptyCloseTransport() {
   clearTimeout(ptyDebounceTimer); ptyDebounceTimer = 0;
   clearTimeout(ptyConnectTimer); ptyConnectTimer = 0;
+  clearTimeout(ptyLayoutFitTimer); ptyLayoutFitTimer = 0;
   if (ptyWs) {
     const ws = ptyWs; ptyWs = null;
     try { ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; ws.close(1000); } catch (e) {}
@@ -1293,6 +1317,18 @@ function ptyFitNow(seq) {
   const e = ptyEls(ptyTarget.home);
   if (!e.host || !e.host.offsetParent) return;
   if (ptyFit) { try { ptyFit.fit(); } catch (err) {} }
+  // FitAddon 按 clientHeight 取整可能多出半行；再按内容区高度夹一次，确保行数不溢出可视区
+  try {
+    const hs = getComputedStyle(e.host);
+    const availH = e.host.clientHeight - (parseFloat(hs.paddingTop) || 0) - (parseFloat(hs.paddingBottom) || 0);
+    const core = ptyTerm._core;
+    const dims = core && core._renderService && core._renderService.dimensions;
+    const cellH = dims && dims.css && dims.css.cell ? Number(dims.css.cell.height) : 0;
+    if (availH > 0 && cellH > 0) {
+      const maxRows = Math.max(1, Math.floor(availH / cellH));
+      if (ptyTerm.rows > maxRows) { try { ptyTerm.resize(ptyTerm.cols, maxRows); } catch (err) {} }
+    }
+  } catch (err) {}
   const cols = ptyClampCols(ptyTerm.cols), rows = ptyClampRows(ptyTerm.rows);
   if (ptyTerm.cols !== cols || ptyTerm.rows !== rows) {
     try { ptyTerm.resize(cols, rows); } catch (err) {}
@@ -1301,6 +1337,14 @@ function ptyFitNow(seq) {
     ptySentCols = cols; ptySentRows = rows;
     try { ptyWs.send(JSON.stringify({type: "resize", cols, rows})); } catch (err) {}
   }
+}
+function ptyFitAfterLayout(seq) {
+  ptyFitNow(seq);
+  clearTimeout(ptyLayoutFitTimer);
+  ptyLayoutFitTimer = setTimeout(() => {
+    ptyLayoutFitTimer = 0;
+    if (seq === ptyConnSeq && ptyTerm) ptyFitNow(seq);
+  }, 150);
 }
 function ptyCreateTerminal(home, cols, rows) {
   const e = ptyEls(home);
@@ -1325,6 +1369,16 @@ function ptyCreateTerminal(home, cols, rows) {
   }
   ptyTerm = term; ptyFit = fit;
   try {
+    term.attachCustomKeyEventHandler(ev => {
+      if (ev && ev.key === "Enter" && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        if (ev.type === "keydown") {
+          ev.preventDefault();
+          if (ptyTerm === term && !ptyReadonly) ptyWriteText("\x1b\r");
+        }
+        return false;
+      }
+      return true;
+    });
     term.onData(data => { if (ptyTerm !== term || ptyReadonly) return; ptyWriteText(data); });
     if (typeof term.onBinary === "function") term.onBinary(data => { if (ptyTerm === term && !ptyReadonly) ptyWriteBytes(data); });
     if (typeof ResizeObserver !== "undefined") {
@@ -1342,7 +1396,7 @@ function ptyCreateTerminal(home, cols, rows) {
     ptyTerm = null; ptyFit = null;
     return null;
   }
-  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => { if (ptyTerm === term) ptyFitNow(ptyConnSeq); });
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => { if (ptyTerm === term) ptyFitAfterLayout(ptyConnSeq); });
   return term;
 }
 function ptyOnMessage(seq, home, data) {
@@ -1357,7 +1411,7 @@ function ptyOnMessage(seq, home, data) {
       ptyReadonly = ro;
       if (ro) ptyShowNotice(home, "readonly", tr("大总管已暂停，当前为只读"), "");
       else ptyClearReadonlyNotice(home);
-      ptyFitNow(seq);
+      ptyFitAfterLayout(seq);
     } else if (m.type === "conflict") {
       ptyState = "conflict";
       clearTimeout(ptyConnectTimer); ptyConnectTimer = 0;
@@ -1555,6 +1609,14 @@ function ptyInitHosts() {
     host.addEventListener("keydown", e => ptyHostKeydown(e, home), true);
   });
   ptyInitTheme();
+  if (!ptyFontsBound && typeof document !== "undefined" && document.fonts && document.fonts.ready) {
+    ptyFontsBound = true;
+    try {
+      document.fonts.ready.then(() => {
+        if (ptyTerm && ptyTarget) ptyFitAfterLayout(ptyConnSeq);
+      }).catch(() => {});
+    } catch (e) {}
+  }
 }
 function showNoToken() {
   document.body.innerHTML = `<div style="padding:48px;font:15px/1.8 -apple-system,sans-serif"><h2>${tr("需要访问 token")}</h2><p>${tr("请点原来带口令的面板链接重新打开；没有链接就在终端运行")} <code>hub web</code>${tr("（会带上本机 token）。")}</p></div>`;
@@ -1634,14 +1696,14 @@ function glmLimitsToBuckets(limits) {
   }
   return out;
 }
-function balanceItems(bal, th) {
+function balanceItems(bal, th, compact) {
   const out = [];
   if (!bal || !bal.available) return out;
   const buckets = (bal.buckets && bal.buckets.length) ? bal.buckets : glmLimitsToBuckets(bal.limits);
   if (buckets.length) {
     for (const b of buckets) {
       const label = `${b.group || ""}${b.window ? " " + vendorWindowName(b.window) : ""}`.trim() || tr("订阅");
-      if (b.remaining !== null && b.remaining !== undefined) out.push(limitHtml(label, b.remaining, b.reset));
+      if (b.remaining !== null && b.remaining !== undefined) out.push(limitHtml(label, b.remaining, compact ? null : b.reset));
     }
     return out;
   }
@@ -1650,7 +1712,7 @@ function balanceItems(bal, th) {
   const allow = Number(bal.allowance || 0);
   const pct = allow > 0 ? usagePct(bal.remaining, allow) : null;
   if (pct !== null) {
-    out.push(limitHtml(`${tr("余额")} ${bal.remaining} ${bal.currency || ""}`, pct, bal.resets_at));
+    out.push(limitHtml(`${tr("余额")} ${bal.remaining} ${bal.currency || ""}`, pct, compact ? null : bal.resets_at));
   } else {
     out.push(`<span class="quiet">${tr("余额")} ${esc(String(bal.remaining))} ${esc(bal.currency || "")}</span>`);
   }
@@ -1677,6 +1739,8 @@ function statusItems(a, th) {
   const provId = a.provider || a.kind || "";
   const modelName = statusModelName(provId, st.model || a.model, (typeof P !== "undefined" && Array.isArray(P)) ? P : []);
   if (modelName) items.push(`${tr("模型")} ${esc(modelName)}`);
+  const effort = agentEffort(a);
+  if (effort) items.push(`${tr("思考强度")} ${esc(effortLabel(effort))}`);
   if (provId) items.push(`${tr("厂商")} ${esc(provId)}`);
   const cwd = st.cwd || a.cwd || "";
   if (cwd) items.push(`${tr("目录")} ${esc(tildePath(cwd))}`);
@@ -1702,6 +1766,33 @@ function statusItems(a, th) {
   for (const x of balanceItems(bal, th)) items.push(x);
   if (st.updated_ts) items.push(`${tr("更新")} ${esc(fmtTime(st.updated_ts))}`);
   return items;
+}
+// v1.5.2 真终端紧凑状态栏：只保留极简额度徽章（不带恢复时间），完整明细放到 title
+function statusQuotaItems(a, th) {
+  th = th || {ok: 60, warn: 20};
+  const u = (a && a.usage) || {}, st = u.status || {}, bal = u.balance || {}, out = [];
+  const provId = (a && (a.provider || a.kind)) || "";
+  if (provId === "claude") {
+    for (const [k, label] of [["five_hour", tr("5 小时")], ["seven_day", tr("7 天")]]) {
+      const v = st[k] || {};
+      if (v.used !== null && v.used !== undefined) out.push(limitHtml(label, 100 - v.used, null));
+    }
+  }
+  const sub = u.subscription;
+  if (sub && sub.available) {
+    for (const b of sub.buckets || []) {
+      const label = `${b.group || ""}${b.window ? " " + vendorWindowName(b.window) : ""}`.trim() || tr("订阅");
+      if (b.remaining !== null && b.remaining !== undefined) out.push(limitHtml(label, b.remaining, null));
+    }
+  }
+  for (const x of balanceItems(bal, th, true)) out.push(x);
+  return out;
+}
+function statusTitleText(items) {
+  if (typeof document === "undefined") return (items || []).map(x => String(x).replace(/<[^>]*>/g, "")).join(" · ");
+  const d = document.createElement("div");
+  return (items || []).map(x => { d.innerHTML = String(x); return (d.textContent || "").trim(); })
+    .filter(Boolean).join(" · ");
 }
 function showAgyRefresh(a) {
   return !!(a && (a.provider || a.kind) === "agy" && a.running === true && !a.stopped &&
@@ -2416,6 +2507,52 @@ function modelOptions(provider) {
 function modelLabel(provider, id) {
   const row = modelOptions(provider).find(m => m.id === id);
   return row ? row.name : String(id ?? "");
+}
+// v1.5.2 思考强度：只有厂商声明 efforts 时才显示下拉；兼容旧后端无此字段
+const EFFORT_LEVELS = ["low", "medium", "high"];
+function providerEfforts(provider) {
+  const raw = provider && provider.efforts;
+  if (Array.isArray(raw)) {
+    const have = new Set(raw.map(x => String(x ?? "").trim().toLowerCase()).filter(v => EFFORT_LEVELS.includes(v)));
+    return EFFORT_LEVELS.filter(v => have.has(v));
+  }
+  return raw === true ? EFFORT_LEVELS.slice() : [];
+}
+function agentEffort(a) {
+  if (!a || typeof a !== "object") return "";
+  let v = a.effort;
+  if (v == null && a.status && typeof a.status === "object") v = a.status.effort;
+  if (v == null && a.usage && a.usage.status && typeof a.usage.status === "object") v = a.usage.status.effort;
+  const s = String(v ?? "").trim().toLowerCase();
+  return EFFORT_LEVELS.includes(s) ? s : "";
+}
+function effortLabel(level) {
+  const v = String(level ?? "").trim().toLowerCase();
+  if (v === "low") return tr("低");
+  if (v === "medium") return tr("中");
+  if (v === "high") return tr("高");
+  return v;
+}
+function effortTooltip(a) {
+  const v = agentEffort(a);
+  return v ? tr("思考强度：{}", effortLabel(v)) : "";
+}
+function fillModelEffort(provider, current) {
+  const row = $("mEffortRow"), sel = $("mEffort");
+  if (!row || !sel) return;
+  const levels = providerEfforts(provider);
+  if (!levels.length) {
+    row.style.display = "none";
+    sel.innerHTML = `<option value="">${esc(tr("默认"))}</option>`;
+    sel.value = "";
+    return;
+  }
+  const cur = String(current ?? "").trim().toLowerCase();
+  const opts = [`<option value="">${esc(tr("默认"))}</option>`]
+    .concat(levels.map(v => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(effortLabel(v))}</option>`));
+  if (cur && !levels.includes(cur)) opts.push(`<option value="${esc(cur)}" selected>${esc(cur)}${tr("（当前）")}</option>`);
+  sel.innerHTML = opts.join("");
+  row.style.display = "block";
 }
 // #174 模型下拉：默认项（空值=用厂商默认）+ 模型列表 + “手动填写…”项
 var MANUAL_MODEL = "__manual__";
@@ -3404,8 +3541,10 @@ function drawHead() {
     clock.title = quotaClockTitle(a);
     clock.dataset.name = a.name;
   }
+  const effort = agentEffort(a);
   $("ahead").innerHTML = `<span class="sbdot ${agentDot(a)}"></span><span class="t" title="${esc(dispTip(a) || a.name)}">${esc(disp(a))}</span>
     <span class="tag">${esc(a.kind)}</span><span class="tag">${esc(a.model)}</span>
+    ${effort ? `<span class="tag" title="${esc(effortTooltip(a))}">${esc(tr("思考强度"))} ${esc(effortLabel(effort))}</span>` : ""}
     <span class="hint">${esc(a.role)}</span><span style="flex:1"></span>
     <button data-name="${esc(a.name)}" onclick="openModel(this.dataset.name)">${tr("切换模型")}</button>
     ${a.name === "setup-helper" ? `<button data-act="stop" data-name="${esc(a.name)}" onclick="actNamed(this)">${tr("关闭助手")}</button>
@@ -3534,6 +3673,7 @@ function setView(m) {
   lastScreen = ""; ptyStop(); ptyHideHint(false); ptyFailKey = "";
   if (m === "term") { screenSeq++; if (ptyInfoCache && ptyInfoCache.state === "unavailable") ptyInfoCache = null; }
   syncTermComposerUI();
+  if (typeof S !== "undefined" && S && Array.isArray(S.agents)) renderStatus(selectedStatusAgent(S.agents, sel));
   drawScreen();
 }
 let keysOpen = false, keysAskAuto = false;
@@ -3631,10 +3771,22 @@ async function renderConversation(name, cwd, limit) {
   return { ok: true, html, started: true };
 }
 function renderStatus(a, target, thresholds) {
-  const bar = $(target || "statusbar"); if (!bar) return;
-  if (!a) { bar.innerHTML = ""; return; }
-  const items = statusItems(a, thresholds || S.usage_thresholds || {ok: 60, warn: 20});
+  const tid = target || "statusbar";
+  const bar = $(tid); if (!bar) return;
+  if (!a) { bar.innerHTML = ""; bar.removeAttribute("title"); return; }
+  const th = thresholds || S.usage_thresholds || {ok: 60, warn: 20};
+  const items = statusItems(a, th);
+  if (tid === "statusbar" && viewMode === "term") {
+    const quota = statusQuotaItems(a, th);
+    const full = statusTitleText(items);
+    const refresh = showAgyRefresh(a)
+      ? `<button type="button" class="tiny sb-refresh" title="${esc(tr("刷新额度"))}" aria-label="${esc(tr("刷新额度"))}" onclick="refreshAgyUsage()">↻</button>` : "";
+    bar.innerHTML = quota.map(x => `<span>${x}</span>`).join('<span class="sep">·</span>') + refresh;
+    if (full) bar.title = full; else bar.removeAttribute("title");
+    return;
+  }
   bar.innerHTML = items.map(x => `<span>${x}</span>`).join('<span class="sep">·</span>');
+  bar.removeAttribute("title");
 }
 function setDeliverd(on) {
   const ds = $("deliverdState"), bar = $("deliverdBar"), btn = $("deliverdBtn");
@@ -3843,6 +3995,7 @@ async function drawScreen() {
   const target = sel, projectNow = CUR_PROJECT;
   const mode = ptyEffectiveMode();
   if (mode === "term") {
+    renderStatus(selectedStatusAgent(S.agents, target));
     syncKeysBar(CUR_PROJECT, S.agents || [], selectedStatusAgent(S.agents, target));
     ptyEnsureOpen(projectNow, target, false);
     return;
@@ -4280,7 +4433,7 @@ function drawTabs() {
   const el = $("tabs"); if (!el) return;
   const list = sortAgents(S.agents || []);
   el.innerHTML = list.map(a => `<button type="button" class="tab ${a.name === sel ? "sel" : ""}" data-name="${esc(a.name)}"
-      title="${esc((dispTip(a) ? dispTip(a) + "\n" : "") + disp(a))}">
+      title="${esc([dispTip(a), disp(a), effortTooltip(a)].filter(Boolean).join("\n"))}">
       <span class="sbdot ${agentDot(a)}"></span>${a.boss ? '<span class="star">★</span>' : ""}
       <span class="tabname">${esc(disp(a))}</span>${a.st === "menu" ? `<span class="smark" title="${tr("停在菜单上")}">${tr("菜单")}</span>` : ""}${undeliveredMark(a)}</button>`).join("");
   el.classList.toggle("on", list.length > 0);
@@ -5645,12 +5798,14 @@ async function openModel(name) {
   if (!quotaModelOpening) modelQuotaFamily = null;
   await loadProviders();
   const a = S.agents.find(x => x.name === name) || {};
-  $("mCur").textContent = `${tr("当前：{} /", a.provider || "-")} ${a.model || "-"}`;
+  const ae = agentEffort(a);
+  $("mCur").textContent = `${tr("当前：{} /", a.provider || "-")} ${a.model || "-"}${ae ? " · " + effortTooltip(a) : ""}`;
   const provs = compatibleProviders(P, a.kind || a.provider);
   $("mProv").innerHTML = (provs.length ? provs : (P || [])).map(p => `<option value="${esc(p.id)}" ${p.id === a.provider ? "selected" : ""}>${esc(p.name)}</option>`).join("");
   $("mModelHint").textContent = "";
   $("modelSwitchHint").textContent = MODEL_SWITCH_HINT;
   fillModelModels(a.model || "");
+  fillModelEffort((P || []).find(x => x.id === $("mProv").value) || {}, ae);
   $("dModel").showModal();
   if ($("mProv").value === "agy") await refreshModelList(false, a.model || "");
 }
@@ -5661,7 +5816,9 @@ function fillModelModels(current, rows) {
   modelSelectFillEls($("mModelSel"), $("mModel"), p, list, current === undefined ? "" : current);
 }
 function modelProvChanged() {
+  const prevEffort = $("mEffort") ? $("mEffort").value : "";
   fillModelModels("");
+  fillModelEffort((P || []).find(x => x.id === $("mProv").value) || {}, prevEffort);
   $("modelSwitchHint").textContent = MODEL_SWITCH_HINT;
   $("mRefresh").style.display = $("mProv").value === "agy" ? "inline-block" : "none";
   if ($("mProv").value === "agy") refreshModelList(false, "");
@@ -5691,12 +5848,14 @@ async function refreshModelList(force = true, keep) {
 }
 async function applyModel() {
   const name = modelTarget, provider = $("mProv").value, model = modelSelectValue("mModelSel", "mModel");
+  const p = (P || []).find(x => x.id === provider) || {};
+  const effort = providerEfforts(p).length && $("mEffort") ? String($("mEffort").value || "") : "";
   const current = (S.agents || []).find(x => x.name === name) || {};
   if (shouldConfirmAgySwitch(provider, current.provider, model, current.model) &&
       !confirm(tr("会重启这个会话，对话会接上。继续吗？"))) return;
   dModel.close();
   modelQuotaFamily = null;
-  const r = await actRes({act: "model_switch", name, provider, model}, {toast: false});
+  const r = await actRes({act: "model_switch", name, provider, model, effort}, {toast: false});
   toast(modelSwitchText(r.msg || (r.httpOk ? "" : tr("切换失败：服务器无响应")), PLATFORM, activeTmuxSession()));
 }
 
@@ -6133,7 +6292,7 @@ function renderSidebar() {
       const attn = ["ask", "menu", "needs_login", "quota"].includes(a.st);
       return `
         <div class="sbagent ${a.name === sel ? "sel" : ""} ${attn ? "tint-attn" : ""}" data-agent="${esc(a.name)}"
-             title="${esc(`${disp(a)}${a.label ? tr("（英文名：{}）", a.name) : ""} · ${a.kind || ""} · ${a.model || ""}\n${statusText(a.st, a.status_label)}`)}">
+             title="${esc(`${disp(a)}${a.label ? tr("（英文名：{}）", a.name) : ""} · ${a.kind || ""} · ${a.model || ""}\n${statusText(a.st, a.status_label)}${effortTooltip(a) ? "\n" + effortTooltip(a) : ""}`)}">
           <span class="sbdot ${agentDot(a)}"></span>
           ${quotaClockVisible(a) ? `<span class="${quotaClockIcon(a) === "◷" ? "muted" : ""}" title="${esc(quotaClockTitle(a))}">${quotaClockIcon(a)}</span>` : ""}
           <span class="sbtext"><span class="sbname">${esc(disp(a))}${a.boss ? " ★" : ""}</span>
