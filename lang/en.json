@@ -1552,5 +1552,13 @@
   "思考强度：{}": "Reasoning effort: {}",
   "低": "Low",
   "中": "Medium",
-  "高": "High"
+  "高": "High",
+  "已用": "Used",
+  "点击查看额度详情": "Click to view usage details",
+  "额度详情": "Usage details",
+  "模型家族额度": "Model family usage",
+  "即将重置": "Resetting soon",
+  "{}天{}小时": "{}d {}h",
+  "{}小时{}分": "{}h {}m",
+  "{}分钟": "{}m"
 }

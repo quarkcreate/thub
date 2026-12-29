@@ -67,6 +67,53 @@
   .vfill.danger { background: var(--quota); } .vfill.unknown { background: var(--off); }
   .vmeta { color: var(--muted); font-size: 11px; margin-top: 3px; }
   .vreason { color: var(--muted); font-size: 12px; margin: 4px 0; }
+  /* v1.5.3 极薄额度底栏 + 两级额度浮层 */
+  .qstrip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; padding: 0 4px; border: 0; background: transparent;
+            color: var(--text); font: inherit; line-height: 1.1; cursor: pointer; border-radius: 5px; }
+  .qstrip:hover { background: var(--surface-hover); }
+  .qlabel { color: var(--muted); font-size: 10px; white-space: nowrap; }
+  .qchip { display: inline-flex; align-items: center; gap: 2px; flex: none; white-space: nowrap; }
+  .vsvg { display: block; flex: none; }
+  .qchip .vsvg { width: 13px; height: 13px; }
+  .qchip-pct { font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .qchip-pct.ok { color: var(--idle); } .qchip-pct.warn { color: var(--ask); }
+  .qchip-pct.danger { color: var(--quota); } .qchip-pct.unknown { color: var(--muted); }
+  .qrefresh { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 13px; padding: 0; margin: 0;
+              border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 12px; line-height: 1; }
+  .qrefresh:hover { color: var(--text); background: var(--surface-hover); }
+  .qpop { position: fixed; z-index: 66; width: min(330px, calc(100vw - 16px)); max-height: 64vh; overflow: auto;
+          background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 4px; }
+  .qrow { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 7px; border: 0; border-radius: 6px;
+          background: transparent; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+  .qrow:hover, .qrow.on { background: var(--surface-hover); }
+  .qrow .vsvg { width: 18px; height: 18px; }
+  .qname { font-size: 12px; font-weight: 600; flex: none; white-space: nowrap; }
+  .qsub { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+  .qbarline { flex: none; width: 58px; height: 4px; border-radius: 2px; background: var(--bg); overflow: hidden; }
+  .qbarline > i, .qdbar > i { display: block; height: 100%; border-radius: 2px; background: var(--off); }
+  .qbarline > i.ok, .qdbar > i.ok { background: var(--idle); }
+  .qbarline > i.warn, .qdbar > i.warn { background: var(--ask); }
+  .qbarline > i.danger, .qdbar > i.danger { background: var(--quota); }
+  .qbarline > i.unknown, .qdbar > i.unknown { background: var(--off); }
+  .qpct { flex: none; width: 36px; text-align: right; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .qarrow { flex: none; color: var(--muted); font-size: 12px; }
+  .qdetail { position: fixed; z-index: 67; width: min(320px, calc(100vw - 16px)); max-height: 68vh; overflow: auto;
+             background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 8px 10px; }
+  .qdhead { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12px; margin-bottom: 4px; }
+  .qdhead .vsvg { width: 18px; height: 18px; }
+  .qdstate { margin-left: auto; font-size: 10px; font-weight: 500; color: var(--muted); }
+  .qdfam { margin: 7px 0 2px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .qdw { margin: 5px 0 7px; }
+  .qdwrow { display: flex; align-items: baseline; gap: 6px; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .qdname { flex: none; font-weight: 600; }
+  .qdused { flex: none; }
+  .qdreset { margin-left: auto; color: var(--muted); text-align: right; }
+  .qdbar { height: 4px; margin-top: 3px; border-radius: 2px; background: var(--bg); overflow: hidden; }
+  .qdempty { color: var(--muted); font-size: 11px; margin: 4px 0; }
+  .qdfoot { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
+  .qdfoot .qmeta { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qdrefresh { flex: none; padding: 1px 6px; font-size: 11px; line-height: 1.2; background: transparent; border-color: var(--line); color: var(--text); }
+  .qempty { padding: 8px; color: var(--muted); font-size: 11px; }
   #backupWarn, #storageWarn, #wdWarn { max-width: 26vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
   button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px;
            padding: 4px 10px; cursor: pointer; transition: background .12s, border-color .12s, color .12s, box-shadow .12s; }
@@ -339,6 +386,11 @@
   .sbdot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--off); }
   .sbdot.green { background: var(--idle); } .sbdot.gray { background: var(--off); }
   .sbdot.red { background: var(--quota); } .sbdot.warn { background: var(--ask); }
+  /* v1.5.3 侧栏会话行：厂商 CLI 内联 SVG 图标 + 右下角状态小圆点（保留 .sbdot 旧选择器/颜色语义） */
+  .sbcli { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: none; }
+  .sbcli > .vsvg { width: 16px; height: 16px; }
+  .sbcli > .sbdot { position: absolute; right: -1px; bottom: -1px; width: 7px; height: 7px; border: 1.5px solid var(--panel); box-sizing: content-box; }
+  .sbcli.sbcli-idle > .vsvg { opacity: .72; }
   .sbinitial { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
                border-radius: 50%; font-size: 11px; font-weight: 600; flex: none; background: #e8f0ff; color: #2b4b8f; }
   .sbinitial.pt0 { background: #e8f0ff; color: #2b4b8f; }
@@ -566,6 +618,11 @@
   body.view-term #statusbar > span { flex:none; }
   body.view-term #statusbar .sb-refresh { flex:none; padding:0 4px; margin-left:2px; font-size:12px; line-height:1.1;
                                           border-color:transparent; background:transparent; color:var(--muted); }
+  /* v1.5.3 底栏再压到 ~28px：按键栏 14px + 额度条 14px，只显示极简额度 */
+  body.view-term #keys { padding:0 10px; }
+  body.view-term #keys button { padding:0 5px; font-size:10px; line-height:1.1; border-radius:4px; }
+  body.view-term #keys span { font-size:10px; }
+  body.view-term #statusbar { padding:0 10px; font:10.5px/1.1 var(--mono); gap:0 4px; }
 </style>
 </head>
 <body>
@@ -596,6 +653,8 @@
   <button id="deliverdBtn" onclick="act({act:'ensure-deliverd'})" title="消息送不出去，点这里恢复">消息送不出去，点这里恢复</button>
 </div>
 <div id="vendorPop" class="vpop" style="display:none"></div>
+<div id="quotaPop" class="qpop" role="dialog" aria-label="额度详情" style="display:none"></div>
+<div id="quotaDetail" class="qdetail" role="dialog" aria-label="模型家族额度" style="display:none"></div>
 
 <aside id="sidebar">
   <div id="sbHead"><button id="sbToggle" onclick="toggleSidebar()" title="收起/展开项目栏">☰</button><span id="sbTitle" data-en="Projects">项目</span></div>
@@ -2085,6 +2144,9 @@ function agentDot(a) {
   if (st === "quota" || st === "needs_login") return "warn";
   return "gray";
 }
+function sidebarAgentIcon(a) {
+  return vendorIconSvg(agentVendorKey(a), 16);
+}
 function agentShort(a) {
   if (!a) return "";
   if (a.quota_maybe_recovered) return a.status_label || tr("额度可能已恢复");
@@ -2440,6 +2502,132 @@ function vendorAgeText(asOf, nowMs) {
   if (d < 3600000) return `${Math.floor(d / 60000)} ${tr("分钟前")}`;
   if (d < 86400000) return `${Math.floor(d / 3600000)} ${tr("小时前")}`;
   return `${Math.floor(d / 86400000)} ${tr("天前")}`;
+}
+// v1.5.3 厂商 CLI 图标（内联 SVG）+ 额度条/浮层用的纯函数
+function vendorIconSvg(key, size) {
+  const k = String(key || "").toLowerCase();
+  const n = Number(size) || 16;
+  if (k === "claude") {
+    return `<svg class="vsvg vsvg-claude" viewBox="0 0 24 24" width="${n}" height="${n}" aria-hidden="true"><g fill="#D97757"><path d="M12 2.2l1.6 6.3 5.7-3-3 5.7 6.3 1.6-6.3 1.6 3 5.7-5.7-3L12 21.8l-1.6-6.3-5.7 3 3-5.7-6.3-1.6 6.3-1.6-3-5.7 5.7 3z"/></g></svg>`;
+  }
+  if (k === "agy") {
+    return `<svg class="vsvg vsvg-agy" viewBox="0 0 24 24" width="${n}" height="${n}" aria-hidden="true"><defs><linearGradient id="vsvgAgyGrad" x1="4" y1="20" x2="20" y2="4" gradientUnits="userSpaceOnUse"><stop stop-color="#4F7BFF"/><stop offset="1" stop-color="#9B5CFF"/></linearGradient></defs><path d="M3.5 19.5L12 4l8.5 15.5h-4.4L12 12.1 7.9 19.5z" fill="url(#vsvgAgyGrad)"/><path d="M8.6 15.2h6.8" stroke="url(#vsvgAgyGrad)" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+  }
+  if (k === "codex") {
+    return `<svg class="vsvg vsvg-codex" viewBox="0 0 24 24" width="${n}" height="${n}" aria-hidden="true"><g fill="none" stroke="#10A37F" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="2.1"/><path d="M12 3.2a4.1 4.1 0 0 1 4 4.1v4.9"/><path d="M18.9 6.6a4.1 4.1 0 0 1 0 5.8l-4.8 2.9"/><path d="M20.8 13.3a4.1 4.1 0 0 1-4 3.5h-4.9"/><path d="M17.4 20.8a4.1 4.1 0 0 1-5.8 0l-2.9-4.8"/><path d="M10.7 20.8a4.1 4.1 0 0 1-3.5-4v-4.9"/><path d="M6.6 17.4a4.1 4.1 0 0 1 0-5.8l4.8-2.9"/><path d="M3.2 10.7a4.1 4.1 0 0 1 4-3.5h4.9"/></g></svg>`;
+  }
+  if (k === "ollama") {
+    return `<svg class="vsvg vsvg-ollama" viewBox="0 0 24 24" width="${n}" height="${n}" aria-hidden="true"><circle cx="12" cy="12" r="8.3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.1 10.2v2.4M14.9 10.2v2.4M9.2 15.3c1.7 1.5 3.9 1.5 5.6 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+  }
+  return `<svg class="vsvg vsvg-default" viewBox="0 0 24 24" width="${n}" height="${n}" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>`;
+}
+function agentVendorKey(a) {
+  const k = String((a && (a.provider || a.kind)) || "").toLowerCase();
+  return ["claude", "agy", "codex", "ollama"].includes(k) ? k : "";
+}
+function vendorStripName(k, v) {
+  if (k === "claude") return "Claude";
+  if (k === "agy") return "Antigravity";
+  if (k === "codex") return "Codex";
+  if (k === "ollama") return "Ollama";
+  const short = (typeof VENDOR_SHORT !== "undefined" && VENDOR_SHORT[k]) || "";
+  return (v && v.name) || short || String(k || "");
+}
+function vendorUsedPct(v) {
+  v = v || {};
+  let max = null;
+  for (const w of (v.windows || [])) {
+    const u = vendorPct(w && w.used_pct);
+    if (u !== null && (max === null || u > max)) max = u;
+  }
+  if (max === null && v.state === "quota") max = 100;
+  if (max === null && v.balance && v.balance.available) {
+    const rem = Number(v.balance.remaining), allow = Number(v.balance.allowance || 0);
+    if (isFinite(rem) && allow > 0) max = Math.max(0, Math.min(100, 100 - rem * 100 / allow));
+  }
+  return max;
+}
+function quotaUsedTone(used) {
+  const u = vendorPct(used);
+  if (u === null) return "unknown";
+  if (u >= 85) return "danger";
+  if (u >= 60) return "warn";
+  return "ok";
+}
+function vendorResetTs(r, now = Date.now()) {
+  if (r === null || r === undefined || r === "") return null;
+  const nowMs = Number(now);
+  if (typeof r === "number" || /^\d+(?:\.\d+)?$/.test(String(r).trim())) {
+    const n = Number(r);
+    if (!isFinite(n) || n <= 0) return null;
+    return n > 1e11 ? n : n * 1000;
+  }
+  const s = String(r).trim();
+  const tm = /^(\d{1,2}):(\d{2})(?:\s*([AaPp][Mm]))?$/.exec(s);
+  if (tm) {
+    let h = parseInt(tm[1], 10), mi = parseInt(tm[2], 10);
+    if (tm[3]) {
+      const ap = tm[3].toLowerCase();
+      if (h === 12) h = 0;
+      if (ap === "pm") h += 12;
+    }
+    if (h < 24 && mi < 60) {
+      const d = new Date(nowMs);
+      d.setHours(h, mi, 0, 0);
+      if (d.getTime() <= nowMs) d.setDate(d.getDate() + 1);
+      return d.getTime();
+    }
+  }
+  const md = /^([A-Za-z]{3,9})\s+(\d{1,2})$/.exec(s);
+  if (md) {
+    const today = new Date(nowMs);
+    const parsed = new Date(`${md[1]} ${md[2]}, ${today.getFullYear()}`);
+    if (!isNaN(parsed.getTime())) {
+      const p0 = new Date(today.getFullYear(), parsed.getMonth(), parsed.getDate());
+      if (p0.getTime() < new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime())
+        p0.setFullYear(today.getFullYear() + 1);
+      return p0.getTime();
+    }
+  }
+  const d = new Date(s);
+  if (!isNaN(d.getTime())) return d.getTime();
+  return null;
+}
+function vendorCountdownText(r, now = Date.now()) {
+  const ts = vendorResetTs(r, now);
+  if (ts === null) return tr("查不到");
+  const diff = ts - Number(now);
+  if (diff <= 0) return tr("即将重置");
+  const mins = Math.ceil(diff / 60000);
+  const days = Math.floor(mins / 1440), hours = Math.floor((mins % 1440) / 60), m = mins % 60;
+  if (days > 0) return tr("{}天{}小时", days, hours);
+  if (hours > 0) return tr("{}小时{}分", hours, m);
+  return tr("{}分钟", m);
+}
+function vendorTightestWindow(v) {
+  let best = null, max = -1;
+  for (const w of ((v && v.windows) || [])) {
+    const u = vendorPct(w && w.used_pct);
+    if (u !== null && u > max) { best = w; max = u; }
+  }
+  return best;
+}
+function vendorRowSummary(v, now = Date.now()) {
+  v = v || {};
+  const wins = v.windows || [], tight = vendorTightestWindow(v);
+  if (!wins.length) {
+    if (v.balance && v.balance.available) {
+      const th = (typeof S !== "undefined" && S && S.usage_thresholds) || {ok: 60, warn: 20};
+      const bal = balanceItems(v.balance, th).join(" · ");
+      const txt = statusTitleText([bal]);
+      return txt || tr("查不到");
+    }
+    return String(v.reason || tr("查不到"));
+  }
+  const fams = [...new Set(wins.map(w => vendorFamName(w)).filter(Boolean))];
+  const lead = fams.length ? fams.join("/") : (tight ? vendorWindowName(tight.name) : "");
+  const cd = tight ? vendorCountdownText(tight.resets_at, now) : "";
+  return [lead, cd].filter(Boolean).join(" · ");
 }
 function projectTone(name) {
   let h = 0;
@@ -3672,6 +3860,7 @@ function setView(m) {
   viewMode = m; storedViewPref = m; try { localStorage.viewMode = m; } catch (e) {}
   lastScreen = ""; ptyStop(); ptyHideHint(false); ptyFailKey = "";
   if (m === "term") { screenSeq++; if (ptyInfoCache && ptyInfoCache.state === "unavailable") ptyInfoCache = null; }
+  else closeQuotaPop();
   syncTermComposerUI();
   if (typeof S !== "undefined" && S && Array.isArray(S.agents)) renderStatus(selectedStatusAgent(S.agents, sel));
   drawScreen();
@@ -3781,6 +3970,10 @@ function renderStatus(a, target, thresholds) {
     const full = statusTitleText(items);
     const refresh = showAgyRefresh(a)
       ? `<button type="button" class="tiny sb-refresh" title="${esc(tr("刷新额度"))}" aria-label="${esc(tr("刷新额度"))}" onclick="refreshAgyUsage()">↻</button>` : "";
+    if (renderTermQuotaStrip(bar)) {
+      bar.title = full ? full + " · " + tr("点击查看额度详情") : tr("点击查看额度详情");
+      return;
+    }
     bar.innerHTML = quota.map(x => `<span>${x}</span>`).join('<span class="sep">·</span>') + refresh;
     if (full) bar.title = full; else bar.removeAttribute("title");
     return;
@@ -4340,6 +4533,7 @@ function drawLog() {
 }
 // ---------- 厂商额度集中栏（只读 state.vendors 快照） ----------
 let lastVendors = {}, vendorPopOpen = false;
+let quotaPopOpen = false, quotaDetailKey = "";
 const VENDOR_SHORT = {claude: "Claude", codex: "Codex", agy: "agy", ollama: "Ollama",
   deepseek: "DeepSeek", kimi: "Kimi", glm: "GLM", qwen: "Qwen"};
 function vendorCard(k, v) {
@@ -4381,6 +4575,154 @@ function vendorCard(k, v) {
   html.push(`<div class="vmeta">${esc(meta.join(" · "))}</div></div>`);
   return html.join("");
 }
+function renderTermQuotaStrip(bar) {
+  if (!bar) return false;
+  const vendors = (typeof S !== "undefined" && S && S.vendors) || lastVendors || {};
+  const keys = Object.keys(vendors);
+  if (!keys.length) return false;
+  const chips = keys.map(k => {
+    const v = vendors[k] || {};
+    const used = vendorUsedPct(v);
+    const tone = quotaUsedTone(used);
+    const pct = used === null ? "—" : `${Math.round(used)}%`;
+    const name = vendorStripName(k, v);
+    const tip = used === null ? `${name} · ${tr("查不到")}`
+      : `${name} · ${tr("已用")} ${Math.round(used)}% · ${tr("剩余 {}%", Math.round(100 - used))}`;
+    return `<span class="qchip" data-v="${esc(k)}" title="${esc(tip)}">${vendorIconSvg(k, 13)}<span class="qchip-pct ${esc(tone)}">${esc(pct)}</span></span>`;
+  }).join("");
+  bar.innerHTML = `<button type="button" class="qstrip" onclick="openQuotaPop()" title="${esc(tr("点击查看额度详情"))}" aria-haspopup="dialog" aria-expanded="${quotaPopOpen ? "true" : "false"}"><span class="qlabel">${esc(tr("已用"))}</span>${chips}</button>
+    <button type="button" class="qrefresh sb-refresh" title="${esc(tr("刷新额度"))}" aria-label="${esc(tr("刷新额度"))}" onclick="event.stopPropagation(); refreshQuotaStrip()">↻</button>`;
+  return true;
+}
+function refreshQuotaStrip() {
+  const a = selectedStatusAgent((S && S.agents) || [], sel);
+  if (a && showAgyRefresh(a)) refreshAgyUsage(); else refresh();
+}
+function refreshQuotaVendor(key) {
+  if (key === "agy") refreshAgyUsage(); else refresh();
+}
+function quotaRowHtml(k, v) {
+  const name = vendorStripName(k, v);
+  const used = vendorUsedPct(v);
+  const tone = quotaUsedTone(used);
+  const pct = used === null ? "—" : `${Math.round(used)}%`;
+  const width = used === null ? 0 : Math.round(used);
+  const sub = vendorRowSummary(v, Date.now());
+  return `<button type="button" class="qrow" data-v="${esc(k)}" title="${esc(tr("点击查看额度详情"))}">
+    ${vendorIconSvg(k, 18)}<span class="qname">${esc(name)}</span>
+    ${sub ? `<span class="qsub">${esc(sub)}</span>` : ""}
+    <span class="qbarline"><i class="${esc(tone)}" style="width:${width}%"></i></span>
+    <span class="qpct">${esc(pct)}</span><span class="qarrow">›</span></button>`;
+}
+function quotaDetailHtml(key, v) {
+  v = v || {};
+  const name = vendorStripName(key, v);
+  const ds = vendorDisplayState(v);
+  const wins = v.windows || [];
+  const groups = new Map();
+  for (const w of wins) {
+    const fam = vendorFamName(w) || "";
+    if (!groups.has(fam)) groups.set(fam, []);
+    groups.get(fam).push(w);
+  }
+  const parts = [`<div class="qdhead">${vendorIconSvg(key, 18)}<span>${esc(name)}</span><span class="qdstate">${esc(ds.text)}</span></div>`];
+  if (groups.size) {
+    for (const [fam, list] of groups) {
+      if (fam) parts.push(`<div class="qdfam">${esc(fam)}</div>`);
+      for (const w of list) {
+        const u = vendorPct(w.used_pct);
+        const tone = quotaUsedTone(u);
+        const width = u === null ? 0 : Math.round(u);
+        const pct = u === null ? tr("查不到") : `${Math.round(u)}%`;
+        const left = u === null ? "" : ` · ${tr("剩余 {}%", Math.round(100 - u))}`;
+        const reset = w.resets_at ? vendorCountdownText(w.resets_at, Date.now()) : tr("查不到");
+        parts.push(`<div class="qdw" title="${esc(vendorResetText(w.resets_at, Date.now()))}">
+          <div class="qdwrow"><span class="qdname">${esc(vendorWindowName(w.name))}</span>
+            <span class="qdused">${esc(tr("已用"))} ${esc(pct)}${esc(left)}</span>
+            <span class="qdreset">${esc(reset)}</span></div>
+          <div class="qdbar"><i class="${esc(tone)}" style="width:${width}%"></i></div></div>`);
+      }
+    }
+  } else if (v.balance && v.balance.available) {
+    const b = balanceItems(v.balance, (S && S.usage_thresholds) || {ok: 60, warn: 20}).join(" · ");
+    parts.push(`<div class="qdempty">${b || esc(tr("查不到"))}</div>`);
+  } else {
+    parts.push(`<div class="qdempty">${esc(v.reason || tr("查不到"))}</div>`);
+  }
+  const meta = `${tr("数据时间：")}${vendorAgeText(v.as_of, Date.now())}`;
+  const src = v.source ? ` · ${tr("数据来源：")}${v.source}` : "";
+  parts.push(`<div class="qdfoot"><span class="qmeta" title="${esc(meta + src)}">${esc(meta)}${esc(src)}</span>
+    <button type="button" class="qdrefresh" title="${esc(tr("刷新额度"))}" aria-label="${esc(tr("刷新额度"))}">↻</button></div>`);
+  return parts.join("");
+}
+function markQuotaRow() {
+  document.querySelectorAll("#quotaPop .qrow").forEach(r => r.classList.toggle("on", r.dataset.v === quotaDetailKey));
+}
+function positionQuotaDetail() {
+  const pop = $("quotaPop"), d = $("quotaDetail");
+  if (!pop || !d || d.style.display === "none") return;
+  const pr = pop.getBoundingClientRect();
+  const dw = d.offsetWidth || 320, dh = d.offsetHeight || 200;
+  const vw = window.innerWidth || 1200, vh = window.innerHeight || 800;
+  const row = quotaDetailKey ? pop.querySelector(`.qrow[data-v="${CSS.escape(quotaDetailKey)}"]`) : null;
+  const rr = row ? row.getBoundingClientRect() : pr;
+  let left = pr.right + 6;
+  let top = Math.max(8, Math.min(rr.top, vh - dh - 8));
+  if (left + dw > vw - 8) {  // 右侧放不下（窄屏）：向下展开
+    left = Math.max(8, Math.min(pr.left, vw - dw - 8));
+    top = Math.min(vh - dh - 8, pr.bottom + 6);
+  }
+  d.style.left = Math.max(8, left) + "px";
+  d.style.top = Math.max(8, top) + "px";
+  d.style.bottom = "auto";
+}
+function openQuotaDetail(key) {
+  const d = $("quotaDetail");
+  if (!d) return;
+  const vendors = (typeof S !== "undefined" && S && S.vendors) || lastVendors || {};
+  const v = key && vendors[key];
+  if (!quotaPopOpen || !v) { d.style.display = "none"; return; }
+  d.innerHTML = quotaDetailHtml(key, v);
+  const btn = d.querySelector(".qdrefresh");
+  if (btn) btn.onclick = e => { e.stopPropagation(); refreshQuotaVendor(key); };
+  d.style.display = "block";
+  positionQuotaDetail();
+}
+function openQuotaPop(keepKey) {
+  const vendors = (typeof S !== "undefined" && S && S.vendors) || lastVendors || {};
+  const keys = Object.keys(vendors);
+  if (!keys.length) { closeQuotaPop(); return; }
+  closeVendorPop();
+  quotaPopOpen = true;
+  quotaDetailKey = typeof keepKey === "string" && vendors[keepKey] ? keepKey : "";
+  const pop = $("quotaPop"); if (!pop) return;
+  pop.innerHTML = keys.map(k => quotaRowHtml(k, vendors[k])).join("") || `<div class="qempty">${esc(tr("查不到"))}</div>`;
+  pop.style.display = "block";
+  const strip = document.querySelector("#statusbar .qstrip");
+  const anchor = strip || $("statusbar");
+  const rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : {left: 10, top: (window.innerHeight || 800) - 34};
+  const w = pop.offsetWidth || 330;
+  pop.style.left = Math.max(8, Math.min(rect.left, (window.innerWidth || 1200) - w - 8)) + "px";
+  pop.style.bottom = Math.max(8, (window.innerHeight - rect.top) + 6) + "px";
+  pop.querySelectorAll(".qrow").forEach(row => {
+    row.onclick = e => { e.stopPropagation(); quotaDetailKey = row.dataset.v || ""; markQuotaRow(); openQuotaDetail(quotaDetailKey); };
+    row.onmouseenter = () => { quotaDetailKey = row.dataset.v || ""; markQuotaRow(); openQuotaDetail(quotaDetailKey); };
+    row.onfocus = () => { quotaDetailKey = row.dataset.v || ""; markQuotaRow(); openQuotaDetail(quotaDetailKey); };
+  });
+  if (quotaDetailKey) { markQuotaRow(); openQuotaDetail(quotaDetailKey); }
+  else { const d = $("quotaDetail"); if (d) d.style.display = "none"; }
+}
+function closeQuotaPop() {
+  const was = quotaPopOpen;
+  quotaPopOpen = false; quotaDetailKey = "";
+  const p = $("quotaPop"), d = $("quotaDetail");
+  if (p) p.style.display = "none";
+  if (d) d.style.display = "none";
+  if (was) {
+    const strip = document.querySelector("#statusbar .qstrip");
+    if (strip) strip.setAttribute("aria-expanded", "false");
+  }
+}
 function renderVendorPop(vendors) {
   const pop = $("vendorPop"); if (!pop) return;
   const keys = Object.keys(vendors || {});
@@ -4392,7 +4734,7 @@ function renderVendorBar(vendors) {
   lastVendors = vendors || {};
   const bar = $("vendorBar"); if (!bar) return;
   const keys = Object.keys(lastVendors);
-  if (!keys.length) { bar.style.display = "none"; bar.innerHTML = ""; closeVendorPop(); return; }
+  if (!keys.length) { bar.style.display = "none"; bar.innerHTML = ""; closeVendorPop(); closeQuotaPop(); return; }
   bar.style.display = "flex";
   bar.innerHTML = `${keys.map(k => {
     const v = lastVendors[k], ds = vendorDisplayState(v);
@@ -4401,9 +4743,15 @@ function renderVendorBar(vendors) {
   }).join("")}<button type="button" class="vmore" onclick="toggleVendorPop()">${tr("额度")}</button>`;
   bar.querySelectorAll(".vicon").forEach(b => { b.onclick = () => openVendorPop(b.dataset.v); });
   if (vendorPopOpen) renderVendorPop(lastVendors);
+  if (viewMode === "term" && !HOME_VIEW) {
+    const sb = $("statusbar");
+    if (sb) renderTermQuotaStrip(sb);
+  }
+  if (quotaPopOpen) openQuotaPop(quotaDetailKey);
 }
 function openVendorPop(key) {
   if (!Object.keys(lastVendors).length) return;
+  closeQuotaPop();
   vendorPopOpen = true;
   renderVendorPop(lastVendors);
   if (key) {
@@ -4414,6 +4762,12 @@ function openVendorPop(key) {
 function toggleVendorPop() { if (vendorPopOpen) closeVendorPop(); else openVendorPop(); }
 function closeVendorPop() { vendorPopOpen = false; const p = $("vendorPop"); if (p) p.style.display = "none"; }
 document.addEventListener("click", e => {
+  if (!quotaPopOpen) return;
+  if (e.target.closest && (e.target.closest("#quotaPop") || e.target.closest("#quotaDetail") || e.target.closest("#statusbar .qstrip"))) return;
+  closeQuotaPop();
+});
+window.addEventListener("resize", () => { if (quotaPopOpen) positionQuotaDetail(); });
+document.addEventListener("click", e => {
   if (!vendorPopOpen) return;
   if (e.target.closest && (e.target.closest("#vendorPop") || e.target.closest("#vendorBar"))) return;
   closeVendorPop();
@@ -4421,6 +4775,7 @@ document.addEventListener("click", e => {
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || e.isComposing || e.keyCode === 229) return;
   closeVendorPop();
+  if (quotaPopOpen) { closeQuotaPop(); return; }
   // 有 <dialog open> 时 Esc 归浏览器关弹窗；否则依次关浮动菜单、再关任务抽屉
   if (document.querySelector("dialog[open]")) return;
   const sm = $("sbMenu"), am = $("agentMenu");
@@ -6293,7 +6648,7 @@ function renderSidebar() {
       return `
         <div class="sbagent ${a.name === sel ? "sel" : ""} ${attn ? "tint-attn" : ""}" data-agent="${esc(a.name)}"
              title="${esc(`${disp(a)}${a.label ? tr("（英文名：{}）", a.name) : ""} · ${a.kind || ""} · ${a.model || ""}\n${statusText(a.st, a.status_label)}${effortTooltip(a) ? "\n" + effortTooltip(a) : ""}`)}">
-          <span class="sbdot ${agentDot(a)}"></span>
+          <span class="sbcli ${agentVendorKey(a) ? "sbcli-" + esc(agentVendorKey(a)) : ""} ${a.st === "idle" ? "sbcli-idle" : ""}" aria-hidden="true">${sidebarAgentIcon(a)}<span class="sbdot ${agentDot(a)}"></span></span>
           ${quotaClockVisible(a) ? `<span class="${quotaClockIcon(a) === "◷" ? "muted" : ""}" title="${esc(quotaClockTitle(a))}">${quotaClockIcon(a)}</span>` : ""}
           <span class="sbtext"><span class="sbname">${esc(disp(a))}${a.boss ? " ★" : ""}</span>
           ${undeliveredMark(a)}<span class="sbsub">${esc(agentSub(a))}</span></span>
