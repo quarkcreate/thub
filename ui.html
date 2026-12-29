@@ -645,11 +645,15 @@
   body.view-term #keys button { min-height:24px; padding:2px 8px; font-size:12px; line-height:1.35; border-radius:6px; }
   /* v1.5.9 底部统一用 Claude statusline 风格单行等宽提示 */
   .term-inline-quota { display:none !important; }
-  body.view-term #statusbar.claude-style { display:flex !important; align-items:center; gap:0; padding:3px 12px 4px;
+  body.view-term #statusbar.claude-style { display:flex !important; order:1; align-items:center; gap:0; padding:3px 12px 4px;
                                            font:11.5px/1.35 var(--mono); color:var(--muted); white-space:nowrap;
                                            overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums;
-                                           border-top:1px solid color-mix(in srgb, var(--line) 55%, transparent);
+                                           border-top:0; border-bottom:1px solid color-mix(in srgb, var(--line) 55%, transparent);
                                            background:var(--panel); cursor:pointer; }
+  body.view-term #keys { order:2; }
+  body.view-term #inputrow { order:3; }
+  body.view-term #inputImgHint,
+  body.view-term #inputAttach { order:4; }
   body.view-term #statusbar.claude-style .qok { color:#16a34a; font-weight:600; }
   body.view-term #statusbar.claude-style .qwarn { color:#d97706; font-weight:600; }
   body.view-term #statusbar.claude-style .qdanger { color:#dc2626; font-weight:600; }
