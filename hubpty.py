@@ -606,6 +606,10 @@ def create_grouped_session(tmux_cmd, session, window, tmux_run=None):
         cur = [x.strip() for x in _tmux_stdout(r3).splitlines() if x.strip()]
         if not cur or cur[0].split()[0] != target_id:
             raise TmuxGroupError("grouped current window mismatch")
+        try:
+            _tmux_call(tmux_cmd, tmux_run, "set-option", "-t", group, "status", "off")
+        except Exception:
+            pass
         return {"group": group, "window_id": target_id, "session": str(session), "window": str(window)}
     except Exception:
         destroy_grouped_session(tmux_cmd, group, tmux_run, protect=session)

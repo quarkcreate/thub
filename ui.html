@@ -543,6 +543,16 @@
   .term-notice button { flex:none; }
   .term-hint { display:none; flex:none; padding:4px 14px; font-size:12px; color:var(--muted);
                background:color-mix(in srgb, var(--ask) 10%, var(--panel)); border-bottom:1px solid var(--line); }
+  /* 终端视图默认隐藏底部网页输入框（真·单框），点「排队发送」再展开 */
+  body.view-term:not(.term-composer-open) #inputrow,
+  body.view-term:not(.term-composer-open) #inputImgHint,
+  body.view-term:not(.term-composer-open) #inputAttach,
+  body.view-term:not(.term-composer-open) #hqRow,
+  body.view-term:not(.term-composer-open) #hqSendErr,
+  body.view-term:not(.term-composer-open) #hqImgHint,
+  body.view-term:not(.term-composer-open) #hqAttach { display:none !important; }
+  body.view-term #termQueueBtn,
+  body.view-term #hqTermQueueBtn { display:inline-flex !important; }
 </style>
 </head>
 <body>
@@ -633,7 +643,7 @@
       <h2 id="chiefTitle" style="margin-left:0">与大总管对话（hq）</h2>
       <button id="chiefPauseBtn" onclick="pauseChief()">暂停大总管</button>
     </div>
-    <div id="hqViewKeys"><span>视图：</span><button onclick="setHqView('chat')">对话</button><button onclick="setHqView('raw')">原始屏幕</button><button onclick="setHqView('term')">终端</button></div>
+    <div id="hqViewKeys"><span>视图：</span><button onclick="setHqView('chat')">对话</button><button onclick="setHqView('raw')">原始屏幕</button><button onclick="setHqView('term')">终端</button><button id="hqTermQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button></div>
     <div id="hqTermHint" class="term-hint" role="status" style="display:none"></div>
     <div id="hqRawTag" class="raw-tag" style="display:none">原始屏幕</div>
     <pre id="hqScreen">（加载中…）</pre>
@@ -691,7 +701,7 @@
         <button onclick="key('tab')" title="Shift+Tab，切换模式">切换模式</button>
       </span>
       <button onclick="key('ctrlc')" title="打断它正在做的事">中断</button>
-      <span>视图：</span><button onclick="setView('chat')">对话</button><button onclick="setView('raw')">原始屏幕</button><button onclick="setView('term')">终端</button>
+      <span>视图：</span><button onclick="setView('chat')">对话</button><button onclick="setView('raw')">原始屏幕</button><button onclick="setView('term')">终端</button><button id="termQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button>
     </div>
     <button id="newHint" onclick="toBottom()">↓ 有新内容，回到底部</button>
     <div id="menuHint" class="menuhint" style="display:none">在菜单里：直接按 ↑ ↓ 回车 Esc</div>
@@ -1408,6 +1418,7 @@ function ptyOpenWs(seq, project, name, home, ticket, cols, rows, takeover) {
   ws.onclose = ev => { if (seq !== ptyConnSeq || ptyWs !== ws) return; ptyOnClose(seq, home, ev); };
 }
 async function ptyStart(seq, project, name, home) {
+  syncTermComposerUI();
   if (seq !== ptyConnSeq) return;
   ptyArmTimeout(seq, home);
   const info = await ptyInfo(seq);
@@ -3499,10 +3510,30 @@ async function toggleQuotaClock() {
   if (result) toast(result);
 }
 
+let termComposerOpen = false;
+function syncTermComposerUI() {
+  const isTerm = viewMode === "term";
+  if (document.body) {
+    document.body.classList.toggle("view-term", isTerm);
+    document.body.classList.toggle("term-composer-open", isTerm && termComposerOpen);
+  }
+  const b1 = $("termQueueBtn"), b2 = $("hqTermQueueBtn");
+  if (b1) b1.setAttribute("aria-expanded", (isTerm && termComposerOpen) ? "true" : "false");
+  if (b2) b2.setAttribute("aria-expanded", (isTerm && termComposerOpen) ? "true" : "false");
+}
+function toggleTermComposer() {
+  termComposerOpen = !termComposerOpen;
+  syncTermComposerUI();
+  if (termComposerOpen) {
+    const inp = HOME_VIEW ? $("hqInput") : $("input");
+    if (inp) inp.focus();
+  }
+}
 function setView(m) {
   viewMode = m; storedViewPref = m; try { localStorage.viewMode = m; } catch (e) {}
   lastScreen = ""; ptyStop(); ptyHideHint(false); ptyFailKey = "";
   if (m === "term") { screenSeq++; if (ptyInfoCache && ptyInfoCache.state === "unavailable") ptyInfoCache = null; }
+  syncTermComposerUI();
   drawScreen();
 }
 let keysOpen = false, keysAskAuto = false;
@@ -3662,6 +3693,7 @@ function setHqView(m) {
   viewMode = m; storedViewPref = m; try { localStorage.viewMode = m; } catch (e) {}
   lastHqScreen = ""; ptyStop(); ptyHideHint(true); ptyFailKey = "";
   if (m === "term") { hqSeq++; if (ptyInfoCache && ptyInfoCache.state === "unavailable") ptyInfoCache = null; }
+  syncTermComposerUI();
   drawHqScreen();
 }
 // 不在 ResizeObserver 的布局通知期写回 DOM。每个观察器每帧最多更新一次，
