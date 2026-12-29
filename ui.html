@@ -4604,6 +4604,30 @@ function vendorCard(k, v) {
   html.push(`<div class="vmeta">${esc(meta.join(" · "))}</div></div>`);
   return html.join("");
 }
+function quotaChipTip(k, v) {
+  const name = vendorStripName(k, v);
+  const parts = [];
+  if (v && v.balance) {
+    const b = balanceItems(v.balance, (S && S.usage_thresholds) || {ok: 60, warn: 20}).join(" · ");
+    if (b) parts.push(b);
+  }
+  const wins = (v && Array.isArray(v.windows)) ? v.windows : [];
+  if (wins.length) {
+    for (const w of wins) {
+      if (!w || w.used_pct === null || w.used_pct === undefined || isNaN(Number(w.used_pct))) continue;
+      const lbl = w.family ? `${w.family} ${w.label || ""}`.trim() : (w.label || "");
+      const u = Math.round(Number(w.used_pct));
+      const r = Math.max(0, Math.round(100 - u));
+      parts.push(lbl ? `${lbl}: ${tr("已用")} ${u}% (${tr("剩余 {}%", r)})` : `${tr("已用")} ${u}% (${tr("剩余 {}%", r)})`);
+    }
+  }
+  if (!parts.length) {
+    const used = vendorUsedPct(v || {});
+    if (used === null) return `${name} · ${tr("查不到")}`;
+    return `${name} · ${tr("已用")} ${Math.round(used)}% · ${tr("剩余 {}%", Math.max(0, Math.round(100 - used)))}`;
+  }
+  return `${name} — ${parts.join(" · ")}`;
+}
 function renderTermQuotaStrip(bar) {
   if (!bar) return false;
   const vendors = (typeof S !== "undefined" && S && S.vendors) || lastVendors || {};
@@ -4614,12 +4638,10 @@ function renderTermQuotaStrip(bar) {
     const used = vendorUsedPct(v);
     const tone = quotaUsedTone(used);
     const pct = used === null ? "—" : `${Math.round(used)}%`;
-    const name = vendorStripName(k, v);
-    const tip = used === null ? `${name} · ${tr("查不到")}`
-      : `${name} · ${tr("已用")} ${Math.round(used)}% · ${tr("剩余 {}%", Math.round(100 - used))}`;
+    const tip = quotaChipTip(k, v);
     return `<span class="qchip" data-v="${esc(k)}" title="${esc(tip)}">${vendorIconSvg(k, 14)}<span class="qchip-pct ${esc(tone)}">${esc(pct)}</span></span>`;
   }).join("");
-  bar.innerHTML = `<button type="button" class="qstrip" onclick="openQuotaPop()" title="${esc(tr("点击查看额度详情"))}" aria-haspopup="dialog" aria-expanded="${quotaPopOpen ? "true" : "false"}"><span class="qlabel">${esc(tr("已用"))}</span>${chips}</button>
+  bar.innerHTML = `<button type="button" class="qstrip" onclick="openQuotaPop()" aria-label="${esc(tr("点击查看额度详情"))}" aria-haspopup="dialog" aria-expanded="${quotaPopOpen ? "true" : "false"}"><span class="qlabel">${esc(tr("已用"))}</span>${chips}</button>
     <button type="button" class="qrefresh sb-refresh" title="${esc(tr("刷新额度"))}" aria-label="${esc(tr("刷新额度"))}" onclick="event.stopPropagation(); refreshQuotaStrip()">↻</button>`;
   return true;
 }
