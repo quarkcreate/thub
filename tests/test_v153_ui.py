@@ -137,7 +137,7 @@ console.log(JSON.stringify(out));
         # 右侧 #keys 工具栏恢复舒适高度（不再压扁切字）
         self.assertRegex(HTML, r"body\.view-term #keys\s*\{[^}]*min-height:\s*30px;[^}]*padding:\s*3px 10px;[^}]*font-size:\s*12px;[^}]*line-height:\s*1\.35;[^}]*align-items:\s*center;")
         self.assertRegex(HTML, r"body\.view-term #keys button\s*\{[^}]*min-height:\s*24px;[^}]*padding:\s*2px 8px;[^}]*font-size:\s*12px;[^}]*line-height:\s*1\.35;")
-        self.assertIn("body.view-term #statusbar { display:none !important; }", HTML)
+        self.assertIn("body.view-term #statusbar:not(.claude-style) { display:none !important; }", HTML)
         # 旧 #statusbar / #vendorPop 保留
         self.assertIn('id="statusbar"', HTML)
         self.assertIn('id="vendorPop"', HTML)

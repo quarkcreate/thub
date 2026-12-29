@@ -645,7 +645,7 @@
   body.view-term #keys button { min-height:24px; padding:2px 8px; font-size:12px; line-height:1.35; border-radius:6px; }
   /* v1.5.9 底部统一用 Claude statusline 风格单行等宽提示 */
   .term-inline-quota { display:none !important; }
-  body.view-term #statusbar.claude-style { display:flex; align-items:center; gap:0; padding:2px 12px 4px;
+  body.view-term #statusbar.claude-style { display:flex !important; align-items:center; gap:0; padding:3px 12px 4px;
                                            font:11.5px/1.35 var(--mono); color:var(--muted); white-space:nowrap;
                                            overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums;
                                            border-top:1px solid color-mix(in srgb, var(--line) 55%, transparent);
@@ -663,7 +663,7 @@
   }
   body.view-term #keys span { font-size:12px; }
   body.view-term #keysMore { gap:4px; }
-  body.view-term #statusbar { display:none !important; }
+  body.view-term #statusbar:not(.claude-style) { display:none !important; }
 </style>
 </head>
 <body>
