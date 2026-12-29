@@ -643,15 +643,24 @@
   body.sidebar-collapsed #sbQuota .qstrip { justify-content:center; gap:3px; }
   body.view-term #keys { min-height:30px; padding:3px 10px; font-size:12px; line-height:1.35; align-items:center; }
   body.view-term #keys button { min-height:24px; padding:2px 8px; font-size:12px; line-height:1.35; border-radius:6px; }
-  /* v1.5.7 右侧单行实时额度简要提示（Ollama 总额度 / 其他 5h 与 7d） */
-  .term-inline-quota { display:none; margin-left:auto; padding-left:10px; align-items:center; gap:6px;
-                       font:11px/1.2 var(--mono); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-                       font-variant-numeric:tabular-nums; cursor:pointer; }
-  body.view-term .term-inline-quota { display:inline-flex; }
-  .term-inline-quota .qok { color:var(--idle); font-weight:600; }
-  .term-inline-quota .qwarn { color:var(--ask); font-weight:600; }
-  .term-inline-quota .qdanger { color:var(--quota); font-weight:600; }
-  .term-inline-quota .qsep { color:var(--line); }
+  /* v1.5.9 底部统一用 Claude statusline 风格单行等宽提示 */
+  .term-inline-quota { display:none !important; }
+  body.view-term #statusbar.claude-style { display:flex; align-items:center; gap:0; padding:2px 12px 4px;
+                                           font:11.5px/1.35 var(--mono); color:var(--muted); white-space:nowrap;
+                                           overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums;
+                                           border-top:1px solid color-mix(in srgb, var(--line) 55%, transparent);
+                                           background:var(--panel); cursor:pointer; }
+  body.view-term #statusbar.claude-style .qok { color:#16a34a; font-weight:600; }
+  body.view-term #statusbar.claude-style .qwarn { color:#d97706; font-weight:600; }
+  body.view-term #statusbar.claude-style .qdanger { color:#dc2626; font-weight:600; }
+  body.view-term #statusbar.claude-style .qrst { color:#0d9488; }
+  body.view-term #statusbar.claude-style .qsep { color:var(--line); padding:0 6px; }
+  @media (prefers-color-scheme: dark) {
+    body.view-term #statusbar.claude-style .qok { color:#4ade80; }
+    body.view-term #statusbar.claude-style .qwarn { color:#fbbf24; }
+    body.view-term #statusbar.claude-style .qdanger { color:#f87171; }
+    body.view-term #statusbar.claude-style .qrst { color:#2dd4bf; }
+  }
   body.view-term #keys span { font-size:12px; }
   body.view-term #keysMore { gap:4px; }
   body.view-term #statusbar { display:none !important; }
@@ -3997,7 +4006,7 @@ async function renderConversation(name, cwd, limit) {
   }).join("") || '<div class="empty">' + tr("还没有对话") + '</div>';
   return { ok: true, html, started: true };
 }
-function shortResetClock(ts) {
+function claudeStyleResetText(ts) {
   try {
     const d = typeof ts === "number" ? new Date(ts > 1e12 ? ts : ts * 1000) : new Date(ts);
     if (isNaN(d.getTime())) return String(ts).slice(0, 12);
@@ -4005,23 +4014,23 @@ function shortResetClock(ts) {
     const hh = String(d.getHours()).padStart(2, "0");
     const mm = String(d.getMinutes()).padStart(2, "0");
     if (d.toDateString() === now.toDateString()) return `${hh}:${mm}`;
+    const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    if ((d.getTime() - now.getTime()) < 6 * 86400000 && d.getTime() > now.getTime()) return `${days[d.getDay()]} ${hh}:${mm}`;
     return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`;
   } catch (e) { return ""; }
 }
-function renderTermInlineQuota(a) {
-  const el = $("termInlineQuota");
-  if (!el) return;
-  if (viewMode !== "term" || !a) { el.style.display = "none"; el.innerHTML = ""; el.removeAttribute("title"); return; }
+function renderClaudeStyleStatusline(a, bar) {
+  if (!bar) return false;
+  if (viewMode !== "term" || !a) { bar.classList.remove("claude-style"); return false; }
   const vendors = (typeof S !== "undefined" && S && S.vendors) || lastVendors || {};
   const vk = String(a.provider || a.kind || "").toLowerCase();
   const v = vendors[vk] || vendors[a.kind] || null;
-  if (!v) { el.style.display = "none"; el.innerHTML = ""; el.removeAttribute("title"); return; }
   const parts = [];
-  if (v.balance) {
+  if (v && v.balance) {
     const b = balanceItems(v.balance, (S && S.usage_thresholds) || {ok: 60, warn: 20});
-    if (b.length) parts.push(escRaw(b.join(" · ")));
+    if (b.length) parts.push(`<span>${escRaw(b.join(" · "))}</span>`);
   }
-  const wins = Array.isArray(v.windows) ? v.windows : [];
+  const wins = (v && Array.isArray(v.windows)) ? v.windows : [];
   if (!parts.length && wins.length) {
     const fam = a.model && /claude|gpt/i.test(a.model) ? "claude" : (a.model && /gemini/i.test(a.model) ? "gemini" : "");
     let pick = wins;
@@ -4045,36 +4054,44 @@ function renderTermInlineQuota(a) {
       const cls = u >= 85 ? "qdanger" : (u >= 60 ? "qwarn" : "qok");
       const rawLbl = String(w.label || w.name || w.window || "").trim();
       const shortLbl = /5\s*h|5\s*小时/i.test(rawLbl) ? "5h" : (/7\s*d|周|week/i.test(rawLbl) ? "7d" : (rawLbl || "W"));
-      const rst = w.resets_at ? ` (${escRaw(shortResetClock(w.resets_at))})` : "";
-      parts.push(`${escRaw(shortLbl)}: <span class="${cls}">${u}%</span>${rst}`);
+      const rst = w.resets_at ? ` <span class="qrst">(resets ${escRaw(claudeStyleResetText(w.resets_at))})</span>` : "";
+      parts.push(`<span>${escRaw(shortLbl)}: <span class="${cls}">${u}%</span>${rst}</span>`);
     }
   }
-  if (!parts.length) { el.style.display = "none"; el.innerHTML = ""; el.removeAttribute("title"); return; }
-  el.innerHTML = parts.join('<span class="qsep">|</span>');
-  el.title = quotaChipTip(vk, v);
-  el.style.display = "inline-flex";
+  const model = a.model ? String(a.model) : "";
+  if (model) parts.push(`<span>${escRaw(model)}</span>`);
+  if (a.label) parts.push(`<span>${escRaw(a.label)}</span>`);
+  const eff = a.effort || (a.status && a.status.effort) || "";
+  if (eff) parts.push(`<span>${escRaw(tr("思考强度"))} ${escRaw(effortLabel(eff))}</span>`);
+  if (!parts.length) { bar.classList.remove("claude-style"); return false; }
+  bar.classList.add("claude-style");
+  bar.innerHTML = parts.join('<span class="qsep">|</span>');
+  bar.onclick = openQuotaPop;
+  bar.title = v ? quotaChipTip(vk, v) : "";
+  return true;
+}
+function renderTermInlineQuota(a) {
+  renderClaudeStyleStatusline(a, $("statusbar"));
 }
 function renderStatus(a, target, thresholds) {
   const tid = target || "statusbar";
   const bar = $(tid); if (!bar) return;
-  if (!a) { bar.innerHTML = ""; bar.removeAttribute("title"); if (tid === "statusbar") renderTermInlineQuota(null); return; }
+  if (!a) { bar.innerHTML = ""; bar.removeAttribute("title"); bar.classList.remove("claude-style"); return; }
   const th = thresholds || S.usage_thresholds || {ok: 60, warn: 20};
   const items = statusItems(a, th);
   if (tid === "statusbar" && viewMode === "term") {
-    renderTermInlineQuota(a);
+    renderSidebarQuotaStrip();
+    if (renderClaudeStyleStatusline(a, bar)) return;
+    bar.classList.remove("claude-style");
     const quota = statusQuotaItems(a, th);
     const full = statusTitleText(items);
     const refresh = showAgyRefresh(a)
       ? `<button type="button" class="tiny sb-refresh" title="${esc(tr("刷新额度"))}" aria-label="${esc(tr("刷新额度"))}" onclick="refreshAgyUsage()">↻</button>` : "";
-    if (renderSidebarQuotaStrip()) {
-      bar.innerHTML = "";
-      bar.removeAttribute("title");
-      return;
-    }
     bar.innerHTML = quota.map(x => `<span>${x}</span>`).join('<span class="sep">·</span>') + refresh;
     if (full) bar.title = full; else bar.removeAttribute("title");
     return;
   }
+  bar.classList.remove("claude-style");
   bar.innerHTML = items.map(x => `<span>${x}</span>`).join('<span class="sep">·</span>');
   bar.removeAttribute("title");
 }
