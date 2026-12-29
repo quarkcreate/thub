@@ -1568,5 +1568,10 @@
   "输入命令或会话名…": "Type a command or session…",
   "没有匹配项": "No matches",
   "动作": "Actions",
-  "切换视图": "Switch view"
+  "切换视图": "Switch view",
+  "省内存模式": "Low-memory mode",
+  "省内存模式：已开": "Low-memory mode: On",
+  "省内存模式：已关": "Low-memory mode: Off",
+  "已开启省内存模式（已关闭 WebGL 并降低滚屏缓冲）": "Low-memory mode enabled (WebGL off, smaller scrollback)",
+  "已关闭省内存模式（已恢复 WebGL 加速）": "Low-memory mode disabled (WebGL acceleration restored)"
 }

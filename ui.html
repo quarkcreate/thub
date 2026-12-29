@@ -711,6 +711,7 @@
     <div id="moreMenu" class="more-menu" style="display:none" role="menu">
       <button role="menuitem" onclick="moreMenuAct('quick')">快速接入</button>
       <button role="menuitem" onclick="moreMenuAct('settings')">设置</button>
+      <button role="menuitem" id="lowMemMenuBtn" onclick="moreMenuAct('lowmem')">省内存模式</button>
     </div>
   </div>
 </header>
@@ -1523,7 +1524,22 @@ function ptyDisposeWebgl(addon) {
   try { addon.dispose(); } catch (e) {}
   if (ptyWebglAddon === addon) ptyWebglAddon = null;
 }
+function isLowMemMode() { try { return localStorage.lowMemMode === "1"; } catch (e) { return false; } }
+function syncLowMemMenuLabel() {
+  const b = $("lowMemMenuBtn");
+  if (b) b.textContent = isLowMemMode() ? tr("省内存模式：已开") : tr("省内存模式：已关");
+}
+function toggleLowMemMode() {
+  const next = !isLowMemMode();
+  try { localStorage.lowMemMode = next ? "1" : "0"; } catch (e) {}
+  syncLowMemMenuLabel();
+  if (next && ptyWebglAddon) { ptyDisposeWebgl(ptyWebglAddon); }
+  else if (!next && ptyTerm && !ptyWebglAddon) { ptyTryWebgl(ptyTerm); }
+  if (ptyTerm) { try { ptyTerm.options.scrollback = next ? 800 : 1500; } catch (e) {} }
+  toast(next ? tr("已开启省内存模式（已关闭 WebGL 并降低滚屏缓冲）") : tr("已关闭省内存模式（已恢复 WebGL 加速）"));
+}
 function ptyTryWebgl(term) {
+  if (isLowMemMode()) return;
   if (!window.WebglAddon || !window.WebglAddon.WebglAddon) return;
   let addon = null;
   try {
@@ -1650,7 +1666,7 @@ function ptyCreateTerminal(home, cols, rows) {
   try {
     e.host.innerHTML = "";
     term = new window.Terminal({
-      cols, rows, cursorBlink: true, scrollback: 5000,
+      cols, rows, cursorBlink: true, scrollback: isLowMemMode() ? 800 : 1500,
       fontFamily: '"SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace', fontSize: 13, lineHeight: 1.15,
       allowTransparency: false, convertEol: false, macOptionIsMeta: true, rightClickSelectsWord: true,
       theme: ptyTheme()
@@ -4424,6 +4440,7 @@ function moreMenuAct(which) {
   closeMoreMenu(false);
   if (which === "quick") openQuick();
   else if (which === "settings") openSettings();
+  else if (which === "lowmem") toggleLowMemMode();
 }
 document.addEventListener("click", e => {
   if (!moreMenuOpen) return;
@@ -7191,11 +7208,19 @@ async function boot() {
   addEventListener("hashchange", route);
   route();
   loadSidebar();
+  syncLowMemMenuLabel();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      if (HOME_VIEW) { refreshHome(); drawHqScreen(); } else { refresh(); drawScreen(); }
+      loadSidebar();
+    }
+  });
   setInterval(() => {
+    if (document.hidden) return;
     if (HOME_VIEW) { refreshHome(); drawHqScreen(); } else { refresh(); drawScreen(); }
   }, 2000);
-  setInterval(loadSidebar, 2500);
-  setInterval(pollKeyRequest, 2000);
+  setInterval(() => { if (!document.hidden) loadSidebar(); }, 2500);
+  setInterval(() => { if (!document.hidden) pollKeyRequest(); }, 2000);
 }
 // 切项目/回首页：关掉任务详情抽屉并清掉上一个项目的临时 UI（避免在旧抽屉里跨项目误改同 ID 任务）
 function resetProjectUI() {
