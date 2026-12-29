@@ -148,7 +148,8 @@ class DesktopConfigTest(unittest.TestCase):
 
         conf = json.loads((TAURI / "tauri.conf.json").read_text(encoding="utf-8"))
         self.assertEqual(conf["productName"], "TmuxHub")
-        self.assertEqual(conf["version"], "1.6.0")
+        ver = (TAURI.parent.parent / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertEqual(conf["version"], ver)
         self.assertTrue(conf["build"]["frontendDist"].startswith("http://127.0.0.1:8766"))
         wins = conf["app"]["windows"]
         self.assertEqual(len(wins), 1)

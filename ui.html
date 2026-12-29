@@ -1464,6 +1464,14 @@ function ptyFitNow(seq) {
   if (seq !== ptyConnSeq || !ptyTerm || !ptyTarget) return;
   const e = ptyEls(ptyTarget.home);
   if (!e.host || !e.host.offsetParent) return;
+  // v1.6.1 确认框/菜单打开期间若容器尺寸未变化则跳过 fit/resize，防止 agy/codex 重绘留残影
+  const selAg = (typeof S !== "undefined" && S && Array.isArray(S.agents) && ptyTarget.name)
+    ? S.agents.find(x => x && x.name === ptyTarget.name) : null;
+  if (ptySentCols > 0 && ptySentRows > 0 && selAg && (selAg.st === "ask" || selAg.menu)) {
+    const cw = e.host.clientWidth, ch = e.host.clientHeight;
+    if (ptyTerm._lastHostW === cw && ptyTerm._lastHostH === ch) return;
+  }
+  ptyTerm._lastHostW = e.host.clientWidth; ptyTerm._lastHostH = e.host.clientHeight;
   if (ptyFit) { try { ptyFit.fit(); } catch (err) {} }
   // FitAddon 按 clientHeight 取整可能多出半行；再按内容区高度夹一次，确保行数不溢出可视区
   try {
