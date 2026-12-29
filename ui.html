@@ -623,6 +623,10 @@
   body.view-term #keys button { padding:0 5px; font-size:10px; line-height:1.1; border-radius:4px; }
   body.view-term #keys span { font-size:10px; }
   body.view-term #statusbar { padding:0 10px; font:10.5px/1.1 var(--mono); gap:0 4px; }
+  /* v1.5.4 顶栏精简：终端视图已有底部 Orca 极薄额度栏与两级浮层，隐藏重复的顶栏额度条和常驻本机临时盘长提示 */
+  body.view-term #vendorBar,
+  body.view-term #storageWarn { display:none !important; }
+  body.view-term #taskSummary { max-width:min(16vw, 190px); padding:2px 8px; font-size:12px; }
 </style>
 </head>
 <body>
