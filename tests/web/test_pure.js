@@ -27,8 +27,8 @@ eq("off-已退出", statusText("off", "已退出"), "已退出");
 
 // extractPaths
 eq("abs", extractPaths("产出 /Users/q/x.md 完成"), ["/Users/q/x.md"]);
-eq("home", extractPaths("见 ~/demo-app/a/b.md。"), ["~/demo-app/a/b.md"]);
-eq("relative", extractPaths("写在 project-docs/03-architecture.md 里"), ["project-docs/03-architecture.md"]);
+eq("home", extractPaths("见 ~/hub-work/a/b.md。"), ["~/hub-work/a/b.md"]);
+eq("relative", extractPaths("写在 agenthub-product/03-current-arch.md 里"), ["agenthub-product/03-current-arch.md"]);
 eq("multi+dedupe", extractPaths("a/b.md 和 a/b.md 以及 c/d.txt"), ["a/b.md", "c/d.txt"]);
 eq("exclude-http", extractPaths("https://ex.com/a/b 不是文件"), []);
 eq("plain-text", extractPaths("没有路径"), []);
@@ -51,7 +51,7 @@ eq("token-hash-amp", parseToken("#x&token=deadBEEF", ""), "deadBEEF");
 eq("token-stored", parseToken("", "stored1"), "stored1");
 eq("token-none", parseToken("", ""), "");
 
-// usage 颜色分档
+// usage 颜色分档（#37）
 eq("usage-61", usageClass(61), "ok");
 eq("usage-60", usageClass(60), "warn");
 eq("usage-20", usageClass(20), "warn");
@@ -234,7 +234,7 @@ eq("risk-high", riskLabel("high"), "高风险");
 eq("agy-helper-blocked", helperBlockReason("agy").includes("暂不支持"), true);
 eq("claude-helper-ok", helperBlockReason("claude"), "");
 
-// provider readiness / workdir / trust labels
+// provider readiness / workdir / trust labels（#34）
 eq("ready-api-no-key", providerReady({id:"deepseek",needs_key:true,has_key:false}, {}), false);
 eq("ready-api-key", providerReady({id:"deepseek",needs_key:true,has_key:true}, {}), true);
 eq("ready-account-avail", providerReady({id:"claude",needs_key:false}, {available:true}), true);
@@ -261,7 +261,7 @@ eq("forward-not-ask", canForwardAskKey("BODY", false, false, false, false, false
 eq("forward-repeat", canForwardAskKey("BODY", false, false, true, true, false), false);
 eq("forward-modifier", canForwardAskKey("BODY", false, false, true, false, true), false);
 
-// 状态条：GLM limits / 直连余额 / 非 Claude 不显示 5h/7d
+// #43 状态条：GLM limits / 直连余额 / 非 Claude 不显示 5h/7d
 const si = (a) => statusItems(a, {ok: 60, warn: 20}).join(" · ");
 const glm = si({name: "g", provider: "glm", kind: "claude", model: "glm-4",
   usage: {status: {available: false, reason: "还没数据"}, balance: {available: true,
@@ -309,10 +309,10 @@ for (const [label, agent] of [
 eq("agy-switch-confirm-needed", shouldConfirmAgySwitch("agy", "agy", "claude-opus", "gemini-pro"), true);
 eq("agy-switch-confirm-provider-change", shouldConfirmAgySwitch("agy", "claude", "", "opus"), true);
 eq("agy-switch-confirm-not-needed-for-claude", shouldConfirmAgySwitch("claude", "claude", "opus", "sonnet"), false);
-const claudeNo = si({name: "c", provider: "claude", kind: "claude", model: "opus", cwd: "/Users/alice/demo-app",
+const claudeNo = si({name: "c", provider: "claude", kind: "claude", model: "opus", cwd: "/Users/quark/hub-work",
   usage: {status: {available: false, reason: "首次回复后才有"}}});
 eq("status-claude-missing-hidden", !claudeNo.includes("首次回复后才有") && !claudeNo.includes("查不到") &&
-  !claudeNo.includes("statusLine") && claudeNo.includes("目录 ~/demo-app"), true);
+  !claudeNo.includes("statusLine") && claudeNo.includes("目录 ~/hub-work"), true);
 eq("status-claude-no-5h7d", claudeNo.includes("5 小时") || claudeNo.includes("7 天"), false);
 const third = si({name: "x", provider: "deepseek", kind: "claude", model: "ds",
   usage: {status: {available: true, context_used: 40}, balance: {available: false}}});
@@ -322,7 +322,7 @@ const agy = si({name: "a", provider: "agy", kind: "agy", model: "gemini",
     buckets: [{group: "Gemini", window: "5h", remaining: 85, reset: null}]}, balance: {available: false}}});
 eq("status-agy-no-dup", (agy.match(/5 小时/g) || []).length === 1 && agy.includes("Gemini 5 小时 剩余 85%"), true);
 
-// 原始屏幕：带 ❯ 前缀也识别，并按发件人分色
+// #43 原始屏幕：带 ❯ 前缀也识别，并按发件人分色
 eq("raw-prefix", rawHtml("❯ [来自 我] hi").includes("hl-me"), true);
 eq("raw-other", rawHtml("[来自 deepseek] hi").includes("hl-in"), true);
 eq("raw-sys", rawHtml("[来自 hub] hi").includes("hl-sys"), true);
@@ -363,7 +363,7 @@ eq("agent-needs-label-cn", agentNeedsLabel("pm新"), true);
 eq("totals", diffTotals([{added: 2, deleted: 1}, {added: 3}]), {added: 5, deleted: 1, count: 2});
 eq("empty", diffTotals([]), {added: 0, deleted: 0, count: 0});
 
-// 厂商额度纯函数
+// #147 厂商额度纯函数
 eq("vendor-tone-ok", vendorTone("ok"), "ok");
 eq("vendor-tone-warn", vendorTone("warn"), "warn");
 eq("vendor-tone-quota", vendorTone("quota"), "danger");
@@ -405,7 +405,7 @@ eq("vendor-age-now", vendorAgeText(1000, 1000 * 1000), "刚刚");
 eq("vendor-age-min", vendorAgeText(1000, (1000 + 180) * 1000), "3 分钟前");
 eq("vendor-age-hour", vendorAgeText(1000, (1000 + 7200) * 1000), "2 小时前");
 eq("vendor-age-missing", vendorAgeText(null, 1000), "时间未知");
-// 界面清爽度纯函数
+// #152 界面清爽度纯函数
 eq("project-tone-stable", projectTone("alpha") === projectTone("alpha") && projectTone("alpha") >= 0 && projectTone("alpha") < 6, true);
 eq("project-initial", projectInitial("alpha", "项目甲"), "项");
 const pf = [
@@ -424,7 +424,7 @@ eq("limit-html-quiet", limitHtml("5 小时", 50, null).includes("quiet") && !lim
 eq("limit-html-pill-warn", limitHtml("5 小时", 20, null).includes("pill warn") && limitHtml("5 小时", 20, null).includes("快用完"), true);
 eq("limit-html-pill-danger", limitHtml("5 小时", 0, null).includes("pill danger") && limitHtml("5 小时", 0, null).includes("已用完"), true);
 eq("limit-html-missing", limitHtml("5 小时", null, null), "5 小时 查不到");
-// providers.json 模型条目可带显示名（{id,name}，与 agy 候选同形；字符串照旧）
+// #172 providers.json 模型条目可带显示名（{id,name}，与 agy 候选同形；字符串照旧）
 const claudeProv = {models: [
   {id: "opus", name: "opus · 自动（跟随 Claude Code 默认）"},
   {id: "claude-opus-5-6", name: "Opus 5.6"},
@@ -442,7 +442,7 @@ eq("model-label-alias-auto", modelLabel(claudeProv, "opus").includes("自动（�
 eq("model-label-plain-fallback", modelLabel(claudeProv, "claude-sonnet-5-5"), "claude-sonnet-5-5");
 eq("model-label-unknown", modelLabel(claudeProv, "nope"), "nope");
 
-// 模型下拉：默认项 / 保持当前模型 / 手动填写 / agy 家族分组 / codex 列全
+// #174 模型下拉：默认项 / 保持当前模型 / 手动填写 / agy 家族分组 / codex 列全
 const realProv = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "providers.json"), "utf8"));
 const realProvAll = Object.values(realProv).filter(p => p && typeof p === "object" && p.kind);
 eq("model-default-text", modelDefaultText(realProv.claude), "默认（opus）");
@@ -471,9 +471,9 @@ eq("model-select-agy-groups", agyHtml.includes('<optgroup label="gemini"><option
   agyHtml.startsWith('<option value="" selected>默认（厂商默认）</option>'), true);
 eq("model-select-empty-list", modelSelectHtml({}, [], ""), '<option value="" selected>默认（厂商默认）</option><option value="__manual__">手动填写…</option>');
 
-// 新任务弹窗：产出目录排序去重 / 最近 5 个 / 建议模型分组 / 是否提交 / 跨厂商判断
+// #177 新任务弹窗：产出目录排序去重 / 最近 5 个 / 建议模型分组 / 是否提交 / 跨厂商判断
 eq("shorten-short", shortenPathLabel("/tmp/a", 42), "/tmp/a");
-eq("shorten-long", (() => { const s = "/Volumes/demo-disk/project-temp/" + "x".repeat(80) + "/out";
+eq("shorten-long", (() => { const s = "/Volumes/mini-data/agenthub-tmp/" + "x".repeat(80) + "/out";
   const d = shortenPathLabel(s, 42); return d.length <= 42 && d.includes("…") && d.startsWith("/Volumes/") && d.endsWith("/out"); })(), true);
 eq("recent-output-order-limit", recentOutputDirs([
   {id: 1, output_dirs: ["/o/1", "/o/2"], notes: []},
@@ -536,10 +536,10 @@ eq("suggest-agy-to-claude-skip", suggestModelDecision(decP, [{id: "gemini-pro-or
   {action: "skip", suggestProvider: "agy", agentProvider: "claude"});
 
 // 1.1.18 第二批：定稿 a 状态条（友好模型名 / ~ 缩写 / 缺项不显示）
-eq("tilde-home", tildePath("/Users/alice/demo-app/x"), "~/demo-app/x");
-eq("tilde-home-root", tildePath("/Users/alice"), "~");
+eq("tilde-home", tildePath("/Users/quark/hub-work/x"), "~/hub-work/x");
+eq("tilde-home-root", tildePath("/Users/quark"), "~");
 eq("tilde-linux", tildePath("/home/me/proj"), "~/proj");
-eq("tilde-other", tildePath("/Volumes/demo-disk/a"), "/Volumes/demo-disk/a");
+eq("tilde-other", tildePath("/Volumes/mini-data/a"), "/Volumes/mini-data/a");
 eq("status-model-claude-56", statusModelName("claude", "claude-opus-5-6", realProvAll), "Opus 5.6");
 eq("status-model-claude-alias", statusModelName("claude", "opus", realProvAll).includes("自动（跟随 Claude Code 默认）"), true);
 eq("status-model-codex", statusModelName("codex", "gpt-6.3-astra", realProvAll), "gpt-6.3-astra");
@@ -547,10 +547,10 @@ eq("status-model-unknown", statusModelName("claude", "my-custom", realProvAll), 
 eq("status-model-empty", statusModelName("claude", "", realProvAll), "");
 P = realProvAll;
 const siFriendly = si({name: "c", provider: "claude", kind: "claude", model: "claude-opus-5-6",
-  cwd: "/Users/alice/demo-app", usage: {status: {available: true, context_used: 40,
+  cwd: "/Users/quark/hub-work", usage: {status: {available: true, context_used: 40,
     five_hour: {used: 25, resets_at: null}, seven_day: {used: null}}}});
 P = null;
-eq("status-friendly-tilde", siFriendly.includes("模型 Opus 5.6") && siFriendly.includes("目录 ~/demo-app") &&
+eq("status-friendly-tilde", siFriendly.includes("模型 Opus 5.6") && siFriendly.includes("目录 ~/hub-work") &&
   siFriendly.includes("上下文 40% 已用") && siFriendly.includes("5 小时 剩余 75%") &&
   !siFriendly.includes("查不到") && !siFriendly.includes("7 天"), true);
 
@@ -563,7 +563,7 @@ eq("launch-reason-no-marker", launchFailureReason("已登记 x（claude）。"),
 const esh = emptyScreenHtml("这个项目还没有会话");
 eq("empty-screen-text-btn", esh.includes("这个项目还没有会话") && esh.includes("＋ 新会话") && esh.includes("openAgent()"), true);
 
-// 可暂停大总管：最近用过的项目选择 / 给你的消息（纯文本）
+// #182 可暂停大总管：最近用过的项目选择 / 给你的消息（纯文本）
 eq("chief-pick-stored", chiefPickProject("alpha", ["alpha", "beta"]), "alpha");
 eq("chief-pick-deleted", chiefPickProject("gone", ["alpha", "beta"]), "alpha");
 eq("chief-pick-empty", chiefPickProject("alpha", []), "");
@@ -581,7 +581,7 @@ eq("inbox-html-plain-text", uiHtml.includes("&lt;img src=x onerror=alert(1)&gt;"
 eq("inbox-html-no-exec-button", uiHtml.includes("同意并执行") && (uiHtml.match(/<button/g) || []).length === 1, true);
 const uiRead = userInboxItemHtml({id: "e2", project: "alpha", session: "worker", ts: timeNow / 1000, text: "done", read: true});
 eq("inbox-html-read", uiRead.includes("已读</span>") && !uiRead.includes("<button") && uiRead.includes("uimsg read"), true);
-// 默认只显示未读和最近几条已读，其余展开再看
+// #186：默认只显示未读和最近几条已读，其余展开再看
 const inboxMany = [];
 for (let i = 0; i < 8; i++) inboxMany.push({id: "m" + i, project: "alpha", session: "w", ts: inboxTs - i, text: "t" + i,
   read: i < 6});  // 0..5 已读，6..7 未读（append 顺序旧→新）
@@ -592,7 +592,7 @@ const ibv1 = userInboxView(inboxMany, true, 3);
 eq("inbox-view-expanded", [ibv1.items.length, ibv1.hidden], [8, 0]);
 eq("inbox-view-empty", [userInboxView([], false).items.length, userInboxView(null, false).hidden], [0, 0]);
 
-// 排队消息条目与发送提示
+// #190 排队消息条目与发送提示
 const qh = queuedItemHtml({id: "q1abcdef1234", no: 1, from: "p1/boss", ts: "2026-12-23 10:00:00",
   text: "<b>第一行</b>\n第二行不该直接显示", status: "queued", status_label: "排队中",
   reason: "输入框里有你没发完的字，暂时没有自动发送"});
@@ -613,7 +613,7 @@ eq("ask-guide-partial", [askGuide("partial").allow, askGuide("partial").tip.incl
 eq("ask-guide-unknown-top", [askGuide("unknown_top").allow, askGuide("unknown_top").tip.includes("到终端看完整内容")], [false, true]);
 eq("ask-guide-no-yes", [askGuide("no_yes").allow, askGuide("no_yes").tip.includes("⌨ 按键")], [false, true]);
 eq("toast-idle-no-queue", sendToastText("agent1: 已排队（25c4f510b2cb），对方空闲时送达", false), "已送达");
-// 文案/草稿 key/切模型提示
+// #227 文案/草稿 key/切模型提示
 eq("draft-key-project-session", [draftKey("p", "p1", "w1"), draftKey("p", "p2", "w1"), draftKey("h", "hq", "boss")],
   ["p:p1|w1", "p:p2|w1", "h:hq|boss"]);
 eq("agent-created-display-name", agentCreatedText("writer", "写手"), "已创建 写手，已启动");
@@ -637,7 +637,7 @@ const okRes = msg => ({httpOk: true, ok: true, msg});
 eq("send-accepted", ["w: 已排队（25c4），对方空闲时送达", "w: 对方还没启动，消息已排队；在面板点[启动]或运行 hub up w。", "大总管已暂停，消息已转给用户"].map(m => sendAccepted(okRes(m))), [true, true, true]);
 eq("send-not-accepted", ["没有会话 w", "Traceback ...", "", "没有项目 x"].map(m => sendAccepted(okRes(m))), [false, false, false, false]);
 
-// 新手向导 / 提示卡 / project_new 与 up 的真实输出解析
+// #194 新手向导 / 提示卡 / project_new 与 up 的真实输出解析
 eq("wiz-workdir-follow", [wizardWorkdir("alpha", false, ""), wizardWorkdir("", false, "x"), wizardWorkdir("beta", false, "/old")],
   ["~/hub-projects/alpha", "~/hub-projects/", "~/hub-projects/beta"]);
 eq("wiz-workdir-touched", wizardWorkdir("gamma", true, "/Users/me/my dir"), "/Users/me/my dir");
@@ -671,7 +671,7 @@ for (const [st, word] of [["ask", "确认框"], ["off", "还没启动"], ["login
   eq("queued-wait-" + st, queuedItemHtml({id: "1", text: "x", status: "queued", status_label: "排队中"}, {targetStatus: st}).includes(word), true);
 eq("queued-wait-idle", queuedItemHtml({id: "1", text: "x", status: "queued", status_label: "排队中"}, {targetStatus: "busy"}).includes("qreason"), false);
 eq("queued-wait-backend-kept", queuedItemHtml({id: "1", text: "x", status: "sent_pending", reason: "自动按回车没成功"}, {targetStatus: "ask"}).includes("自动按回车没成功"), true);
-// 面板提示去命令行；终端屏幕必须原样
+// #195 面板提示去命令行；终端屏幕必须原样
 const up195 = uiText("a: 启动失败——缺少 claude 的 API Key：先运行 hub provider set-key claude\nhub attach --tabs 在 iTerm2 里按标签页查看；或 hub attach（Ctrl-b w 切换窗口）");
 eq("uitext-reason-kept", up195.startsWith("a: 启动失败——缺少 claude 的 API Key") && up195.includes("快速接入") && !/hub (attach|provider)/.test(up195), true);
 eq("uitext-queued", uiText("w: 对方还没启动，消息已排队；在面板点[启动]或运行 hub up w。"), "w: 对方还没启动，消息已排队；在面板点[启动]。");
@@ -683,7 +683,7 @@ for (const cmd of ["Bash(hub up w1 --force)", "$ hub attach --tabs", "请运行 
   eq("screen-verbatim " + cmd, rawHtml(cmd, "a", "/tmp").includes(cmd), true);
 eq("screen-exited-line", rawHtml("[hub] a 已退出，hub up a 可重开", "a", "/tmp"), "[hub] a 已退出，可在面板点“恢复”重开");
 
-// 查看全 / 向导退出原因 / 停用空态
+// #212 查看全 / 向导退出原因 / 停用空态
 const ax = {ask_text: "cut", ask_choice: "partial", ask_sig: "s1"};
 const av0 = askViewState(ax, null);
 eq("askview-partial", [av0.full, av0.allow, av0.choice, av0.text], [false, undefined, "partial", "cut"]);
@@ -699,13 +699,13 @@ eq("wizard-exit-english", wizardExitReason("old\n[hub] start marker boss\nError:
 eq("wizard-exit-empty", wizardExitReason("[hub] 启动标记 boss\n[hub] boss 已退出，hub up boss 可重开\nuser@host dir %", "boss"), "");
 eq("wizard-exit-sh-prompt", wizardExitReason("[hub] 启动标记 boss\nclaude: 无法启动\n[hub] boss 已退出，hub up boss 可重开\nsh-3.2$", "boss"), "claude: 无法启动");
 const stopA = {stopped: true, running: false, st: "off", started: false};
-// 启动过但没聊过、再停用（started=true、没有对话记录）也要提示已停用并给启动按钮
+// #223 启动过但没聊过、再停用（started=true、没有对话记录）也要提示已停用并给启动按钮
 eq("stopped-unused", [sessionStoppedUnused(stopA, {started: false}), sessionStoppedUnused(stopA, null),
   sessionStoppedUnused(Object.assign({}, stopA, {started: true}), {started: true}),
   sessionStoppedUnused(Object.assign({}, stopA, {started: true}), {ok: true, started: true}),
   sessionStoppedUnused(Object.assign({}, stopA, {stopped: false}), {started: false}),
   sessionStoppedUnused(Object.assign({}, stopA, {running: true}), {started: false})], [true, true, true, false, false, false]);
-// 看全缓存和当前屏幕核对：同一个框（末尾只跟页脚）算还在；换成另一个框（旧内容后面还有多行新内容）就作废
+// #223 看全缓存和当前屏幕核对：同一个框（末尾只跟页脚）算还在；换成另一个框（旧内容后面还有多行新内容）就作废
 const fullTxt = " Bash command\n Create out\n ╌╌╌╌\n │ mkdir -p out && \\\n ╌╌╌╌\n Do you want to proceed?\n ❯ 1. Yes\n   2. No";
 const scrSame = "旧历史前缀\n" + "─".repeat(80) + "\n" + fullTxt + "\n ↑ 14 more lines\n tab to amend";
 eq("ask-full-still-same", askFullStillOnScreen(fullTxt, scrSame), true);
@@ -723,7 +723,7 @@ eq("ask-full-real-screen", [realFull.split("\n").length > 30, movedScr !== realS
   askFullStillOnScreen(realFull, realScr), askFullStillOnScreen(realFull, movedScr), askFullStillOnScreen(realFull, swapped)],
   [true, true, true, true, true, false]);
 
-// 项目页 iTerm 窗口没打开提示：显示条件与失败判断
+// #231 项目页 iTerm 窗口没打开提示：显示条件与失败判断
 eq("iterm-hint-show", [itermHintVisible({available: true, session: true, attached: false, show: true}, false),
   itermHintVisible({show: true}, false), itermHintVisible({available: true, session: true, attached: false, show: true}, true),
   itermHintVisible({available: true, session: true, attached: true, show: false}, false),
@@ -737,7 +737,7 @@ eq("iterm-open-failed", ["调度台没在运行，先 hub up", "出错：打不�
 eq("iterm-open-failed-plain", itermOpenFailed("iTerm 打开失败：Unable to find application named 'iTerm'"), true);
 eq("iterm-open-ok", ["已在 iTerm2 中打开（每个会话一个标签页；关掉窗口会话仍在后台）", "ok"].map(itermOpenFailed), [false, false]);
 
-// codex/agy 没认出标题的确认框：看原始屏幕后手动允许（只对 codex/agy unknown_top）
+// #238 codex/agy 没认出标题的确认框：看原始屏幕后手动允许（只对 codex/agy unknown_top）
 eq("ask-raw-eligible", [
   askRawEligible({kind: "codex"}, {choice: "unknown_top"}),
   askRawEligible({kind: "agy"}, {choice: "unknown_top"}),
@@ -763,7 +763,7 @@ eq("ask-raw-sig-state", [askRawStateSigOf(rawA), askRawStateSigOf({ask_sig: "d1"
   askRawStillValid({stateSig: askRawStateSigOf(rawA)}, {ask_sig: "d2", ask_raw_sig: "r1"})],
   ["d1|r1", "d1|", true, false, false]);
 
-// 1 新建会话显示名重复：当场提示和谁重名（只提示，不拦；英文名重名仍由提交校验拦）
+// #247 1 新建会话显示名重复：当场提示和谁重名（只提示，不拦；英文名重名仍由提交校验拦）
 eq("agent-name-warn", [
   agentNameWarn("乙方", [{name: "a"}, {name: "b", label: "乙方"}]),
   agentNameWarn("甲方", [{name: "a", label: "甲方"}, {name: "b"}]),
@@ -775,7 +775,7 @@ eq("agent-name-warn", [
 ], ["和 乙方 重名", "和 甲方 重名", "", "", "和 writer 重名", "", ""]);
 eq("label-dup-still-ok", labelCheck("乙方", [{name: "a"}, {name: "b", label: "甲方"}], null).ok, true);
 
-// 2 看原始屏幕不能允许：后端给了 reason 就用 reason，没有才用默认句
+// #247 2 看原始屏幕不能允许：后端给了 reason 就用 reason，没有才用默认句
 const RAW_NO_ALLOW_DEFAULT = "这个确认框没有“只允许这一次”的选项，不能从这里允许。";
 eq("ask-raw-no-allow-default", [
   askRawNoAllowText(null), askRawNoAllowText({}), askRawNoAllowText({reason: ""}), askRawNoAllowText({reason: "   "}),
@@ -785,7 +785,7 @@ eq("ask-raw-no-allow-reason", [
   askRawNoAllowText({reason: "  只能手动确认  "}),
 ], ["只能手动在终端确认", "只能手动确认"]);
 
-// 3 首页待确认命令框滚动保持：同一个确认框 key 稳定，换确认框/session key 变化
+// #247 3 首页待确认命令框滚动保持：同一个确认框 key 稳定，换确认框/session key 变化
 const pendA = {project: "p1", name: "askcut", ask_sig: "sig-1"};
 eq("pend-scroll-key-stable", pendAskScrollKey(pendA, {text: "short"}), pendAskScrollKey(pendA, {text: "longer text"}));
 eq("pend-scroll-key-changed", [
@@ -795,7 +795,7 @@ eq("pend-scroll-key-changed", [
 ], [false, false, false]);
 eq("pend-scroll-key-fallback", pendAskScrollKey({project: "p1", name: "askcut", ask_text: "box A"}, {}), "p1|askcut|box A");
 
-// 4 新建项目启动团队：按 hub up 输出如实说已启动/没启动起来
+// #247 4 新建项目启动团队：按 hub up 输出如实说已启动/没启动起来
 eq("project-team-up-result", [
   projectTeamUpResult("boss: 新建会话"),
   projectTeamUpResult("boss: 恢复会话\nwriter: 新建会话\nhub attach --tabs 在 iTerm2 里按标签页查看；或 hub attach（Ctrl-b w 切换窗口）"),
@@ -821,7 +821,7 @@ eq("project-created-up-text", [
   "项目 alpha 已创建，但团队没启动起来：找不到 claude 命令",
 ]);
 
-// 平台文案与 iTerm/tmux 提示（缺省按 Mac，只有明确 linux 才换说法）
+// #256 平台文案与 iTerm/tmux 提示（缺省按 Mac，只有明确 linux 才换说法）
 eq("platform-is-mac", [
   platformIsMac("mac"), platformIsMac("darwin"), platformIsMac("linux"), platformIsMac(""),
   platformIsMac(null), platformIsMac("LINUX"), platformKind("mac"), platformKind("linux"),

@@ -1,6 +1,6 @@
 name: linux tests
 
-# 只能手动触发：不随 push、tag 或 PR 自动跑。
+# 只能手动触发：不随 push、tag 或 PR 自动跑，免得用掉额度。
 on:
   workflow_dispatch:
     inputs:

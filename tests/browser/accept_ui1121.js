@@ -1,4 +1,4 @@
-// 1.1.21 界面小毛病真浏览器验收（假 API 按真实返回格式）：
+// #223 1.1.21 界面小毛病真浏览器验收（假 API 按真实返回格式）：
 // 1 设置/新建项目点了马上弹出、正在读取、失败可重试、加载前不能保存、不覆盖用户已填字段
 // 2 新建项目默认只留项目名/工作目录/厂商，其余进“更多选项”，报错自动展开，浏览按钮不折行
 // 3 900 宽原始屏幕标签不压会话标签
@@ -489,10 +489,11 @@ async function main() {
       const R = id => { const e = document.getElementById(id); const b = e.getBoundingClientRect(); return {t: Math.round(b.top), b: Math.round(b.bottom), l: Math.round(b.left), r: Math.round(b.right), h: Math.round(b.height)}; };
       const allow = document.querySelector("#banner button[data-act=approve]"), deny = document.querySelector("#banner button[data-act=deny]");
       const ar = allow.getBoundingClientRect(), dr = deny.getBoundingClientRect();
-      const mid = document.getElementById("midScroll"), cs = getComputedStyle(mid);
+      const hit = (btn,r) => btn.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      const mid = document.getElementById("screen"), cs = getComputedStyle(mid);
       const inp = R("input"), send = R("inputSendBtn");
       return {win: innerWidth, vh: innerHeight,
-        allow: {t: Math.round(ar.top), b: Math.round(ar.bottom), w: Math.round(ar.width)},
+        hit: hit(allow,ar) && hit(deny,dr), allow: {t: Math.round(ar.top), b: Math.round(ar.bottom), w: Math.round(ar.width)},
         deny: {t: Math.round(dr.top), b: Math.round(dr.bottom), w: Math.round(dr.width)},
         input: inp, send, sendBtn: document.getElementById("inputSendBtn").textContent.trim(),
         mid: {h: Math.round(mid.getBoundingClientRect().height), sh: mid.scrollHeight, ch: mid.clientHeight, oy: cs.overflowY},
@@ -512,11 +513,11 @@ async function main() {
     await waitJs(`innerWidth === 900 && innerHeight === 900`, "900x900");
     await sleep(250);
     const layNarrow = await layCheck();
-    check(layNarrow.mid.h >= 90 && layNarrow.send.b <= layNarrow.vh && layNarrow.allow.b <= layNarrow.vh,
+    check(layNarrow.hit && layNarrow.mid.h >= 90 && layNarrow.send.b <= layNarrow.vh && layNarrow.allow.b <= layNarrow.vh,
       "900x900、确认框开着时：下面的会话屏幕至少留 90 像素高", JSON.stringify(layNarrow));
     await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
     await waitJs(`innerWidth === 1400 && innerHeight === 900`, "回 1400x900");
-    const goodShort = L => L.qitems === 3 && L.allow.w > 0 && L.deny.w > 0 &&
+    const goodShort = L => L.hit && L.qitems === 3 && L.allow.w > 0 && L.deny.w > 0 &&
       L.allow.t >= 0 && L.allow.b <= L.vh && L.deny.t >= 0 && L.deny.b <= L.vh &&
       L.input.t >= 0 && L.input.b <= L.vh && L.send.t >= 0 && L.send.b <= L.vh && L.sendBtn === "发送" &&
       L.mid.oy === "auto" && L.mid.sh > L.mid.ch + 20;

@@ -1,4 +1,4 @@
-"""1.1.18 首修：向导 act=setup 按成员真实结果返回（真实 hub add/tmux 假脚本，不碰真 CLI）。"""
+"""1.1.18 首修（#185）：向导 act=setup 按成员真实结果返回（真实 hub add/tmux 假脚本，不碰真 CLI）。"""
 import json
 import os
 import tempfile
@@ -24,7 +24,7 @@ class SetupResultTest(unittest.TestCase):
         tmux.chmod(0o755)
         os.environ["PATH"] = str(self.bin) + os.pathsep + os.environ.get("PATH", "")
         self.ui = util.load_module(util.ROOT / "ui.py", dict(os.environ))
-        self.work = Path(tempfile.mkdtemp(prefix="agentdemo-app-", dir=str(util.TMPBASE)))
+        self.work = Path(tempfile.mkdtemp(prefix="agenthub-work-", dir=str(util.TMPBASE)))
         msg = self.ui.action({"act": "project_new", "name": "p1", "title": "一", "workdir": str(self.work)})
         self.assertIn("p1", str(msg))
 

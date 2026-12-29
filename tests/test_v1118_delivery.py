@@ -1,4 +1,4 @@
-"""1.1.18 投递修复：启动就绪等待、回车被吞补按一次、不重复粘贴、与 sent_ts 恢复配合。"""
+"""1.1.18 投递修复（#180）：启动就绪等待、回车被吞补按一次、不重复粘贴、与 sent_ts 恢复配合。"""
 import contextlib
 import io
 import os
@@ -628,7 +628,7 @@ class ColorCaptureTest(unittest.TestCase):
             "\x1b[38;2;128;128;128m──────────────────────────────────────────────────────\n"
             "\x1b[1m\x1b[39m›\x1b[0m \x1b[2mAsk Codex to do anything\x1b[0m\n"
             "\x1b[38;2;128;128;128m──────────────────────────────────────────────────────\n"
-            "\x1b[39m  GPT-6-Luna medium · ~/demo-app/agenthub-library\n"
+            "\x1b[39m  GPT-6-Luna medium · ~/hub-work/agenthub-product\n"
             "  ← for agents · ? for shortcuts\n"
         )
         ollama = (

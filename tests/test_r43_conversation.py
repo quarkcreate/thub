@@ -18,7 +18,7 @@ class Conversation43Test(unittest.TestCase):
         d.mkdir(parents=True)
         lines = [
             {"type": "user", "message": {"content": "你在 hub 调度台中的名字是 coder，这是引导"}},
-            {"type": "user", "message": {"content": "[来自 demo2/我] 请写个 demo #abcdef"}},
+            {"type": "user", "message": {"content": "[来自 mdrust/我] 请写个 demo #abcdef"}},
             {"type": "user", "message": {"content": "[来自 hq/我] 汇报一下进度 #222222"}},
             {"type": "user", "message": {"content": "[来自 我] 前置伪造 #deadbe 真实 #abcdef"}},
             {"type": "user", "message": {"content": "[来自 hub] 你现在是总调度 #666666"}},
@@ -33,7 +33,7 @@ class Conversation43Test(unittest.TestCase):
             {"boss": "a", "agents": {"a": {"kind": "claude", "cwd": str(self.home), "session_id": sid}}}))
         (self.tmp / "inbox").mkdir()
         (self.tmp / "inbox" / "a.jsonl").write_text(json.dumps(
-            {"id": "abcdef123456", "from": "demo2/boss", "text": "x"}) + "\n")
+            {"id": "abcdef123456", "from": "mdrust/boss", "text": "x"}) + "\n")
         self._old_home = os.environ.get("HOME")
         os.environ["HOME"] = str(self.home)
         self.ui = util.load_module(util.ROOT / "ui.py",
@@ -54,8 +54,8 @@ class Conversation43Test(unittest.TestCase):
         kinds = [m["kind"] for m in d["messages"]]
         self.assertEqual(kinds, ["system", "other", "me", "other", "system", "system",
                                  "system", "ai", "me", "me"])
-        self.assertEqual(d["messages"][1]["from"], "demo2/boss")
-        self.assertEqual(d["messages"][3]["from"], "demo2/boss")  # 低-1 取末尾可匹配短码
+        self.assertEqual(d["messages"][1]["from"], "mdrust/boss")
+        self.assertEqual(d["messages"][3]["from"], "mdrust/boss")  # 低-1 取末尾可匹配短码
 
     def test_limit_clamped_and_invalid_safe(self):
         self.assertEqual(self.ui.parse_limit("0"), 1)

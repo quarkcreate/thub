@@ -101,7 +101,7 @@ class TemplateFallbackTest(unittest.TestCase):
         self.assertIn("pTeamPreview", html)
         self.assertIn("team_members: W.pTeamMembers", html)
         self.assertIn("项目 .+ 已创建", html)
-        # 首次向导不再有团队成员厂商下拉（只建一个项目+总管），换厂商清旧模型的逻辑移到向导总管厂商
+        # #194 起首次向导不再有团队成员厂商下拉（只建一个项目+总管），换厂商清旧模型的逻辑移到向导总管厂商
         self.assertIn("function wizProvChanged()", html)
         self.assertIn('fillWizardModel(p, "", null)', html)
         self.assertIn('fillProvider(keep)', html)
@@ -110,21 +110,21 @@ class TemplateFallbackTest(unittest.TestCase):
 class BackupSnapshotTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="snap-", dir=str(util.SAFE_BASE)))
-        (self.tmp / "legacy-proto.git").mkdir()
+        (self.tmp / "agent-hub.git").mkdir()
         (self.tmp / "other.git").mkdir()
-        (self.tmp / "legacy-proto.git" / "a").write_text("a")
+        (self.tmp / "agent-hub.git" / "a").write_text("a")
         (self.tmp / "other.git" / "b").write_text("b")
         self.snap = util.load_module(util.ROOT / "tests" / "snapshot_dir.py")
 
     def tearDown(self):
         util.safe_rmtree(self.tmp)
 
-    def test_only_legacy_repo_excluded(self):
-        before = self.snap.snapshot(self.tmp, "legacy-proto.git")
-        (self.tmp / "legacy-proto.git" / "new").write_text("x")
-        self.assertEqual(before, self.snap.snapshot(self.tmp, "legacy-proto.git"))
+    def test_only_agent_hub_repo_excluded(self):
+        before = self.snap.snapshot(self.tmp, "agent-hub.git")
+        (self.tmp / "agent-hub.git" / "new").write_text("x")
+        self.assertEqual(before, self.snap.snapshot(self.tmp, "agent-hub.git"))
         (self.tmp / "other.git" / "new").write_text("x")
-        self.assertNotEqual(before, self.snap.snapshot(self.tmp, "legacy-proto.git"))
+        self.assertNotEqual(before, self.snap.snapshot(self.tmp, "agent-hub.git"))
 
 
 class MediumLow48Test(unittest.TestCase):
@@ -181,7 +181,7 @@ class MediumLow48Test(unittest.TestCase):
             run(h, "add", "a", "claude", "--model", "x")
             cwd = h.reg()["agents"]["a"]["cwd"]
             self.assertTrue(Path(cwd).is_dir())
-            self.assertNotEqual(cwd, str(Path.home() / "demo-app"))
+            self.assertNotEqual(cwd, str(Path.home() / "hub-work"))
         finally:
             util.safe_rmtree(tmp)
 

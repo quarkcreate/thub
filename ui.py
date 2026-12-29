@@ -239,7 +239,7 @@ def hub_env(panel=False):
     e.pop("HUB_HELPER", None)
     e["HUB_HOME"] = str(_home())
     if panel:
-        e["HUB_PANEL_ORIGIN"] = "1"  # 用户在面板上发起的；sh 同时把口令从标准输入交给 hub 核对
+        e["HUB_PANEL_ORIGIN"] = "1"  # 用户在面板上发起的；sh() 同时把口令从标准输入交给 hub 核对
     if _project():
         e["HUB_PROJECT"] = _project()
     if e.get("HUB_LANG") in ("zh", "en"):
@@ -311,7 +311,7 @@ def tmux_attached_sessions(max_age=None, now=None):
 
 
 def _platform_text(mac_text, linux_text):
-    """按系统选用给用户看的文字；判断 Mac 统一走 hubplat.is_mac。"""
+    """按系统选用给用户看的文字；判断 Mac 统一走 hubplat.is_mac()。"""
     return mac_text if hubplat.is_mac() else linux_text
 
 
@@ -404,7 +404,7 @@ def windows():
     return set(r.stdout.split()) if r.returncode == 0 else set()
 
 
-# CLI 退出后 launch 会 `exec ${SHELL:-/bin/sh}`：窗口还在，但里面只剩 shell。
+# CLI 退出后 launch() 会 `exec ${SHELL:-/bin/sh}`：窗口还在，但里面只剩 shell。
 # 不能用 `#{pane_current_command}` 判断（CLI 与 zsh -c 包装 shell 同进程组，两种状态都显示 zsh）。
 # 可靠判据：包装进程 cmdline 含 -c，或它还有子进程；CLI 退出后它 exec 成交互 shell，两者皆无。
 
@@ -674,6 +674,8 @@ def _plain_queue_reason(e):
     if not raw:
         return ""
     low = raw.lower()
+    if "菜单" in raw:
+        return _t("会话停在菜单上，消息排着")
     if "占位符" in raw:
         return _t("输入框里有一条粘贴了但没发出的内容，暂时没有重发")
     if "确认框" in raw:
@@ -708,6 +710,28 @@ def _queue_status(e):
             return "sent_pending", _t("已发出，等待送达")
         return "queued", _t("排队中")
     return "", ""
+
+
+def _queue_block(e):
+    """挡住投递的是什么：menu / dialog / input / ""。"""
+    raw = str(e.get("last_error") or "")
+    if "菜单" in raw:
+        return "menu"
+    if "确认框" in raw:
+        return "dialog"
+    if any(k in raw for k in ("占位符", "用户的字", "输入框里有", "不只有本条消息", "不是本条消息", "仍在输入框")):
+        return "input"
+    return ""
+
+
+def undelivered(name, st):
+    """排着送不出去、要人动手才解得开的消息：{"count", "why"}；没有返回 None。原因以会话当前状态为准，旧记录不算。"""
+    held = [e for e in _inbox_read_ui(name) if e.get("status") == "queued"
+            and (not e.get("sent_ts") or e.get("input_pending") or e.get("enter_stuck"))]
+    why = {"menu": "menu", "ask": "dialog"}.get(st, "")
+    if st == "idle" and any(_queue_block(e) == "input" for e in held):
+        why = "input"
+    return {"count": len(held), "why": why} if held and why else None
 
 
 def queued_payload(name):
@@ -881,12 +905,24 @@ def _screen_tail(text, lines=40):
 
 def status(name, alive, running=True, kind=None, family=None, context=None, usage=None, capture=None):
     # 优先 hooks 写的 state 文件，过期/非 Claude 会话回退屏幕正则（与 hub 共用 hubstate）
-    st, label, _ = hubstate.detect(name, kind, alive, running,
+    st, label, source = hubstate.detect(name, kind, alive, running,
                                    capture or (lambda h: screen(name, h)),
                                    lambda k, text: hubquota.quota_status(k, text, _home() / "state", name,
                                                                         family=family, context=context,
                                                                         usage=usage)["quota"],
                                    _home() / "state")
+    if source == "hook" and st in ("idle", "busy"):
+        # state 已持有可见屏。侧栏复用本次扫描或跨请求的待确认菜单缓存。
+        visible = capture(0) if capture else (getattr(_UI_TLS, "screens", None) or {}).get((_project(), name, 0))
+        if visible is None:
+            with _PENDING_LOCK:
+                menu = time.time() - _PENDING_CACHE["ts"] < 3 and any(
+                    m["project"] == (_project() if MULTI else "") and m["name"] == name
+                    for m in _PENDING_CACHE.get("menus", []))
+        else:
+            menu = hubstate.key_menu(visible)
+        if menu:
+            return "menu", hubstate.LABELS["menu"]
     return st, label
 
 
@@ -1939,7 +1975,7 @@ def _raw_history_risk(name, lines):
 
 
 def _raw_window_risk(name, box_id, fresh=True):
-    """规则：框显示期间窗口大小变过、窗格最窄不到 40 列、或说不清有没有变过，都不给允许。
+    """#262 规则：框显示期间窗口大小变过、窗格最窄不到 40 列、或说不清有没有变过，都不给允许。
     每次调用都重新读 tmux（fresh=True 时绕过本次请求缓存），并把观察到的最小宽度/变过状态记到状态文件。"""
     snap = _raw_window_meta_for(name, fresh=fresh)
     state = hubstate.raw_watch_observe(_home() / "state", name, snap, True, box_id)
@@ -2022,7 +2058,8 @@ def raw_ask_payload(name):
                 can_allow=bool(data["can_allow"]), reason=data["reason"])
 
 
-_PENDING_CACHE = {"ts": 0.0, "items": [], "ver": 0}
+_PENDING_CACHE = {"ts": 0.0, "items": [], "menus": [], "ver": 0}
+_LAST_MENUS = []  # 上一次扫描时停在菜单上的会话：不算待确认，只给大总管页那一行用
 
 
 def invalidate_pending_cache():
@@ -2046,10 +2083,12 @@ def pending_cached(ttl=2.0):
                 return _PENDING_CACHE.get("items") or []
             ver = int(_PENDING_CACHE.get("ver") or 0)
         items = pending_items()
+        menus = list(_LAST_MENUS)
         with _PENDING_LOCK:
             if int(_PENDING_CACHE.get("ver") or 0) == ver:
                 _PENDING_CACHE["ts"] = time.time()
                 _PENDING_CACHE["items"] = items
+                _PENDING_CACHE["menus"] = menus
         return items
 
 
@@ -2057,6 +2096,7 @@ def pending_items():
     """所有项目的待确认项（以屏幕为准）；risk 复用 ask-info 规则判断。
     认不出选项的确认框（只有“回车确认”页脚、没有识别的选项）也要列出来，但不给允许只给拒绝。"""
     out = []
+    menus = []
     names = list(projects.active().keys()) if MULTI else [None]
     cfg = hubconfig.load()
     auto_low = bool(cfg.get("auto_approve_low_risk", False))
@@ -2066,6 +2106,11 @@ def pending_items():
             r = load(_home() / "agents.json", {"agents": {}})
             for n, a in r["agents"].items():
                 text = screen(n, 0)
+                if hubstate.key_menu(text):
+                    # 菜单/设置页不是确认框：不进待确认、不标风险、不给拒绝按钮；只单独列给大总管页那一行
+                    if not agent_exited(n):
+                        menus.append({"project": pname or "", "name": n, "label": a.get("label") or "", "menu": True})
+                    continue
                 has_dlg = hubstate.has_active_dialog(text)
                 is_question = hubstate.question_dialog(text)
                 unread = hubstate.unread_dialog(text)
@@ -2118,6 +2163,7 @@ def pending_items():
                 if a.get("label"):
                     item["label"] = a["label"]
                 out.append(item)
+    _LAST_MENUS[:] = menus
     return out
 
 
@@ -2342,6 +2388,9 @@ def state(refresh_agy_usage=False, poll_agy_usage=False):
             label = _t("额度可能已恢复（来自 {}）", rec.get('source') or _t('额度信息'))
             if st == "quota":
                 st = "idle"
+        menu_sig = hubstate.key_menu(scr_vis) if running and st not in ("off", "needs_login") else ""
+        if menu_sig and st in ("idle", "busy"):  # 钩子刚报过状态时 status() 不看屏幕，这里屏幕已经在手
+            st, label = "menu", hubstate.LABELS["menu"]
         if st != "ask" and running and hubstate.question_dialog(scr_vis):
             st, label = "ask", hubstate.LABELS["ask"]  # 问卷可能没触发 ask hook，屏幕认出来仍是等你回答
         ask_text = ask_choice = ask_sig = ask_raw_sig = ""
@@ -2355,6 +2404,7 @@ def state(refresh_agy_usage=False, poll_agy_usage=False):
                "model": a.get("model") or _t("默认"), "role": a.get("role", ""),
                "cwd": a.get("cwd"), "session": (a.get("session_id") or "")[:8], "st": st, "status_label": label,
                "started": started,
+               "menu": bool(menu_sig) and st != "ask", "menu_sig": menu_sig if st != "ask" else "",
                "ask_text": ask_text, "ask_choice": ask_choice, "ask_sig": ask_sig, "ask_raw_sig": ask_raw_sig,
                "boss": n == reg["boss"],
                "pending": a.get("pending_provider"), "summary_resumed": bool(a.get("summary_resumed")),
@@ -2372,6 +2422,7 @@ def state(refresh_agy_usage=False, poll_agy_usage=False):
                "provider": prov_id, "images": _images_support(a["kind"], prov), "usage": usage}
         if a.get("label"):
             row["label"] = a["label"]
+        row["undelivered"] = undelivered(n, st)
         agents.append(row)
     # 消息日志是行级追加写，极小概率读到半行；用于展示可忽略（L7）
     logf = _home() / "log" / "messages.log"
@@ -2549,7 +2600,7 @@ def _sidebar_project(pname, meta, pending, deliverd, with_agents=False):
             row = {"name": n, "st": st, "status_label": label, "boss": n == reg.get("boss"),
                    "kind": a.get("kind") or "", "model": a.get("model") or _t("默认"),
                    "switch_suspect": a.get("switch_suspect") or "",
-                   "switch_unconfirmed": bool(a.get("switch_unconfirmed"))}
+                   "switch_unconfirmed": bool(a.get("switch_unconfirmed")), "undelivered": undelivered(n, st)}
             if a.get("label"):
                 row["label"] = a["label"]
             qi = hubquota.quota_info(_home() / "state", n, family=family, context=context)
@@ -2624,6 +2675,8 @@ def _sidebar_payload_fresh():
     pending = pending_cached(ttl=3.0)
     counts = {}
     for it in pending:
+        if it.get("menu"):
+            continue
         counts[it.get("project") or ""] = counts.get(it.get("project") or "", 0) + 1
     deliverd = deliverd_running()
     current = _project() or ""
@@ -2948,7 +3001,8 @@ def send_raw(name, text):
 
 
 KEYS = {"enter": "Enter", "esc": "Escape", "up": "Up", "down": "Down",
-        "left": "Left", "right": "Right", "ctrlc": "C-c", "tab": "BTab"}
+        "left": "Left", "right": "Right", "ctrlc": "C-c", "tab": "BTab",
+        "space": "Space", "tabkey": "Tab"}  # tab 照旧是 Shift+Tab（切换模式）
 
 
 def known_agent(name):
@@ -3085,10 +3139,22 @@ def _action_unlocked(d):
         return send_raw(n, d["text"])
     if act == "key":
         with _session_locked(n):
+            # 键盘自动转发来的带菜单指纹：按之前重看屏幕，菜单关了或换了就不按（按键栏的按钮不带，照旧直接按）
+            if "ask_sig" in d:
+                visible = screen(n, 0, fresh=True)
+                active = hubstate.has_active_dialog(visible) or hubstate.question_dialog(visible) or hubstate.unread_dialog(visible)
+                sig = hubstate.dialog_id(hubstate.dialog_text(visible)) if active and not hubstate.key_menu(visible) else ""
+                if not sig or sig != d["ask_sig"]:
+                    return hubstate.Msg(_t("确认框已经变了，这次没按"), "ask_gone")
+            elif "menu_sig" in d:
+                now = hubstate.key_menu(screen(n, 0, fresh=True))
+                if not now or now != d["menu_sig"]:
+                    return hubstate.Msg(_t("菜单已经关了，这次没按"), "menu_gone")
             tmux("send-keys", "-t", f"{_session()}:{n}", KEYS[d["key"]])
         return {"esc": _t("已按 Esc"), "enter": _t("已按回车"), "up": _t("已按 ↑"), "down": _t("已按 ↓"),
                 "left": _t("已按 ←"), "right": _t("已按 →"),
-                "ctrlc": _t("已中断"), "tab": _t("已切换模式")}.get(d.get("key"), "已发送按键")
+                "ctrlc": _t("已中断"), "tab": _t("已切换模式"), "space": _t("已按空格"),
+                "tabkey": _t("已按 Tab")}.get(d.get("key"), "已发送按键")
     if act == "approve_raw":
         return _panel_approve_raw(n, d.get("raw_sig"))
     if act == "approve":
@@ -3514,7 +3580,10 @@ class H(BaseHTTPRequestHandler):
                         refresh_agy_usage=q.get("refresh_agy_usage") == ["1"],
                         poll_agy_usage=should_poll_agy_usage(q))))
                 elif u.path == "/api/pending":
-                    self.reply(_dumps({"items": pending_cached()}))
+                    pending = pending_cached()
+                    with _PENDING_LOCK:
+                        menus = list(_PENDING_CACHE.get("menus") or [])
+                    self.reply(_dumps({"items": [it for it in pending if not it.get("menu")], "menus": menus}))
                 elif u.path == "/api/screen":
                     nm = q["name"][0]
                     if q.get("only") == ["suggest"]:  # 总管页只要灰字，不抓整屏

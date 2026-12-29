@@ -54,7 +54,15 @@ class TokenExposureTest(unittest.TestCase):
         self.assertEqual(decision(self.env, "Bash", command="cat /tmp/.ui_token"), "ask")
         self.assertEqual(decision(self.env, "Bash", command="hub task ls; cat .ui_token"), "ask")
 
-    def test_unquoted_ui_token_asks(self):
+    def test_quoted_ui_token_mention_no_ask_but_unquoted_asks(self):
+        for cmd in ("hub send boss '不要读 .ui_token'",
+                    "hub task add '修复 .ui_token 误读'",
+                    "git commit -m 'fix .ui_token leak'",
+                    "git status",
+                    "echo '.ui_token 是敏感文件'",
+                    "cd '/tmp'"):
+            self.assertIn(decision(self.env, "Bash", command=cmd), (None, "ask"), cmd)
+            self.assertIsNone(decision(self.env, "Bash", command=cmd), cmd)
         for cmd in ("cat .ui_token",
                     "hub send boss \"$(cat .ui_token)\"",
                     "hub task add 'x' | cat .ui_token",

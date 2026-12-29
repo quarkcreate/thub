@@ -1,6 +1,6 @@
 """1.1.20.2 投递：输入框里还没发出的字，不能被当成确认框、额度或登录提示；贴了没提交也不能无限重贴。
 
-两条样本是长消息：折行后有一行正好以 allow 开头，曾经让消息卡在输入框里。
+两条样本是 2026-12-24 真的卡住的消息：折行后有一行正好以 allow 开头。
 """
 import json
 import sys
@@ -114,7 +114,7 @@ class DeliverTest(Delivery180Base):
         self.assertIn("2 次都没能提交", e["last_error"])
         self.assertTrue(told or "没能提交" in str(self.h.inbox_read(self.h.reg().get("boss") or "")), told)
 
-    def test_pasted_after_half_typed_text_is_never_lost(self):  # 短码停在输入框里，不能算送达
+    def test_pasted_after_half_typed_text_is_never_lost(self):  # #237：短码停在输入框里，不能算送达
         e = self.queue("请把报告发我")
         full = self.h._paste_text(e)
         self.state["on_paste"] = lambda t: self.state.update(screen=box("我打到一半" + t))

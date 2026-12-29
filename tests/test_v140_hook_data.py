@@ -1,4 +1,4 @@
-"""钩子：会话直接改 tmuxhub 的消息、状态和登记文件要人确认。"""
+"""钩子：会话直接改 tmuxhub 的消息、状态和登记文件要人确认；hub 命令和只读不弹。"""
 import json
 import os
 import tempfile
@@ -63,6 +63,19 @@ class HookDataTest(unittest.TestCase):
                          (self.work, "python3 - <<'E'\nfrom pathlib import Path\n(Path.home()/'agenthub'/'projects'/'main'/'tasks.json').write_text('x')\nE")):
             self.assertTrue(self.ask(cwd=cwd, command=cmd), cmd)
         self.assertTrue(self.ask("Write", cwd=self.hub_home, file_path="inbox/a.jsonl"))
+
+    def test_hub_commands_and_reading_do_not_ask(self):
+        p = f"{self.root}/projects/main/inbox/boss.jsonl"
+        for cmd in ("hub send boss '写进 ~/agenthub/tasks.json > 了'", f'hub task note 3 "rm {p} 要确认"', "hub task add x --to a", "hub ls 2>/dev/null",
+                    f"cat {p}", f"tail -5 {p} | grep x > /x/out", f"jq . {self.root}/config.json 2>/dev/null", f"cp {p} /x/copy", f"cp {self.root}/config.json .",
+                    f"ls -la {self.root}/projects/main/state", f"cat {self.root}/state/user_inbox.json", f'grep -n ">" {self.root}/tasks.json', f"sed -n 1,5p {p}", f"wc -l < {p}", f"diff {p} /x/a 2>&1",
+                    f"python3 -c \"import json; print(json.load(open('{self.root}/tasks.json')))\"", f"python3 - <<'E'\nfor l in open('{p}', errors='replace'): x = l\nopen('/x/out', 'w').write(x)\nE",
+                    f"python3 - <<'E'\nfrom pathlib import Path\nPath('/x/o').write_text(Path('{p}').read_text())\nE",
+                    f'git commit -q -m "$(cat <<\'E\'\nrm {p}\nE\n)"', f"echo 'rm {p}'", f"git commit -m 'rm {p}'",
+                    f"cat > note.md <<'E'\necho x >> {p}\nE", "echo x > config.json", "rm tasks.json", "echo x > ~/other/projects/main/inbox/a",
+                    f"echo x > {self.home}/iso/r/projects/main/inbox/a.jsonl", f"find {self.root}/projects -name '*.jsonl'", f"touch {self.root}/hub.note"):
+            self.assertFalse(self.ask(command=cmd), cmd)
+        self.assertFalse(self.ask("Write", file_path=str(self.work / "config.json")))
 
     def test_odd_input_never_crashes_and_stays_quick(self):
         for cmd in ("'", '"$(', "`agenthub", "<<E projects", "\\", "cd $( inbox", "((((state", "for in projects", "agenthub " + "$(" * 3000, "projects " + "a>" * 20000,

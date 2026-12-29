@@ -3,8 +3,8 @@
 # 只用用户权限；不 sudo、不改用户已有 iTerm 偏好、不 push。
 set -eu
 
-REPO_URL="${TMUXHUB_REPO_URL:-https://github.com/quarkcreate/tmuxhub.git}"
-RAW_URL="${TMUXHUB_RAW_URL:-https://raw.githubusercontent.com/quarkcreate/tmuxhub/main/bootstrap.sh}"
+REPO_URL="${TMUXHUB_REPO_URL:-https://github.com/quarkcreate/agenthub.git}"
+RAW_URL="${TMUXHUB_RAW_URL:-https://raw.githubusercontent.com/quarkcreate/agenthub/main/bootstrap.sh}"
 # 安装目录规则和 hubroot.py 一致：TMUXHUB_ROOT，其次旧名字 AGENTHUB_ROOT；都没设时沿用已装好的老目录 ~/agenthub。
 # “装过”看里面有没有安装数据：在家目录 git clone 也会多出一个 ~/tmuxhub，那只是源码。
 is_install() { [ -f "$1/projects.json" ] || [ -f "$1/config.json" ] || [ -f "$1/agents.json" ]; }
@@ -293,10 +293,35 @@ if [ -z "$SRC" ]; then
       if command -v curl >/dev/null 2>&1; then
         code=$(curl -s -o /dev/null -w '%{http_code}' "$RAW_URL" 2>/dev/null || echo 000)
       fi
-      say "下载失败（HTTP ${code}）。请检查网络和仓库地址，稍后重试。" \
-        "Download failed (HTTP ${code}). Check your network and the repository address, then try again later."
-      say "也可以在浏览器里下载源码包，解压后在目录里运行：sh bootstrap.sh" \
-        "You can also download the source archive in a browser, unpack it, and run in that directory: sh bootstrap.sh"
+      say "下载失败（HTTP ${code}）。这通常是私有仓库或没登录 GitHub。" \
+        "Download failed (HTTP ${code}). Usually the repository is private or you are not signed in to GitHub."
+      say "请二选一：" \
+        "Do one of these:"
+      if command -v gh >/dev/null 2>&1; then
+        say "  1) 先运行：gh auth login" \
+          "  1) First run: gh auth login"
+      elif [ "$IS_LINUX" = 1 ]; then
+        if command -v apt-get >/dev/null 2>&1; then
+          say "  1) 先运行：sudo apt-get install -y gh && gh auth login" \
+            "  1) First run: sudo apt-get install -y gh && gh auth login"
+        elif command -v apt >/dev/null 2>&1; then
+          say "  1) 先运行：sudo apt install -y gh && gh auth login" \
+            "  1) First run: sudo apt install -y gh && gh auth login"
+        elif command -v dnf >/dev/null 2>&1; then
+          say "  1) 先运行：sudo dnf install -y gh && gh auth login" \
+            "  1) First run: sudo dnf install -y gh && gh auth login"
+        else
+          say "  1) 先用系统包管理器安装 gh，再运行：gh auth login" \
+            "  1) Install gh with your system's package manager, then run: gh auth login"
+        fi
+      else
+        say "  1) 先运行：brew install gh && gh auth login" \
+          "  1) First run: brew install gh && gh auth login"
+      fi
+      say "  2) 或在已登录 GitHub 的电脑上先 git clone 仓库，再在目录里运行：sh bootstrap.sh" \
+        "  2) Or git clone the repository on a computer that is signed in to GitHub, then run in that directory: sh bootstrap.sh"
+      say "仓库公开后，一行 curl 命令才对所有人有效。" \
+        "The one-line curl command works for everyone only once the repository is public."
       [ -n "$errtext" ] && say "git 说：$(printf '%s' "$errtext" | tail -n 3)" \
         "git said: $(printf '%s' "$errtext" | tail -n 3)"
       exit 1

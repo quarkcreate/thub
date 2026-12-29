@@ -1,4 +1,4 @@
-"""codex/agy 确认框看原始屏幕后手动允许真 Chrome 验收（假 API，不启动真 codex/agy；1280/900 宽和 640 高截图）。"""
+"""#238 codex/agy 确认框看原始屏幕后手动允许真 Chrome 验收（假 API，不启动真 codex/agy；1280/900 宽和 640 高截图）。"""
 import os
 import shutil
 import subprocess

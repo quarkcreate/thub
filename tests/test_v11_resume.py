@@ -24,7 +24,7 @@ def claude_limit_text(reset_ts):
 
 
 def rate_limit_screen(cursor=1):
-    """/rate-limit-options 四选项屏幕。"""
+    """真实 /rate-limit-options 四选项屏幕（来自生产会话）。"""
     opts = ["Stop and wait for limit to reset",
             "Wait here, then continue automatically shortly",
             "Switch to usage credits",
@@ -146,15 +146,21 @@ class QuotaResumeTest(unittest.TestCase):
             "Wait here, then continue automatically shortly", "Upgrade your plan"))
         self.assertFalse(bad["valid"])
 
-    def test_menu_sample_selects_option_two(self):
-        menu_text = rate_limit_screen(1)
+    def test_provided_real_sample_selects_option_two(self):
+        sample = Path("/Users/quark/hub-work/agenthub-product/hook-cases/ratelimit-menu.txt")
+        if not sample.exists():
+            self.skipTest("大总管真实样例不存在")
+        text = sample.read_text()
+        start = text.index("===== 样例 2")
+        end = text.index("===== 样例 3")
+        menu_text = text[start:end]
         self.assertIn("Upgrade your plan", menu_text)
         self.assertIn("Switch to usage credits", menu_text)
         m = self.h.hubquota.rate_limit_menu(menu_text)
         self.assertTrue(m and m["valid"], m)
         self.assertEqual(m["cursor"], 1)
         self.assertIn("Wait here", m["option2"])
-        # 用这份文本跑一遍：只允许 Down + Enter
+        # 用这份真实文本跑一遍：只允许 Down + Enter
         self._quota("claude")
         self.screen = menu_text
         self.assertEqual(self.h.resume_tick(), [("worker", None, "menu")])
@@ -566,7 +572,7 @@ class QuotaResumeTest(unittest.TestCase):
         self.screen = "Eligibility token expired. Sign in to continue."
         notices = []
         self.h.notify_now = lambda eid, project, text: notices.append(text)
-        # 合成登录页样例：用于回归分类/阻断，不代表实际截图。
+        # 合成登录页样例：用于回归分类/阻断，不代表生产截图。
         self.assertEqual(self.h.detect_status("worker", self.h.reg()["agents"]["worker"], self.pids)[0], "needs_login")
         self.assertEqual(self.h.detect_status("worker", self.h.reg()["agents"]["worker"], self.pids)[0], "needs_login")
         self.assertEqual(notices, [])

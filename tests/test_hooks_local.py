@@ -296,6 +296,12 @@ class WriteTest(Base):
                   f"ls $(rm {f})", "rm ~/tmuxhub/HOOKS.LOCAL.json"):
             self.assertTrue(self.why("Bash", command=c), c)
 
+    def test_reading_and_unrelated_do_not_ask(self):
+        f = str(self.cfg)
+        for c in (f"cat {f}", f"ls -l {f}", f"stat {f}", f"grep temp {f}", f"head {f} 2>/dev/null",
+                  f"tail -n 1 {f}", f"jq . {f}", "rm -rf build", "echo x > $f"):
+            self.assertIsNone(self.why("Bash", command=c), c)
+
     def test_hook_process_asks_for_boss_too(self):
         for agent in ("w", "boss"):
             payload = {"hook_event_name": "PreToolUse", "tool_name": "Write", "cwd": str(self.proj),

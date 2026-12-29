@@ -1,4 +1,4 @@
-// 1.1.22 界面四处小修（假 API，不启动真实会话/tmux）：
+// #247 1.1.22 界面四处小修（假 API，不启动真实会话/tmux）：
 // 1 新建会话/改名显示名重复当场提示（不拦）；首页按所选项目 names 比，换项目重比
 // 2 看原始屏幕不能允许时显示后端 reason，没有才用默认句（项目页、首页待确认、大总管页）
 // 3 首页待确认命令框轮询重画保持滚动位置，换确认框才归零
@@ -91,7 +91,7 @@ function sidebarRow(p, cur) {
 }
 function pendingItems() {
   const out = [];
-  for (const pr of ["p1", "p2"]) for (const a of agentsFor(pr)) {  // 大总管有待确认卡片时横幅会收起，这里单独验大总管横幅
+  for (const pr of ["p1", "p2"]) for (const a of agentsFor(pr)) {  // 大总管有待确认卡片时横幅会收起（#275），这里单独验大总管横幅
     if (a.st !== "ask") continue;
     out.push({project: pr, name: a.name, kind: a.kind, label: a.label || "", ask_text: a.ask_text,
       ask_choice: a.ask_choice, ask_sig: a.ask_sig, ask_raw_sig: a.ask_raw_sig || "",
@@ -343,6 +343,7 @@ async function main() {
 
     await evalJs(`ASK_RAW = {}; ASK_RAW_MSG = {}; location.hash = "#/"; true`);
     await waitJs(`HOME_VIEW === true && document.querySelectorAll("#pendingBox .pendcard").length >= 3 && !!document.querySelector('#pendingBox .pendcard[data-name="cx"] .askrawbtn')`, "首页待确认 cx 原始屏幕按钮");
+    await evalJs('if (!document.getElementById("pendingFold").open) document.getElementById("pendingBrief").click(); true');
     await evalJs(`(() => { const c = document.querySelector('#pendingBox .pendcard[data-name="cx"]'); c.scrollIntoView({block: "center"}); c.querySelector(".askrawbtn").click(); return true; })()`);
     await waitJs(`!!document.querySelector('#pendingBox .pendcard[data-name="cx"] .askrawscreen')`, "首页待确认原始屏幕打开");
     const rawPend = await evalJs(`(() => {
@@ -405,6 +406,9 @@ async function main() {
     // ===== 3) 首页待确认命令框轮询重画：保持滚动位置；换确认框归零 =====
     await evalJs(`location.hash = "#/"; true`);
     await waitJs(`HOME_VIEW === true && !!document.querySelector('#pendingBox .pendcard[data-name="askcut"] pre.pendask')`, "首页待确认 askcut 命令框");
+    await evalJs('if (!document.getElementById("pendingFold").open) document.getElementById("pendingBrief").click(); true');
+    await waitJs('!!document.querySelector("#pendingBox [data-name=askcut] .expandText")', "长命令可看全");
+    await evalJs('document.querySelector("#pendingBox [data-name=askcut] .expandText").click(); true');
     const scrollBefore = await evalJs(`(() => {
       const c = document.querySelector('#pendingBox .pendcard[data-name="askcut"]');
       c.scrollIntoView({block: "center"});

@@ -1,4 +1,4 @@
-"""1.1.22 界面四处小修真 Chrome 验收：重名提示/原始屏幕 reason/待确认滚动/新建项目启动团队提示。"""
+"""#247 1.1.22 界面四处小修真 Chrome 验收：重名提示/原始屏幕 reason/待确认滚动/新建项目启动团队提示。"""
 import os
 import shutil
 import subprocess

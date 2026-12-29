@@ -31,13 +31,13 @@
 三种系统用的是同一条命令：
 
 ```bash
-/bin/sh -c "$(curl -fsSL https://raw.githubusercontent.com/quarkcreate/tmuxhub/main/bootstrap.sh)"
+/bin/sh -c "$(curl -fsSL https://raw.githubusercontent.com/quarkcreate/agenthub/main/bootstrap.sh)"
 ```
 
 不想直接运行网上的脚本，可以先下载、看一遍再运行：
 
 ```bash
-curl -fsSL -o bootstrap.sh https://raw.githubusercontent.com/quarkcreate/tmuxhub/main/bootstrap.sh
+curl -fsSL -o bootstrap.sh https://raw.githubusercontent.com/quarkcreate/agenthub/main/bootstrap.sh
 less bootstrap.sh
 sh bootstrap.sh
 ```

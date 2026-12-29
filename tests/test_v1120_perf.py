@@ -1,4 +1,4 @@
-"""1.1.20 性能前置：方案 1 直读 Key 请求 + 读改写文件共用锁（跨进程不丢修改）。"""
+"""#197 1.1.20 性能前置：方案 1 直读 Key 请求 + 读改写文件共用锁（跨进程不丢修改）。"""
 import contextlib
 import json
 import os
@@ -101,7 +101,7 @@ class KeyRequestPollTest(unittest.TestCase):
         # 合法请求（保留完整请求体和额外字段）
         self._write("hq", req)
         self.assertEqual(self._compare(), req)
-        # 多个 active 项目：按 projects.active 顺序取第一个
+        # 多个 active 项目：按 projects.active() 顺序取第一个
         p1req = {"id": "deepseek", "nonce": "p1nonce", "ts": now - 5}
         self._write("p1", p1req)
         self.assertEqual(self._compare(), req)

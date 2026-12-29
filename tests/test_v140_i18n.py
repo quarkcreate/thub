@@ -81,7 +81,7 @@ class Catalog(unittest.TestCase):
                 while stack:
                     x = stack.pop()
                     if isinstance(x, ast.Call) or isinstance(x, (ast.Compare, ast.Subscript)):
-                        continue  # _t 里的已经查过；判断和取值不是显示
+                        continue  # _t() 里的已经查过；判断和取值不是显示
                     if isinstance(x, ast.Constant) and isinstance(x.value, str) and HAN.search(x.value):
                         bad.append(f"{f}:{x.lineno} {x.value[:40]}")
                     stack.extend(ast.iter_child_nodes(x))

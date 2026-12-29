@@ -151,7 +151,7 @@ enter to confirm"""
 
     def test_shortcuts_custom_status_and_confirmation_quote_are_idle(self):
         shortcuts = "输出\n────\n❯ \n  ? for shortcuts"
-        path_status = "输出\n────\n❯ \n  ~/demo-app/agenthub (main)"
+        path_status = "输出\n────\n❯ \n  ~/hub-work/agenthub (main)"
         quoted_confirm = "历史里说：是否继续、确定要这样做吗\n────\n❯ \n  5h: 18% | ctx 14%"
         for screen in (shortcuts, path_status):
             self.assertEqual(self.detect("ask", screen)[0], "idle", screen)

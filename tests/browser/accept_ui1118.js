@@ -40,18 +40,18 @@ const agent = (name, model) => ({
 const chatAgent = (name, model) => Object.assign(agent(name, model), {kind: "claude", provider: "claude"});
 const A_WORKER = Object.assign(agent("worker", "gpt-6.3-astra"), {boss: true, st: "busy", cwd: "/tmp/worker"});
 const A_IDLE = Object.assign(chatAgent("idle1", "opus"), {
-  label: "空闲一", st: "idle", cwd: "/Users/alice/demo-app",
+  label: "空闲一", st: "idle", cwd: "/Users/quark/hub-work",
   usage: {status: {available: true, model: "claude-opus-5-6", context_used: 40,
     five_hour: {used: 25, resets_at: null}, seven_day: {used: null}}, balance: {available: false}}
 });
 const A_CHATTY = Object.assign(chatAgent("chatty", "claude-opus-5-6"), {st: "idle", cwd: "/tmp/chatty"});
 const A_ASKER = Object.assign(chatAgent("asker", "claude-opus-5-6"), {st: "ask", ask_text: "Do you want to proceed?", cwd: "/tmp/asker"});
 const A_PLAIN = Object.assign(chatAgent("plain", "opus"), {
-  st: "idle", cwd: "/Users/alice/demo-app/plain",
+  st: "idle", cwd: "/Users/quark/hub-work/plain",
   usage: {status: {available: false, reason: "没有找到该会话的 transcript 文件"}, balance: {available: false}}
 });
 const A_W2 = Object.assign(agent("w2", "gpt-6.3-astra"), {st: "busy", cwd: "/tmp/w2"});
-const A_BOSS = Object.assign(chatAgent("boss", "opus"), {boss: true, st: "idle", cwd: "/Users/alice/demo-app"});
+const A_BOSS = Object.assign(chatAgent("boss", "opus"), {boss: true, st: "idle", cwd: "/Users/quark/hub-work"});
 const STATES = {
   p1: {project: "p1", agents: [A_WORKER, A_IDLE, A_CHATTY, A_ASKER, A_PLAIN],
        tasks: [{id: 55, title: "测试任务", owner: "worker", status: "进行中", by: "pm",
@@ -84,12 +84,12 @@ function stateFor(project) {
   });
 }
 const SIDEBAR_PROJECTS = [
-  {name: "p1", title: "项目一", workdir: "/Users/alice/demo-app/p1", pending: 1, quota: 1, statuses: ["busy", "ask"],
+  {name: "p1", title: "项目一", workdir: "/Users/quark/hub-work/p1", pending: 1, quota: 1, statuses: ["busy", "ask"],
    agents: [A_WORKER, A_IDLE, A_CHATTY, A_ASKER, A_PLAIN]},
   {name: "p2", title: "项目二", workdir: "/tmp/p2", pending: 0, quota: 0, statuses: ["busy"], agents: [A_W2]}
 ];
 const PROJECTS = [
-  {name: "p1", title: "项目一", status: "active", boss: "worker", agents: 5, online: 5, workdir: "/Users/alice/demo-app/p1",
+  {name: "p1", title: "项目一", status: "active", boss: "worker", agents: 5, online: 5, workdir: "/Users/quark/hub-work/p1",
    tasks: {"进行中": 0, "受阻": 0, "待验收": 0, "完成": 0}, quota: 1, last: ""},
   {name: "p2", title: "项目二", status: "active", boss: "w2", agents: 1, online: 1, workdir: "/tmp/p2",
    tasks: {"进行中": 0, "受阻": 0, "待验收": 0, "完成": 0}, quota: 0, last: ""}
@@ -116,7 +116,7 @@ const server = http.createServer((req, res) => {
   if (u.pathname === "/api/sidebar") {
     const cur = q.get("project") || "p1";
     return send({multi: true, project: cur, deliverd: true,
-      hq: {name: "hq", title: "大总管", workdir: "/Users/alice/demo-app", pending: 0, statuses: ["idle"], agents: []},
+      hq: {name: "hq", title: "大总管", workdir: "/Users/quark/hub-work", pending: 0, statuses: ["idle"], agents: []},
       projects: SIDEBAR_PROJECTS, archived: []});
   }
   if (u.pathname === "/api/screen") {
@@ -547,10 +547,10 @@ async function main() {
       const bad = document.getElementById("statusbar").innerText;
       return {good, bad};
     })()`);
-    check(a1.good.includes("模型 Opus 5.6") && a1.good.includes("目录 ~/demo-app") &&
+    check(a1.good.includes("模型 Opus 5.6") && a1.good.includes("目录 ~/hub-work") &&
       a1.good.includes("上下文 40% 已用") && a1.good.includes("5 小时 剩余 75%") &&
       !a1.good.includes("查不到") && !a1.good.includes("7 天") && !a1.good.includes("statusLine") &&
-      a1.bad.includes("模型 opus") && a1.bad.includes("目录 ~/demo-app/plain") &&
+      a1.bad.includes("模型 opus") && a1.bad.includes("目录 ~/hub-work/plain") &&
       !a1.bad.includes("查不到") && !a1.bad.includes("transcript") && !a1.bad.includes("statusLine") &&
       !a1.bad.includes("上下文") && !a1.bad.includes("5 小时") && !a1.bad.includes("7 天"),
       "定稿 a：状态条模型显示友好名（Opus 5.6 / 别名带自动）、目录用 ~ 缩写、拿不到数据的项直接不显示（无“查不到”/技术词）",
@@ -738,6 +738,8 @@ async function main() {
       await new Promise(r => setTimeout(r, 800)); await listDone("aModelSel");
       const agent = {vis: am.style.display, val: am.value, selVal: document.getElementById("aModelSel").value};
       document.getElementById("dAgent").close();
+      const target = S.agents.find(x => x.name === "idle1"), orig = {kind: target.kind, provider: target.provider};
+      target.kind = "agy"; target.provider = "agy";
       await openModel("idle1"); await new Promise(r => setTimeout(r, 100));
       const mp = document.getElementById("mProv");
       mp.value = "agy"; mp.dispatchEvent(new Event("change"));
@@ -746,6 +748,7 @@ async function main() {
       await new Promise(r => setTimeout(r, 800)); await listDone("mModelSel");
       const sw = {vis: mm.style.display, val: mm.value, selVal: document.getElementById("mModelSel").value};
       document.getElementById("dModel").close();
+      target.kind = orig.kind; target.provider = orig.provider;
       return {agent, sw};
     })()`);
     AGY_DELAY = 0;
@@ -782,7 +785,7 @@ async function main() {
     check(bugD.opts.includes("/tmp/just-registered-out"),
       "刚登记的产出目录马上出现在新任务下拉里，不用等轮询", JSON.stringify(bugD));
 
-    // 新建项目 / 向导 / 填 Key 失败显示在原处，弹窗不关；Key 不回显（向导改走 project_new，不再有团队模板就地填 Key）
+    // B5：新建项目 / 向导 / 填 Key 失败显示在原处，弹窗不关；Key 不回显（#194 起向导改走 project_new，不再有团队模板就地填 Key）
     QUICK_ITEMS = [{id: "claude", name: "Claude", kind: "account", installed: true, logged_in: true, available: true, note: "已登录"},
       {id: "deepseek", name: "DeepSeek", kind: "api", has_key: false, available: false, note: "未配置"}];
     TEAMS = [];

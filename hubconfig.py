@@ -2,7 +2,7 @@
 
 字段：tmp_dir（会话临时目录）、backup_dir（备份裸仓库目录）、backup_interval_min（备份间隔分钟）、
 browser（打开面板用的浏览器名，空或 default 表示系统默认）。
-首次运行：当前账号真实的安装目录用系统临时目录、备份默认关闭（要备份请设置 backup_dir）；
+首次运行：只有当前账号真实的安装目录且 /Volumes/mini-data 存在时才用推荐外接盘默认值；
 隔离/自定义安装目录、改过的 HOME、指到别处的 HUB_HOME 默认落在 <ROOT>/tmp 与 <ROOT>/backup，避免污染真实备份。
 """
 import fcntl
@@ -130,12 +130,18 @@ def foreign_tmux(socket=""):
               _isolated_base(), real))
 
 
-def defaults():
+def defaults(data_root=None):
+    data_root = Path(data_root) if data_root is not None else Path("/Volumes/mini-data")
     install_root = _real(hubroot.default_root())
     root = _real(ROOT)
     iso = _isolated_base()
-    if iso is None:
-        d = {"tmp_dir": tempfile.gettempdir() or "/tmp", "backup_dir": ""}
+    if iso is None or (root == install_root and not data_root.exists()):
+        if data_root.exists():
+            # 正式安装根 + 外接盘：沿用 1.1.3 的推荐目录
+            d = {"tmp_dir": str(data_root / "agenthub-tmp"), "backup_dir": str(data_root / "backup")}
+        else:
+            # 正式安装根但没有外接盘：保持 1.1.3 行为（系统临时、备份关闭）
+            d = {"tmp_dir": tempfile.gettempdir() or "/tmp", "backup_dir": ""}
     else:
         # 隔离/自定义根：所有默认数据都留在隔离目录内，绝不碰真实备份
         d = {"tmp_dir": str(iso / "tmp"), "backup_dir": str(iso / "backup")}
@@ -167,8 +173,8 @@ def defaults():
                               "ANTHROPIC_AUTH_TOKEN"],
         },
     })
-    # 测试/隔离环境可用环境变量覆盖默认值；
-    # 已在 config.json 里显式写的值仍然优先（load 在其后合并）。
+    # 测试/隔离环境可覆盖默认值，避免默认指向真实的 /Volumes/mini-data/backup；
+    # 已在 config.json 里显式写的值仍然优先（load() 在其后合并）。
     if "HUB_BACKUP_DIR" in os.environ:
         d["backup_dir"] = os.environ.get("HUB_BACKUP_DIR") or ""
     if "HUB_TMP_DIR" in os.environ:
@@ -287,7 +293,7 @@ def ensure():
                     cfg["lang"] = _missing_lang(raw) or hubi18n.system_lang()
                 _write(cfg)
     except OSError:
-        # 只读全局目录/沙箱：读命令和任务命令继续用 load 的默认值，不崩。
+        # 只读全局目录/沙箱：读命令和任务命令继续用 load() 的默认值，不崩。
         pass
     return load()
 

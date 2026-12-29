@@ -190,19 +190,19 @@ class BackupGuardTest(unittest.TestCase):
         backup = Path(tmp) / "backup"
         backup.mkdir()
         (Path(tmp) / "projects.json").write_text(json.dumps(
-            {"projects": {"main": {}, "hq": {}, "demo2": {}}}))
-        for name in ("main.git", "hq.git", "demo2.git", "legacy-proto.git", "agenthub.git", "zz.git"):
+            {"projects": {"main": {}, "hq": {}, "mdrust": {}}}))
+        for name in ("main.git", "hq.git", "mdrust.git", "agent-hub.git", "agenthub.git", "pa.git"):
             (backup / name).mkdir()
             (backup / name / "x").write_text(name)
         try:
             snap = util.load_module(util.ROOT / "tests" / "snapshot_dir.py")
             ex = snap.backup_excludes(tmp)
-            for name in ("main.git", "hq.git", "demo2.git", "legacy-proto.git", "agenthub.git"):
+            for name in ("main.git", "hq.git", "mdrust.git", "agent-hub.git", "agenthub.git"):
                 self.assertIn(name, ex)
             before = snap.snapshot(str(backup), ex)
             (backup / "main.git" / "new").write_text("ok")
             self.assertEqual(before, snap.snapshot(str(backup), ex))
-            (backup / "zz.git" / "new").write_text("leak")
+            (backup / "pa.git" / "new").write_text("leak")
             self.assertNotEqual(before, snap.snapshot(str(backup), ex))
         finally:
             util.safe_rmtree(tmp)

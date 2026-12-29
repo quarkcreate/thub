@@ -28,8 +28,8 @@
   header h1 { font-size: 16px; margin: 0 12px 0 0; white-space: nowrap; flex: none; }
   header .sp { flex: 1 1 auto; min-width: 0; }
   header button { white-space: nowrap; flex: none; }
-  header button:not(.primary) { background: color-mix(in srgb, var(--text) 4%, var(--panel)); border-color: var(--line); }
-  header button:not(.primary):hover { background: var(--surface-hover); border-color: var(--accent); }
+  header button:not(.primary) { background: transparent; border-color: transparent; color: var(--text); }
+  header button:not(.primary):hover { background: var(--surface-hover); border-color: var(--line); }
   #crumb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
   .more-wrap { position: relative; flex: none; }
   .more-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 70; min-width: 132px; background: var(--panel);
@@ -68,7 +68,9 @@
   .vreason { color: var(--muted); font-size: 12px; margin: 4px 0; }
   #backupWarn, #storageWarn, #wdWarn { max-width: 26vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
   button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px;
-           padding: 4px 10px; cursor: pointer; }
+           padding: 4px 10px; cursor: pointer; transition: background .12s, border-color .12s, color .12s, box-shadow .12s; }
+  button:focus-visible, .tab:focus-visible, .sbagent:focus-visible, .sbitem:focus-visible, .fpill:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
   button:hover { border-color: var(--accent); }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
@@ -77,10 +79,11 @@
   section { min-height: 0; overflow: auto; border-right: 1px solid var(--line); }
   h2 { font-size: 12px; color: var(--muted); font-weight: 600; margin: 12px 12px 6px; letter-spacing: .05em; }
   /* 会话列表 */
-  .agent { margin: 4px 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+  .agent { margin: 4px 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; border: 1px solid transparent;
+           transition: background .12s, border-color .12s, color .12s; }
   .agent:hover { background: var(--surface-hover); }
-  .agent.sel { background: color-mix(in srgb, var(--accent) 30%, var(--panel));
-                border-color: color-mix(in srgb, var(--accent) 78%, #000); box-shadow: inset 3px 0 0 var(--accent); }
+  .agent.sel { background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+                border-color: color-mix(in srgb, var(--accent) 32%, transparent); }
   .agent.sel .m { color: var(--text); opacity: .8; }
   .agent.drop { border-color: var(--accent); border-style: dashed; }
   .agent .n { font-weight: 600; display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -93,9 +96,11 @@
   .lbl.ask { color: var(--ask); font-weight: 600; } .lbl.quota { color: var(--quota); }
   /* 中间屏幕 */
   #center { display: flex; flex-direction: column; position: relative; overflow: hidden; }
-  #midScroll { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
-  #ahead { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; flex: none; }
-  #ahead .t { font-weight: 600; font-size: 15px; }
+
+  #ahead { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; flex: none; }
+  #ahead .t { font-weight: 600; font-size: 14px; }
+  .smark { font-size: 11px; color: var(--quota); white-space: nowrap; flex: none; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .menuhint { flex: none; padding: 2px 14px 0; font-size: 11px; color: var(--muted); }
   #banner { display: none; padding: 8px 14px; background: color-mix(in srgb, var(--ask) 15%, var(--panel)); border-bottom: 1px solid var(--line); flex: none; }
   #screen { flex: 1 1 auto; margin: 0; padding: 12px 14px; overflow: auto; font: 12.5px/1.45 var(--mono); white-space: pre;
             background: var(--panel); min-height: 100px; }  /* 不自动折行：CLI 已按终端宽度排好版，浏览器再折一次会把表格打乱 */
@@ -104,18 +109,31 @@
   .browserow { display: flex; gap: 6px; align-items: center; }
   .browserow input { flex: 1 1 auto; min-width: 0; width: auto; }
   .browserow button { flex: none; white-space: nowrap; }
-  #keys { display: flex; gap: 6px; padding: 6px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; align-items: center; flex: none; }
+  #keys { display: flex; gap: 4px; padding: 4px 14px 2px; border-top: 1px solid var(--line); flex-wrap: wrap; align-items: center; flex: none; }
+  #keys button { background: transparent; border-color: transparent; padding: 3px 8px; }
+  #keys button:hover { background: var(--surface-hover); border-color: var(--line); }
+  #sbScroll, #screen, #tasks, #vendorPop, #hqConv, #hqScreen { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  #sbScroll::-webkit-scrollbar, #screen::-webkit-scrollbar, #tasks::-webkit-scrollbar, #vendorPop::-webkit-scrollbar, #hqConv::-webkit-scrollbar, #hqScreen::-webkit-scrollbar { width: 6px; height: 6px; }
+  #sbScroll::-webkit-scrollbar-thumb, #screen::-webkit-scrollbar-thumb, #tasks::-webkit-scrollbar-thumb, #vendorPop::-webkit-scrollbar-thumb, #hqConv::-webkit-scrollbar-thumb, #hqScreen::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+  #statusbar, #hqStatusbar, .sbcount, .card { font-variant-numeric: tabular-nums; }
   #inputrow, #statusbar, #newHint, #inputImgHint, #inputAttach { flex: none; }
   #keys span { color: var(--muted); font-size: 12px; }
   #keysMore { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .raw-tag { position: absolute; right: 24px; z-index: 6; font-size: 11px; color: var(--muted); background: var(--panel);
              border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; pointer-events: none; }
-  /* 会话页的“原始屏幕”标签占自己一行，不和会话标签抢位置（窄屏也能全看见、全点得到） */
+  /* #223 会话页的“原始屏幕”标签占自己一行，不和会话标签抢位置（窄屏也能全看见、全点得到） */
   #rawTag { position: static; flex: none; width: fit-content; margin: 4px 24px 0 auto; }
   /* 原始屏幕小字占一行自己的位置，不盖住正文第一行（窄屏也一样） */
   #center.raw-on #screen { padding-top: 32px; }
-  #homeScroll.raw-on #hqScreen { padding-top: 32px; }
-  #inputrow { display: flex; gap: 8px; padding: 8px 14px 12px; }
+
+  #inputrow, #hqRow { display: flex; gap: 8px; margin: 4px 14px 4px; padding: 6px 8px; align-items: flex-end;
+                      background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+                      transition: border-color .12s, box-shadow .12s; }
+  #hqRow { margin: 4px 0 4px; }
+  #inputrow:focus-within, #hqRow:focus-within { border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+  #inputrow #input, #hqRow #hqInput { border: 0; background: transparent; box-shadow: none; outline: none; padding: 4px 6px; }
+  #inputrow #inputSendBtn, #hqRow #hqSendBtn { align-self: flex-end; flex: none; }
   #quotaClock { padding: 3px 7px; white-space: nowrap; }
   #quotaClock.muted { opacity: .45; }
   .sbagent .muted { opacity: .45; }
@@ -215,7 +233,7 @@
   .diffpre { font: 11px/1.4 var(--mono); background: var(--bg); padding: 8px; max-height: 320px; overflow: auto; white-space: pre; }
   .askbox { font: 12px/1.45 var(--mono); background: var(--bg); padding: 8px; border-radius: 8px; max-height: min(25vh, 300px); overflow: auto;
             white-space: pre-wrap; margin: 6px 0; }
-  /* codex/agy 原始屏幕：等宽、不折叠、可滚动看全部行；按钮在原始屏幕下面 */
+  /* #238 codex/agy 原始屏幕：等宽、不折叠、可滚动看全部行；按钮在原始屏幕下面 */
   .askraw { margin: 6px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 6px 8px; }
   .askrawmeta { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
   .askrawscreen { margin: 0; padding: 6px 8px; max-height: min(34vh, 300px); overflow: auto; white-space: pre;
@@ -241,8 +259,8 @@
   /* 多项目首页 */
   #home { display: none; grid-template-columns: 1fr; min-height: 0; min-width: 0; overflow: hidden; }
   #homeLeft { position: relative; min-height: 0; min-width: 0; overflow: hidden; overscroll-behavior: contain; padding: 12px 16px; display: flex; flex-direction: column; }
-  /* 首页：上半部分自己滚，发送框固定在可视区底部，不再被待确认/原始屏幕挤到屏幕外 */
-  #homeScroll { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; display: flex; flex-direction: column; }
+  /* #241 首页：上半部分自己滚，发送框固定在可视区底部，不再被待确认/原始屏幕挤到屏幕外 */
+
   #hqBanner, #pendingBox { flex: none; }  /* 不再各自套滚动框：里面的命令区限高，按钮才总在眼前 */
   #pendingBox .pendcard > pre { max-height: min(22vh, 220px); }
   #hqNewHint, #newHint { display: none; align-self: center; flex: none; margin: 4px 0 0; }
@@ -269,11 +287,11 @@
   .uimsg .uimeta button { font-size: 11px; padding: 1px 7px; }
   .uimsg .uimsgtext { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 var(--mono); margin: 4px 0 0; background: transparent; padding: 0; max-height: 160px; overflow: auto; }
   #userInboxList { max-height: 170px; overflow-y: auto; }
-  /* 暂停时对话区收起，列表用满空出来的高度，仍给输入框留足位置 */
-  #homeLeft.chief-off #userInboxList { max-height: max(170px, calc(100vh - 420px)); }
+  /* 暂停后由消息区接管唯一的主滚动，输入行仍在滚动区外。 */
+  #homeLeft.chief-off #homeScroll { display:block; flex:1 1 0; min-height:0; overflow-y:auto; overflow-x:hidden; }
   #userInboxMore { margin-top: 4px; font-size: 12px; padding: 2px 8px; }
   button:disabled { opacity: .55; cursor: default; }
-  /* 输入框上方的排队消息：限高自己滚动，每条带取消 */
+  /* #190 输入框上方的排队消息：限高自己滚动，每条带取消 */
   .queued-box { flex: none; max-height: 120px; overflow-y: auto; margin: 6px 14px 0; }
   #hqQueuedBox { margin: 6px 0 0; }
   .qitem { padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
@@ -289,19 +307,18 @@
   .pcard:hover { border-color: var(--accent); }
   .pcard .ptitle { font-weight: 600; margin-bottom: 4px; display: flex; gap: 6px; align-items: center; }
   .pcard.archived { opacity: .55; }
-  #projectView { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr); }
+  #projectView { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
   @media (max-width: 480px) {
-    #projectView { grid-template-columns: minmax(0, 1fr); }
     header { flex-wrap: wrap; }  /* 英文按钮更长，放不下就换行，不把“更多”挤出屏幕 */
-    #tasks { display: none; }  /* 很窄时先看会话和确认/问卷，不被任务板挤掉 */
+
   }
   #itermHint { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 8px; flex: none;
                padding: 5px 14px; border-bottom: 1px solid var(--line); background: var(--panel);
                font-size: 12px; white-space: nowrap; overflow-x: auto; overflow-y: hidden; }
   #itermHint button { flex: none; white-space: nowrap; padding: 2px 8px; font-size: 12px; }
   #itermHint .field-err { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  #center { grid-column: 1; grid-row: 2; }
-  #tasks { grid-column: 2; grid-row: 2; }
+  #center { grid-column: 1; grid-row: 3; }
+
   /* 左侧常驻项目栏 */
   #home, #projectView { grid-column: 2; grid-row: 3; min-width: 0; }
   #sidebar { grid-column: 1; grid-row: 3; min-height: 0; display: flex; flex-direction: column;
@@ -364,11 +381,12 @@
              font-size: 11px; line-height: 18px; text-align: center; flex: none; font-variant-numeric: tabular-nums; }
   .sbagents { margin: 1px 7px 4px 25px; }
   .sbagent { display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-radius: 6px; cursor: pointer;
-             color: var(--muted); font-size: 12px; min-width: 0; border: 1px solid transparent; flex-wrap: nowrap; }
+             color: var(--muted); font-size: 12.5px; min-width: 0; border: 1px solid transparent; flex-wrap: nowrap;
+             transition: background .12s, border-color .12s, color .12s; }
   .sbagent .sbtext { flex-direction: row; align-items: center; gap: 6px; min-width: 0; }
   .sbagent:hover { background: var(--surface-hover); }
-  .sbagent.sel { color: var(--text); background: color-mix(in srgb, var(--accent) 24%, var(--panel));
-                 border-color: color-mix(in srgb, var(--accent) 78%, #000); box-shadow: inset 3px 0 0 var(--accent); }
+  .sbagent.sel { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+                 border-color: color-mix(in srgb, var(--accent) 32%, transparent); }
   .sbagent.drop { border: 1px dashed var(--accent); }
   .sbagent .an { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sbagent .sbname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -382,12 +400,13 @@
   .sbmenu-pop button { display: block; width: 100%; text-align: left; margin: 3px 0; }
   #pathMenu { max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; }
   #pathMenu .path { max-height: 4.2em; overflow: auto; }
-  #tabs { display: none; gap: 6px; padding: 4px 14px 0; overflow-x: auto; white-space: nowrap; border-bottom: 1px solid var(--line);
+  #tabs { display: none; gap: 4px; padding: 2px 12px 0; overflow-x: auto; white-space: nowrap; border-bottom: 1px solid var(--line);
           flex: 0 0 auto; scrollbar-width: thin; }
   #tabs.on { display: flex; }
-  .tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; max-width: 210px; padding: 5px 10px;
+  .tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; max-width: 210px; padding: 4px 10px;
          border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted);
-         cursor: pointer; font-family: inherit; font-size: 12.5px; line-height: 1.4; white-space: nowrap; }
+         cursor: pointer; font-family: inherit; font-size: 12.5px; line-height: 1.4; white-space: nowrap;
+         transition: background .12s, border-color .12s, color .12s; }
   .tab:hover { color: var(--text); background: var(--surface-hover); }
   .tab.sel { color: var(--text); border-color: transparent; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); font-weight: 600;
              box-shadow: inset 0 -2px 0 var(--accent); }
@@ -406,6 +425,11 @@
   body.sidebar-collapsed #sbNew::before { content: "＋"; }
   body.sidebar-collapsed .fpill:not(.sel) { display: none; }
   body.sidebar-collapsed .sbitem { justify-content: center; padding: 8px 4px; margin: 4px 6px; }
+  /* 首页两个数字由轮询设置行内 display，折叠时放在角上，不参与横向排列。 */
+  body.sidebar-collapsed #sbHq { position: relative; }
+  body.sidebar-collapsed #sbHq .sbcount { position: absolute; right: -4px; max-width: 100%; overflow: hidden; }
+  body.sidebar-collapsed #sbHqInbox { top: -3px; }
+  body.sidebar-collapsed #sbHqPending { bottom: -3px; }
   body.sidebar-collapsed #sbHead { justify-content: center; padding: 8px 4px; }
   @media (max-width: 899px) {
     body:not(.sidebar-collapsed) { --sidebar-w: 210px; }
@@ -431,7 +455,7 @@
     #center:has(#banner .askbox) #keys > * { flex: none; }
     #center:has(#banner .askbox) #statusbar { display: block; white-space: nowrap; overflow-x: auto; }
   }
-  /* 矮屏：确认框和排队都在时，发送框和允许/拒绝按钮始终可见，中间内容自己滚动 */
+  /* #223 矮屏：确认框和排队都在时，发送框和允许/拒绝按钮始终可见，中间内容自己滚动 */
   @media (max-height: 640px) {
     .askbox { max-height: 86px; }  /* 至少看得到 4 行命令 */
     .askrawscreen, .pendcard .askrawscreen { max-height: 130px; }
@@ -445,6 +469,65 @@
     #inputrow { padding: 4px 14px 6px; }
     #input { height: 48px; }
   }
+  #tasks[open] { display:block; margin:0 0 0 auto; width:min(390px,94vw); height:100dvh; max-height:none; border-radius:0; overflow:auto; }
+  #tasks h2 { display:flex; justify-content:space-between; align-items:center; }
+  #taskSummary, .fold > summary, .read summary { cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #taskSummary { min-width:0; text-align:left; border:0; }
+  .fold { flex:none; min-width:0; }
+  .fold > summary { display:block; font-size:13px; padding:5px 0; }
+  .fold > summary::before { content:"▸ "; }
+  .fold[open] > summary::before { content:"▾ "; }
+  #pendingFold > summary, .queued-box summary, #taskSummary.stuck { color:var(--ask); }
+  #pendingFold:has(#pendingBox:empty) { display:none; }
+  body.sidebar-collapsed .pfilters { display:none; }
+
+  #screen, #hqScreen, #hqConv { overflow-anchor:none; }
+  #pinned { overflow:clip; max-height:calc(6lh + 11px); }
+  #userInboxList, .uimsg .uimsgtext, .attachhint { max-height:none; overflow:visible; }
+  #screen, #hqScreen, .pendcard .askrawscreen, .askrawscreen { white-space:pre; }
+  #pendingBox .pendcard > pre.short, pre.askbox.short { overflow:clip; max-height:6lh; box-sizing:content-box; }
+  #pendingBox .pendcard > pre.fullText, pre.askbox.fullText { overflow:auto; max-height:min(24vh,240px); }
+  #pendingBrief { display:flex; align-items:center; gap:4px; }
+  #pendingBrief .names { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  #pendingBrief .count { flex:none; }
+  #pendingBrief button { padding:0; color:inherit; background:none; border:none; }
+  #input, #hqInput { box-sizing:border-box; min-width:0; line-height:20px; height:auto; field-sizing:content; min-height:58px; max-height:178px; overflow-y:auto; }
+  #homeScroll, #midScroll { display:contents; }
+  #hqRawTag { position:static; width:fit-content; margin-left:auto; }
+
+  #homeLeft > *, #homeScroll > *, #midScroll > *, #center > * { flex-shrink:0; }
+  #screen, #hqScreen, #hqConv { flex:1 1 0px; min-height:0; }
+  #sessionLine { grid-row:2; grid-column:1; display:flex; align-items:flex-start; min-width:0; border-bottom:1px solid var(--line); }
+  #ahead { min-width:0; flex:1; flex-wrap:nowrap; overflow-x:auto; border-bottom:0; }
+  #ahead > * { flex:none; white-space:nowrap; }
+  #taskSummary { flex:0 1 auto; max-width:min(24vw,340px); padding:4px 6px; }
+  .queued-box { max-height:120px; overflow-y:auto; }
+  #queuedBox { max-width:45%; min-width:0; margin:4px 8px; }
+  #queuedBox:has(details[open]) { width:45%; }
+  #homeScroll > .fold { min-width:0; }
+  #pendingFold[open] > summary { background:var(--bg); }
+  #homeLeft:not(.chief-off) #userInboxBox[open] { max-height:35vh; }
+  #homeLeft:not(.chief-off) #pendingFold[open] { max-height:58vh; }
+  #homeLeft:not(.chief-off) #pendingFold[open] .askrawscreen { max-height:min(19vh,170px); }
+  #homeLeft:not(.chief-off) #homeScroll > .fold[open] { flex:0 1 auto; min-height:32px; overflow-y:auto; }
+  #homeLeft:not(.chief-off) #hqQueuedBox { flex-shrink:1; min-height:30px; }
+  #homeLeft:not(.chief-off) #hqConv, #homeLeft:not(.chief-off) #hqScreen { min-height:52px; }
+  .attachhint:has(details[open]) { max-height:132px; overflow-y:auto; }
+  .attachfail > span { display:block; }
+  #homeLeft, #center { overflow-anchor:none; }
+  #center:has(.askrawscreen) #statusbar { display:block; white-space:nowrap; overflow:hidden; }
+  #center:has(.askrawscreen) #keys { flex-wrap:nowrap; overflow-x:auto; }
+  #center:has(.askrawscreen) #keys > * { flex:none; }
+  #banner .askrawscreen { max-height:min(25vh,240px); }
+  @media (max-height:700px) {
+    #banner pre.askbox.short { max-height:4lh; }
+    #banner pre.askbox.fullText { max-height:18vh; }
+    #banner .askrawscreen, #hqBanner .askrawscreen, .pendcard .askrawscreen { max-height: min(19vh,120px); }
+    #input, #hqInput { min-height:40px; max-height:100px; }
+    #sessionLine:has(.queued-box details[open]) .queued-box { max-height:92px; }
+  }
+  .read summary { display:block; }
+  #pendingBox button { overflow-wrap:anywhere; max-width:100%; }
 </style>
 </head>
 <body>
@@ -456,6 +539,7 @@
   <span id="storageWarn" class="tag" style="display:none;color:var(--quota)"></span>
   <span id="wdWarn" class="tag" style="display:none;color:var(--quota)">自动提醒已停止</span>
   <div id="vendorBar" class="vbar" style="display:none"></div>
+  <button id="taskSummary" hidden aria-haspopup="dialog" onclick="$('tasks').showModal()">任务板</button>
   <button class="primary" onclick="openTask()">＋ 新任务</button>
   <button onclick="openAgent()">＋ 新会话</button>
   <span class="sp"></span>
@@ -524,11 +608,12 @@
       <div class="chief-hint-row"><button type="button" class="primary" onclick="openChiefFromHint()">打开大总管</button><button type="button" onclick="dismissChiefHint()">暂不</button><span class="field-err" id="chiefHintErr" role="alert"></span></div>
     </div>
     <div id="shareHint" class="hint"></div>
-    <div id="pendingBox"></div>
-    <div id="userInboxBox" style="display:none">
-      <h2 style="margin-left:0">给你的消息 <span id="userInboxUnread" class="sbtag" style="display:none"></span></h2>
+    <div id="hqQueuedBox" class="queued-box" style="display:none"></div>
+    <details class="fold" id="pendingFold"><summary id="pendingBrief"></summary><div id="pendingBox"></div></details>
+    <details id="userInboxBox" class="fold" style="display:none">
+      <summary>给你的消息 <span id="userInboxUnread" class="sbtag" style="display:none"></span></summary>
       <div id="userInboxList"></div>
-    </div>
+    </details>
     <div id="chiefHeadRow">
       <h2 id="chiefTitle" style="margin-left:0">与大总管对话（hq）</h2>
       <button id="chiefPauseBtn" onclick="pauseChief()">暂停大总管</button>
@@ -541,8 +626,9 @@
     <div id="hqStatusbar" class="statusbar"></div>
     <div id="hqBanner"></div>
     <div id="chiefNotice" class="chief-notice" style="display:none"></div>
-    <div id="hqQueuedBox" class="queued-box" style="display:none"></div>
+
    </div>
+    <div id="hqMenuHint" class="menuhint" style="display:none">在菜单里：直接按 ↑ ↓ 回车 Esc</div>
     <div id="hqRow">
       <span id="chiefToWrap" style="display:none;align-items:center;gap:6px;flex:none"><span>发给：</span><select id="chiefTo" onchange="chiefToChanged()"></select></span>
       <textarea id="hqInput" placeholder="给大总管发消息：回车发送，Shift+回车换行"></textarea>
@@ -560,15 +646,18 @@
     <button type="button" id="itermHintBtn" onclick="openItermHint()">在 iTerm 打开</button>
     <span id="itermHintErr" class="field-err" role="alert"></span>
   </div>
-  <section id="center">
+  <div id="sessionLine">
     <div id="ahead"></div>
+    <div id="queuedBox" class="queued-box" style="display:none"></div>
+  </div>
+  <section id="center">
     <div id="banner"></div>
     <div id="tabs"></div>
     <div id="rawTag" class="raw-tag" style="display:none">原始屏幕</div>
     <div id="midScroll">
       <pre id="screen"><div class="empty">左边选一个会话<div style="margin-top:10px"><button onclick="openAgent()">＋ 新会话</button></div></div></pre>
       <pre id="pinned" style="display:none"></pre>
-      <div id="queuedBox" class="queued-box" style="display:none"></div>
+
     </div>
     <div id="keys">
       <button id="keysBtn" onclick="toggleKeys()" aria-expanded="false">⌨ 按键</button>
@@ -581,6 +670,7 @@
       <span>视图：</span><button onclick="setView('chat')">对话</button><button onclick="setView('raw')">原始屏幕</button>
     </div>
     <button id="newHint" onclick="toBottom()">↓ 有新内容，回到底部</button>
+    <div id="menuHint" class="menuhint" style="display:none">在菜单里：直接按 ↑ ↓ 回车 Esc</div>
     <div id="inputrow">
       <button id="quotaClock" style="display:none" title="额度恢复后自动继续" onclick="toggleQuotaClock()"></button>
       <textarea id="input" placeholder="给当前会话发消息：回车发送，Shift+回车换行"></textarea>
@@ -591,10 +681,10 @@
     <div id="statusbar"></div>
   </section>
 
-  <section id="tasks">
-    <h2>任务板</h2>
+  <dialog id="tasks">
+    <h2>任务板<button onclick="this.closest('dialog').close()">关闭</button></h2>
     <div id="board"></div>
-  </section>
+  </dialog>
 </main>
 
 
@@ -916,7 +1006,7 @@ function applyStatic() {
 applyStatic();
 let S = {agents: [], tasks: [], log: []}, sel = localStorage.sel || null, lastScreen = "", curCard = null, M = null;
 let CUR_PROJECT = null, HOME_VIEW = false, META = {multi: false, projects: [], backup_ok: true};
-let PLATFORM = "mac", PLATFORM_APPLIED = false;  // 平台名来自 /api/projects /api/state /api/sidebar；缺省按 Mac
+let PLATFORM = "mac", PLATFORM_APPLIED = false;  // #256 平台名来自 /api/projects /api/state /api/sidebar；缺省按 Mac
 let HQ_STATE = null;
 let screenSeq = 0, screenTarget = null, hqSeq = 0, screenFlight = null, stateSeq = 0, diffSeq = 0, quickSeq = 0, hqStateSeq = 0;
 let pendingRedraw = false, hqPendingRedraw = false, lastHqScreen = "";
@@ -944,7 +1034,30 @@ function showNoToken() {
   document.body.innerHTML = `<div style="padding:48px;font:15px/1.8 -apple-system,sans-serif"><h2>${tr("需要访问 token")}</h2><p>${tr("请点原来带口令的面板链接重新打开；没有链接就在终端运行")} <code>hub web</code>${tr("（会带上本机 token）。")}</p></div>`;
 }
 
-// PURE-BEGIN （纯函数：无 DOM 依赖，供 tests/web 用 node 单测）
+// PURE-BEGIN
+// 保留文件级边界，提示本身可能含有中文或英文分号。
+function attachmentNotices(note, hints) {
+  const bad = [].concat(note?.bad || []);
+  const soft = hints.concat(note?.soft || []).filter(Boolean);
+  const count = bad.length + soft.length;
+  function lines(start, end) {
+    const errors = bad.slice(start, end);
+    const info = soft.slice(Math.max(0,start-bad.length), Math.max(0,end-bad.length));
+    const red = errors.map((t,i) => "<span>" + escRaw(t + (i+1 < errors.length ? tr("；") : "")) + "</span>").join("");
+    return (red ? '<div class="attachfail">' + red + '</div>' : "") +
+      info.map(t => "<div>" + escRaw(t) + "</div>").join("");
+  }
+  return lines(0,3) + (count > 3 ? "<details><summary>" + tr("还有 {} 个", count-3) +
+    "</summary>" + lines(3,count) + "</details>" : "");
+}
+function bottomGap(el) { return el.scrollHeight - el.clientHeight - el.scrollTop; }
+function taskOverview(tasks, agents) {
+  const active = tasks.filter(t => t.status === "进行中").length;
+  const stuck = tasks.filter(t => t.status === "受阻").map(t => t.owner_label || t.owner || "#" + t.id);
+  for (const a of agents) if (a.queued > 0) stuck.push((a.label || a.name) + " " + tr("{} 条没送到", a.queued));
+  return tr("任务：进行中 {} · 卡住 {}", active, stuck.length) + (stuck.length ? tr("（") + stuck.join(tr("、")) + tr("）") : "");
+}
+// （纯函数：无 DOM 依赖，供 tests/web 用 node 单测）
 var esc = s => escRaw(L(String(s ?? "")));
 // 用户和模型写的字（对话、终端画面、任务标题和备注）原样显示，不查对照表
 var escRaw = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -1127,7 +1240,7 @@ function askGuide(choice, text) {
   const n = String(text || "").split("\n").length;
   return {allow: true, tip: n > 12 ? tr("共 {} 行，请在框里往下滚，看完再决定", n) : tr("↑↓ 选择，回车确认")};
 }
-// 确认框“点一下看全”：只有后端从滚动历史确认拿到完整开头、且缓存的和当前是同一个框，
+// #212 确认框“点一下看全”：只有后端从滚动历史确认拿到完整开头、且缓存的和当前是同一个框，
 // 才把完整内容当作已看清的框（给允许按钮）；否则仍按 partial 处理不给允许
 function askSigOf(a) { return String((a && (a.ask_sig != null ? a.ask_sig : (a.ask_text || ""))) || ""); }
 function askViewState(a, cached) {
@@ -1141,7 +1254,7 @@ function askViewState(a, cached) {
   if (same && c.err) return {text: String(x.ask_text || ""), choice: "partial", full: false, loading: false, err: String(c.err)};
   return {text: String(x.ask_text || ""), choice, full: false, loading: false, err: ""};
 }
-// 只有登记类型 codex/agy，且没认出框顶标题（unknown_top）或命令太长没显示全（partial），才给“看原始屏幕”与看后允许
+// #238 只有登记类型 codex/agy，且没认出框顶标题（unknown_top）或命令太长没显示全（partial），才给“看原始屏幕”与看后允许
 function askRawEligible(a, av) {
   const kind = String((a && a.kind) || "");
   return (kind === "codex" || kind === "agy") && !!(av && (av.choice === "unknown_top" || av.choice === "partial"));
@@ -1154,7 +1267,7 @@ const ASK_RAW_EARLIER_NOTE = tr("只能看到这些，命令更长请到终端�
 function askRawAllowVisible(raw) {
   return !!(raw && raw.ok && raw.can_allow === true);
 }
-// 不能允许时的说明：后端给了 reason 就用它，没有才用默认句
+// #247 不能允许时的说明：后端给了 reason 就用它，没有才用默认句
 function askRawNoAllowText(raw) {
   const reason = String((raw && raw.reason) || "").trim();
   return reason || tr("这个确认框没有“只允许这一次”的选项，不能从这里允许。");
@@ -1163,14 +1276,14 @@ function askRawStateSigOf(a) {
   const raw = String((a && (a.ask_raw_sig != null ? a.ask_raw_sig : "")) || "");
   return askSigOf(a) + "|" + raw;
 }
-// 首页待确认命令框滚动保持用：同一个会话同一个确认框 key 稳定，换确认框/session 就变
+// #247 首页待确认命令框滚动保持用：同一个会话同一个确认框 key 稳定，换确认框/session 就变
 function pendAskScrollKey(it, av) {
   return [String((it && it.project) || ""), String((it && it.name) || ""), askSigOf(it)].join("|");
 }
 function askRawStillValid(cache, a) {
   return !!(cache && cache.stateSig === askRawStateSigOf(a));
 }
-// 看全文缓存和当前屏幕核对：当时看到的完整行必须仍连续出现在屏幕末尾附近（后面只允许少量页脚），
+// #223 看全文缓存和当前屏幕核对：当时看到的完整行必须仍连续出现在屏幕末尾附近（后面只允许少量页脚），
 // 否则说明已经换成另一个确认框（哪怕滚动出去的顶部不同、可见部分一样），旧全文要立刻收起
 function askFullStillOnScreen(fullText, screenText) {
   const norm = s => String(s ?? "").split(/\r?\n/).map(l => l.replace(/\s+$/, "").replace(/^(\s*)[❯›>](\s*\d+\.\s)/, "$1 $2"))  // 只移动了光标，还是同一个框
@@ -1186,8 +1299,8 @@ function askFullStillOnScreen(fullText, screenText) {
   }
   return false;
 }
-const ASK_KEYMAP = {ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "enter", Escape: "esc"};
-function keyToAgentKey(key) { return ASK_KEYMAP[key] || ""; }
+const ASK_KEYMAP = {ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "enter", Escape: "esc", " ": "space", Tab: "tabkey"};
+function keyToAgentKey(key, shift) { return shift ? (key === "Tab" ? "tab" : "") : ASK_KEYMAP[key] || ""; }  // tab 是 Shift+Tab
 function canForwardAskKey(tag, editable, dialogOpen, ask, repeat, mods, editingText = "") {
   if (repeat || mods || !ask || dialogOpen) return false;
   const t = String(tag || "");
@@ -1216,6 +1329,7 @@ function statusText(st, label) {
   if (st === "busy") return tr("正在干活");
   if (st === "idle") return tr("空闲，等你派活");
   if (st === "ask") return tr("等你确认");
+  if (st === "menu") return tr("停在菜单上");
   if (st === "quota") return tr("额度用完");
   if (st === "needs_login") return tr("需要登录");
   if (st === "off") return (label === "未运行" || label === "未启动") ? tr("未启动") : tr("已退出");
@@ -1336,7 +1450,7 @@ function sidebarDot(p, deliverd = true) {
   if (!p) return "gray";
   if (Number(p.pending || 0) > 0) return "red";             // 红色只留给“等你确认”
   const sts = p.statuses || [];
-  if (sts.some(s => s === "ask")) return "red";
+  if (sts.some(s => s === "ask" || s === "menu")) return "red";
   if (sts.some(s => s === "quota" || s === "needs_login")) return "warn";  // 额度用完/需要登录：橙色
   if (sts.some(s => s === "busy")) return "green";
   return "gray";
@@ -1350,7 +1464,7 @@ function agentDot(a) {
     if (a.switch_suspect || a.switch_unconfirmed) return "warn";
   }
   if (st === "busy") return "green";
-  if (st === "ask") return "red";
+  if (st === "ask" || st === "menu") return "red";
   if (st === "quota" || st === "needs_login") return "warn";
   return "gray";
 }
@@ -1363,13 +1477,22 @@ function agentShort(a) {
   if (a.st === "busy") return tr("干活中");
   if (a.st === "idle") return tr("空闲");
   if (a.st === "ask") return tr("等确认");
+  if (a.st === "menu") return tr("菜单");
   if (a.st === "quota") return tr("额度用完");
   if (a.st === "off") return tr("已退出");
   return a.status_label || a.st || "";
 }
+// 会话名后面的小标记：有消息排着发不出去。字要短，完整原因悬停看
+function undeliveredMark(a) {
+  const u = a && a.undelivered;
+  if (!u) return "";
+  const why = {menu: tr("停在菜单上"), dialog: tr("停在确认框上"), input: tr("输入框里有别的内容")}[u.why] || "";
+  return `<span class="smark undelivered" title="${esc(tr("{} 条没送到：{}", u.count, why))}">${esc(tr("{} 未送", u.count))}</span>`;
+}
 function agentSub(a) {
   const s = agentShort(a);  // 英文状态长，和会话名放不下时不写类型（悬停能看到），名字要看得全
-  return LANG === "en" && disp(a).length + s.length > 14 ? s : (a.kind || "") + " · " + s;
+  // 有“未送”标记时也不写类型，名字要看得全
+  return a.undelivered || (LANG === "en" && disp(a).length + s.length > 14) ? s : (a.kind || "") + " · " + s;
 }
 function projectHover(p) {
   if (!p) return "";
@@ -1585,7 +1708,7 @@ function labelCheck(raw, agents, selfName) {
   }
   return {ok: true, value: s, warn};
 }
-// 新建会话名字下面当场写重名提示（不拦创建；英文名重名仍由提交校验拦）
+// #247 新建会话名字下面当场写重名提示（不拦创建；英文名重名仍由提交校验拦）
 function agentNameWarn(raw, agents) {
   const s = String(raw == null ? "" : raw).trim();
   if (!s || Array.from(s).length > 20 || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(s)) return "";
@@ -1712,7 +1835,7 @@ function projectInitial(name, title) {
 function projectRunning(p) {
   p = p || {};
   if (Number(p.online || 0) > 0) return true;
-  return (p.statuses || []).some(st => ["busy", "idle", "ask", "quota"].includes(st));
+  return (p.statuses || []).some(st => ["busy", "idle", "ask", "menu", "quota"].includes(st));
 }
 function projectCounts(projects) {
   const list = projects || [];
@@ -1768,7 +1891,7 @@ function modelLabel(provider, id) {
   const row = modelOptions(provider).find(m => m.id === id);
   return row ? row.name : String(id ?? "");
 }
-// 模型下拉：默认项（空值=用厂商默认）+ 模型列表 + “手动填写…”项
+// #174 模型下拉：默认项（空值=用厂商默认）+ 模型列表 + “手动填写…”项
 var MANUAL_MODEL = "__manual__";
 var MODEL_SWITCH_HINT = tr("切换模型可能会短暂重启，对话会保留。");
 function modelDefaultText(provider) {
@@ -1816,7 +1939,7 @@ function modelChosenValue(selValue, manualValue, hidden) {
   if (hidden || selValue === MANUAL_MODEL) return String(manualValue ?? "").trim();
   return String(selValue ?? "");
 }
-// 新任务弹窗：产出目录 / 建议模型下拉（默认折叠在“更多选项”）
+// #177 新任务弹窗：产出目录 / 建议模型下拉（默认折叠在“更多选项”）
 var OUT_OTHER = "__other__";
 function shortenPathLabel(path, max = 42) {
   const s = String(path ?? "");
@@ -1935,7 +2058,7 @@ function launchFailureReason(msg, platform, tmuxSession) {
     .filter(l => l && !/^hub attach --tabs\b/.test(l));
   return lines.join("\n").trim() || m[1].trim() || s;
 }
-// 可暂停大总管：最近用过的项目选择 / 给你的消息（纯文本，无链接）
+// #182 可暂停大总管：最近用过的项目选择 / 给你的消息（纯文本，无链接）
 function chiefPickProject(stored, names) {
   const list = (names || []).filter(Boolean);
   return (stored && list.includes(stored)) ? stored : (list[0] || "");
@@ -1951,13 +2074,15 @@ function userInboxItemView(it) {
 }
 function userInboxItemHtml(it) {
   const v = userInboxItemView(it);
-  const btn = v.read ? '<span class="tag">' + tr("已读") + '</span>'
-    : `<button data-id="${esc(v.id)}" onclick="markInboxRead(this.dataset.id)">${tr("标为已读")}</button>`;
+  if (v.read) return '<details class="uimsg read" data-id="' + esc(v.id) + '"><summary><span class="tag">' + tr("已读") + '</span> ' +
+    esc([v.time, v.who, Array.from(v.text).slice(0,40).join("")].join(" · ")) +
+    '</summary><pre class="uimsgtext">' + esc(v.text) + '</pre></details>';
+  const btn = `<button data-id="${esc(v.id)}" onclick="markInboxRead(this.dataset.id)">${tr("标为已读")}</button>`;
   return `<div class="uimsg ${v.read ? "read" : ""}" data-id="${esc(v.id)}"><div class="uimeta"><b>${esc(v.who)}</b><span>${esc(v.time)}</span>${btn}</div><pre class="uimsgtext">${esc(v.text)}</pre></div>`;
 }
-// 排队消息：正文只显示第一行（悬停看全文），纯文本，不显示内部编号；每条可取消
+// #190 排队消息：正文只显示第一行（悬停看全文），纯文本，不显示内部编号；每条可取消
 function queuedWaitReason(st) {  // 对方现在的状态就是没送出去的原因
-  return {ask: tr("对方屏幕上有一个确认框，处理后会自动送到"), off: tr("对方还没启动，启动后会自动送到"),
+  return {menu: tr("会话停在菜单上，选完或退出后会自动送到"), ask: tr("对方屏幕上有一个确认框，处理后会自动送到"), off: tr("对方还没启动，启动后会自动送到"),
     login: tr("对方需要先登录，登录后会自动送到"), quota: tr("对方额度用完了，恢复后会自动送到")}[st] || "";
 }
 function queuedItemHtml(it, opts) {
@@ -2008,7 +2133,7 @@ function backupReasonText(reason) {
 }
 function keyToastText(k) {
   return {esc: tr("已按 Esc"), enter: tr("已按回车"), up: tr("已按 ↑"), down: tr("已按 ↓"),
-    left: tr("已按 ←"), right: tr("已按 →"), ctrlc: tr("已中断"), tab: tr("已切换模式")}[String(k || "")] || tr("已发送按键");
+    left: tr("已按 ←"), right: tr("已按 →"), ctrlc: tr("已中断"), tab: tr("已切换模式"), space: tr("已按空格"), tabkey: tr("已按 Tab")}[String(k || "")] || tr("已发送按键");
 }
 // 切模型的输出是命令行原文，面板只给一句白话；失败原因保留
 function modelSwitchText(msg, platform, tmuxSession) {
@@ -2053,7 +2178,7 @@ function quotaShortHtml(short) {
   const m = String(short || "").match(/^(.*?)( ?(?:额度用完|Limit reached))$/);
   return m ? `<span class="st-who">${esc(m[1])}</span><span class="st-state">${esc(m[2])}</span>` : esc(short);
 }
-// 首次向导：工作目录默认 ~/hub-projects/<项目名>，跟着项目名变，用户改过就不再覆盖
+// #194 首次向导：工作目录默认 ~/hub-projects/<项目名>，跟着项目名变，用户改过就不再覆盖
 function wizardWorkdir(name, touched, current) {
   if (touched) return String(current ?? "");
   return "~/hub-projects/" + String(name ?? "").trim();
@@ -2113,7 +2238,7 @@ function upLaunchResult(msg, name = "boss") {
   if (ours.some(l => /新建会话|恢复会话|已在运行/.test(strip(l)))) return {ok: true, reason: ""};
   return {ok: false, reason: cleanCliText(ours.length ? strip(ours[0]) : lines.join("\n")) || tr("没有返回启动结果")};
 }
-// 新建项目后启动团队：按 hub up 的真实输出判断团队有没有起来（成功/失败都不说“点启动即可启动”）
+// #247 新建项目后启动团队：按 hub up 的真实输出判断团队有没有起来（成功/失败都不说“点启动即可启动”）
 function projectTeamUpResult(msg, httpOk = true) {
   msg = J(msg);
   if (!httpOk) return {ok: false, reason: cleanCliText(String(msg == null ? "" : msg)) || tr("启动请求失败")};
@@ -2132,7 +2257,7 @@ function projectTeamUpResult(msg, httpOk = true) {
 function projectCreatedUpText(name, r) {
   return r.ok ? tr("项目 {} 已创建，团队已启动", name) : `${tr("项目 {} 已创建，但团队没启动起来：", name)}${r.reason}`;
 }
-// 平台判断：后端状态接口带 platform；缺省按 Mac（老接口/现有测试默认），只有明确 linux 才换说法
+// #256 平台判断：后端状态接口带 platform；缺省按 Mac（老接口/现有测试默认），只有明确 linux 才换说法
 function platformIsMac(p) {
   return String(p == null ? "" : p).trim().toLowerCase() !== "linux";
 }
@@ -2246,7 +2371,7 @@ function sessionNeverStarted(a, conv) {
   const lbl = String(a.status_label || "");
   return a.st === "off" && (lbl === "未运行" || lbl === "未启动");
 }
-// 手动停用且没有对话记录的会话（不管以前有没有启动过）：对话页写明状态并给启动按钮，不再空白
+// #212/#223 手动停用且没有对话记录的会话（不管以前有没有启动过）：对话页写明状态并给启动按钮，不再空白
 function sessionStoppedUnused(a, conv) {
   if (!a || a.stopped !== true) return false;
   if (a.running === true) return false;
@@ -2270,7 +2395,7 @@ function startActionFailed(r, msg, name) {
   // 认不出成功标志时不当成功，避免把未知失败说成已启动
   return !/新建会话|恢复会话|已在运行|已启动|启动成功/.test(probe);
 }
-// 向导启动后马上退出的原因：只看本次启动标记之后、去掉 hub 自己的退出提示和 shell 提示符
+// #212 向导启动后马上退出的原因：只看本次启动标记之后、去掉 hub 自己的退出提示和 shell 提示符
 // 启动标记按界面语言打印；换语言前开的会话还是老样子，所以两种都认
 function startMarkers(name) { return ["[hub] 启动标记 " + name, "[hub] start marker " + name]; }
 function wizardExitReason(screen, name) {
@@ -2293,8 +2418,8 @@ function wizardExitReason(screen, name) {
   }
   return cleanCliText(out.slice(-4).join("\n"));
 }
-// 项目页 iTerm 提示：仅项目页、数据明确说 show:true 且没装/会话/接入都确定没被排除时才显示
-// 非 Mac 没接终端是常态，不常驻提示；顶栏按钮可以复制命令
+// #231 项目页 iTerm 提示：仅项目页、数据明确说 show:true 且没装/会话/接入都确定没被排除时才显示
+// #256 非 Mac 没接终端是常态，不常驻提示；顶栏按钮可以复制命令
 function itermHintVisible(it, homeView, platform) {
   if (homeView || !it || it.show !== true) return false;
   if (!platformIsMac(platform)) return false;
@@ -2443,9 +2568,11 @@ async function refresh() {
   renderItermHint(S.iterm_hint);
   updateStorageWarn(S.storage_warning || "");
   if (sel && !S.agents.some(a => a && a.name === sel)) sel = localStorage.sel = null;
-  if (!sel && S.agents.length) sel = S.agents[0].name;
+  if (!sel && S.agents.length) sel = sortAgents(S.agents)[0].name;  // 没选过就停在总管上，和左栏第一个一致
   syncDrafts();
+  if ((S.agents.find(x => x.name === sel) || {}).menu) dropSuggest();  // 菜单开着时回车是按给菜单的，框里不留灰字
   drawHead(); drawTabs(); drawBoard(); drawLog();
+  $("menuHint").style.display = (S.agents.find(x => x.name === sel) || {}).menu ? "block" : "none";
   renderVendorBar(S.vendors);
   updateAttachHints();
   setDeliverd(S.deliverd);
@@ -2473,7 +2600,7 @@ async function refreshAgyUsage() {
   renderVendorBar(S.vendors);
 }
 
-// 项目页顶部：项目 tmux 会话在、但没有任何客户端接入时提示 iTerm 窗口没打开
+// #231 项目页顶部：项目 tmux 会话在、但没有任何客户端接入时提示 iTerm 窗口没打开
 function resetItermHint() {
   itermHintBusy = false;
   itermHintSeq += 1;
@@ -2534,7 +2661,7 @@ async function openItermHint() {
   refresh();
 }
 
-// 确认框看全：按 项目|会话 缓存从滚动历史拿到的完整内容；确认框变了（ask_sig 变）自动作废
+// #212 确认框看全：按 项目|会话 缓存从滚动历史拿到的完整内容；确认框变了（ask_sig 变）自动作废
 let ASK_FULL = {};
 function askCacheKey(project, name) { return (project || "") + "|" + (name || ""); }
 function askViewFor(project, name, a) { return askViewState(a, ASK_FULL[askCacheKey(project, name)]); }
@@ -2607,7 +2734,7 @@ function rerenderAskUI(project, name) {
   }
 }
 
-// codex/agy unknown_top 看原始屏幕（三处共用：项目页、首页待确认、大总管页）
+// #238 codex/agy unknown_top 看原始屏幕（三处共用：项目页、首页待确认、大总管页）
 let ASK_RAW = {};
 let ASK_RAW_MSG = {};
 function askRawViewFor(project, name, a) {
@@ -3016,6 +3143,50 @@ document.addEventListener("keydown", e => {
 function setHqView(m) {
   viewMode = m; localStorage.viewMode = m; lastHqScreen = ""; drawHqScreen();
 }
+// 不在 ResizeObserver 的布局通知期写回 DOM。每个观察器每帧最多更新一次，
+// 执行时重新读取尺寸，避免使用同一帧中间状态的高度。
+function frameResizeObserver(update) {
+  let scheduled = false;
+  return new ResizeObserver(() => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      update();
+    });
+  });
+}
+// 按上一次可见尺寸下的滚动位置判断，避免把布局变化当成用户上翻。
+function watchBottom(el) {
+  let follow = true, height = el.clientHeight;
+  el.addEventListener("scroll", () => {
+    if (el.clientHeight && el.clientHeight === height) follow = bottomGap(el) < 40;
+  }, {passive:true});
+  frameResizeObserver(() => {
+    if (!el.clientHeight) return;
+    if (follow && el.clientHeight < height) el.scrollTop = el.scrollHeight;
+    height = el.clientHeight;
+  }).observe(el);
+}
+// 老版本 WebKit 没有 field-sizing，输入或程序清空后按实际行高调整。
+if (typeof CSS !== "undefined" && !CSS.supports("field-sizing", "content")) {
+  for (const el of [$("input"), $("hqInput")]) {
+    const fit = () => {
+      if (!el.clientWidth) return;
+      el.style.height = "auto";
+      el.style.height = Math.min(178, el.scrollHeight + 2) + "px";
+    };
+    el.fitHeight = fit;
+    el.addEventListener("input", fit);
+    el.addEventListener("change", fit);
+    el.closest("section, #homeLeft").addEventListener("click", () => requestAnimationFrame(fit));
+    window.addEventListener("resize", fit);
+  }
+}
+if (typeof ResizeObserver !== "undefined") {
+  ["screen","hqScreen","hqConv"].forEach(id => watchBottom($(id)));
+}
+
 function scrollToBottom(el) {
   if (!el) return;
   el.scrollTop = el.scrollHeight;
@@ -3142,7 +3313,8 @@ async function drawScreen() {
   cut = k > 0 && cut > 0 ? cut - 1 : rows.length;
   // 等确认时上面的确认框已经写着同样的内容，不在底部再重复一遍；看原始屏幕/问卷时整屏都放进去
   const asking = !!(a && a.st === "ask");
-  if (asking && (viewMode !== "chat" || askIsQuestion(CUR_PROJECT, target, a))) cut = rows.length;
+  const inMenu = !!(a && a.menu);  // 菜单就在终端屏幕里，整屏照原样显示
+  if (rows.length - cut > 6 || inMenu || (asking && (viewMode !== "chat" || askIsQuestion(CUR_PROJECT, target, a)))) cut = rows.length;
   const body = rows.slice(0, cut).join("\n").replace(/\s+$/, ""), pin = asking ? "" : rows.slice(cut).join("\n");
   $("pinned").textContent = pin; $("pinned").style.display = pin ? "block" : "none";
   const el = $("screen");
@@ -3152,7 +3324,7 @@ async function drawScreen() {
   if (!atBottom || selectionBlocksRedraw(el, getSelection(), screenDragging)) {
     pendingRedraw = true; $("newHint").style.display = "block"; return;
   }
-  const forceRaw = a && a.st === "ask";  // 确认框看原始屏幕
+  const forceRaw = a && (a.st === "ask" || a.menu);  // 确认框、菜单看原始屏幕
   const isClaudeShell = a && (a.kind === "claude" || a.kind === "ollama");
   if (viewMode === "chat" && !forceRaw && isClaudeShell) {
     const conv = await renderConversation(target, a && a.cwd);
@@ -3226,7 +3398,7 @@ function fillSuggest(sg) {
   // 框下面挂着拖进来或粘贴的图时不填新的，免得回车多带一句没写过的话
   if (sg !== suggested && (st.items.length || st.uploading > 0)) sg = "";
   if (sg === suggested) return;
-  el.value = sg; suggested = sg;
+  el.value = sg; suggested = sg; el.fitHeight?.();
   if (sg && !typingElsewhere(el)) { el.focus(); el.select(); }   // select 会顺带抢焦点
 }
 function typingElsewhere(el) {
@@ -3238,7 +3410,7 @@ function typingElsewhere(el) {
 function dropSuggest() {
   const el = $("input");
   if (suggested && el.value === suggested) {
-    el.value = "";
+    el.value = ""; el.fitHeight?.();
     if (DRAFT_KEYS.input) DRAFTS[DRAFT_KEYS.input] = "";
   }
   suggested = "";
@@ -3272,7 +3444,7 @@ function fitHqGray(el, text, base) {
   el.value = text;
   const need = el.scrollHeight + el.offsetHeight - el.clientHeight;
   el.value = "";
-  if (need > 240) { HQG.text = ""; HQG.armed = false; HQG.fitted = ""; el.placeholder = base; return; }
+  if (need > 178) { HQG.text = ""; HQG.armed = false; HQG.fitted = ""; el.placeholder = base; return; }
   if (need > el.offsetHeight) el.style.minHeight = need + "px";
   HQG.fitted = key;
 }
@@ -3294,6 +3466,7 @@ function resetHqGray() {
 async function pollHqGray() {
   const a = HQ_STATE && (HQ_STATE.agents || []).find(x => x.boss);
   if (!HOME_VIEW || chiefPaused() || !a) return fillHqGray("", "");
+  if (a.menu || a.st === "menu" || a.st === "ask") return resetHqGray();
   if (HQG.flight && Date.now() - HQG.flight < 20000) return;
   const seq = HQG.seq, project = CUR_PROJECT;
   HQG.flight = Date.now();
@@ -3422,9 +3595,13 @@ function toBottom() {
   const el = $("screen"); scrollToBottom(el); lastScreen = null; pendingRedraw = false; drawScreen();
 }
 
-const COLS = ["待办", "已分配", "进行中", "受阻", "完成"];
+const COLS = ["待办", "已分配", "进行中", "受阻", "待验收", "完成"];
 let showDone = false;
 function drawBoard() {
+  const summary = $("taskSummary");
+  summary.title = taskOverview(S.tasks, S.agents || []);
+  summary.textContent = summary.title + " ▸";
+  summary.classList.toggle("stuck", S.tasks.some(t => t.status === "受阻") || (S.agents || []).some(a => a.queued > 0));
   $("board").innerHTML = COLS.map(c => {
     const ts = S.tasks.filter(t => t.status === c).reverse();
     if (c === "完成") return `<div class="col"><h3 onclick="showDone=!showDone;drawBoard()">${tr("完成")} <span>${ts.length} ${showDone ? "▾" : "▸"}</span></h3>
@@ -3538,7 +3715,7 @@ function drawTabs() {
   el.innerHTML = list.map(a => `<button type="button" class="tab ${a.name === sel ? "sel" : ""}" data-name="${esc(a.name)}"
       title="${esc((dispTip(a) ? dispTip(a) + "\n" : "") + disp(a))}">
       <span class="sbdot ${agentDot(a)}"></span>${a.boss ? '<span class="star">★</span>' : ""}
-      <span class="tabname">${esc(disp(a))}</span></button>`).join("");
+      <span class="tabname">${esc(disp(a))}</span>${a.st === "menu" ? `<span class="smark" title="${tr("停在菜单上")}">${tr("菜单")}</span>` : ""}${undeliveredMark(a)}</button>`).join("");
   el.classList.toggle("on", list.length > 0);
   el.querySelectorAll(".tab").forEach(b => {
     b.onclick = () => pick(b.dataset.name);
@@ -3651,7 +3828,7 @@ async function send() {
   if (paths.length && !attachCap("input").send) { toast(tr("该会话不支持图片")); return; }
   const text = imageMessage(v, paths);
   const ikey = DRAFT_KEYS.input, seen = st.note;
-  $("input").value = "";
+  $("input").value = ""; $("input").fitHeight?.();
   if (ikey) DRAFTS[ikey] = "";
   clearAttachments("input");
   const to = sel, proj = CUR_PROJECT;
@@ -3661,7 +3838,7 @@ async function send() {
     if (sel === to && CUR_PROJECT === proj && !HOME_VIEW && DRAFT_KEYS.input === ikey) {
       const now = $("input").value;
       suggested = "";   // 用户按过发送了，放回来的算用户的话
-      $("input").value = now ? text + "\n" + now : text;
+      $("input").value = now ? text + "\n" + now : text; $("input").fitHeight?.();
       DRAFTS[ikey] = $("input").value;
     } else if (ikey) {
       DRAFTS[ikey] = DRAFTS[ikey] ? text + "\n" + DRAFTS[ikey] : text;  // 等待期间又打的字也留着
@@ -3842,14 +4019,14 @@ function syncDrafts() {
       DRAFTS[none] = "";
     }
     DRAFT_KEYS.input = ik;
-    $("input").value = DRAFTS[ik] || "";
+    $("input").value = DRAFTS[ik] || ""; $("input").fitHeight?.();
   }
   ATTACH.input = attachBucket("input");
   if (DRAFT_KEYS.hqInput) DRAFTS[DRAFT_KEYS.hqInput] = $("hqInput").value;
   const hk = hqDraftKey();
   if (hk !== DRAFT_KEYS.hqInput) {
     DRAFT_KEYS.hqInput = hk;
-    $("hqInput").value = DRAFTS[hk] || "";
+    $("hqInput").value = DRAFTS[hk] || ""; $("hqInput").fitHeight?.();
   }
   ATTACH.hqInput = attachBucket("hqInput");
   updateAttachHints();
@@ -3889,9 +4066,7 @@ function updateAttachUI(scope) {
   const ag = attachAgent(scope);
   const cap = (ag && ag.name) ? attachCap(scope) : {send: true, hint: ""};
   const wait = st.pending > 0 ? tr("正在查找或复制 {} 个文件…", st.pending) : "";
-  const soft = [cap.hint, st.error, wait, st.note && st.note.soft].filter(Boolean).join(tr("；"));
-  const bad = st.note && st.note.bad;
-  const html = (bad ? `<div class="attachfail">${escRaw(bad)}</div>` : "") + (soft ? `<div>${escRaw(soft)}</div>` : "");
+  const html = attachmentNotices(st.note, [cap.hint, st.error, wait]);
   if (refs.hint._html !== html) refs.hint.innerHTML = refs.hint._html = html;   // 没变就不重画，读屏不会重复念
   refs.bar.innerHTML = st.items.map(it => `<span class="attachitem ${it.status === "uploading" ? "uploading" : ""}"${it.tip ? ` title="${escRaw(it.tip)}"` : ""}>
       <img src="${esc(it.url)}" alt="${tr("图片预览")}">
@@ -4139,13 +4314,13 @@ function finishDrop(job) {
   });
   copies.forEach(n => dropNote(job, tr("用的是副本，7 天后清理"), n));
   // 结果写在那个输入框下面，下次拖、粘贴图片或发送成功才清
-  let bad = [...job.limits, ...Array.from(job.fails.values(), dropFailText)].join(tr("；"));
-  if (job.fails.size) bad += tr("。") + dropHowTo();   // 办法一批只写一遍
-  const soft = Array.from(job.notes, ([text, names]) => dropNames(names) + tr("：") + text).join(tr("；"));
-  const said = !job.denied && !!(bad || soft);
+  const bad = [...job.limits, ...Array.from(job.fails.values(), dropFailText)];
+  if (job.fails.size) bad[bad.length-1] += tr("。") + dropHowTo();
+  const soft = Array.from(job.notes, ([text, names]) => dropNames(names) + tr("：") + text);
+  const said = !job.denied && !!(bad.length || soft.length);
   if (said) {
     const old = job.st.note || {};
-    job.st.note = {bad: [old.bad, bad].filter(Boolean).join(tr("；")), soft: [old.soft, soft].filter(Boolean).join(tr("；"))};
+    job.st.note = {bad: [...(old.bad || []), ...bad], soft: [...(old.soft || []), ...soft]};
   }
   const away = (job.key && DRAFT_KEYS[job.scope] !== job.key) || !$(job.scope).offsetParent;
   if (away && !job.denied && (used || said)) {
@@ -4757,6 +4932,7 @@ async function addTask() {
 }
 
 function openCard(id) {
+  if ($("tasks").open) $("tasks").close();
   const t = S.tasks.find(x => x.id === id); if (!t) return; curCard = t;
   $("cTitle").textContent = `#${t.id} ${t.title}`;
   const bits = [L(t.status), `${tr("负责：")}${t.owner_label || dispOwner(t.owner, S.agents)}`, `${L(t.by)} ${tr("创建于")} ${t.created}`];
@@ -4892,13 +5068,19 @@ async function openQuotaModel(name) {
   await openModel(name);
   quotaModelOpening = false;
 }
+function compatibleProviders(list, kind) {
+  const cli = k => (k === "claude" || k === "ollama" || k === "claude-shell") ? "claude" : (k || "claude");
+  const curCli = cli(kind);
+  return (list || []).filter(p => p && cli(p.kind) === curCli);
+}
 async function openModel(name) {
   modelTarget = name;
   if (!quotaModelOpening) modelQuotaFamily = null;
   await loadProviders();
   const a = S.agents.find(x => x.name === name) || {};
   $("mCur").textContent = `${tr("当前：{} /", a.provider || "-")} ${a.model || "-"}`;
-  $("mProv").innerHTML = (P || []).map(p => `<option value="${esc(p.id)}" ${p.id === a.provider ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  const provs = compatibleProviders(P, a.kind || a.provider);
+  $("mProv").innerHTML = (provs.length ? provs : (P || [])).map(p => `<option value="${esc(p.id)}" ${p.id === a.provider ? "selected" : ""}>${esc(p.name)}</option>`).join("");
   $("mModelHint").textContent = "";
   $("modelSwitchHint").textContent = MODEL_SWITCH_HINT;
   fillModelModels(a.model || "");
@@ -5381,14 +5563,14 @@ function renderSidebar() {
     const isCur = p.name === cur;
     const agents = isCur ? sortAgents(p.agents || []) : [];
     const rows = isCur ? (agents.length ? agents.map(a => {
-      const attn = ["ask", "needs_login", "quota"].includes(a.st);
+      const attn = ["ask", "menu", "needs_login", "quota"].includes(a.st);
       return `
         <div class="sbagent ${a.name === sel ? "sel" : ""} ${attn ? "tint-attn" : ""}" data-agent="${esc(a.name)}"
              title="${esc(`${disp(a)}${a.label ? tr("（英文名：{}）", a.name) : ""} · ${a.kind || ""} · ${a.model || ""}\n${statusText(a.st, a.status_label)}`)}">
           <span class="sbdot ${agentDot(a)}"></span>
           ${quotaClockVisible(a) ? `<span class="${quotaClockIcon(a) === "◷" ? "muted" : ""}" title="${esc(quotaClockTitle(a))}">${quotaClockIcon(a)}</span>` : ""}
           <span class="sbtext"><span class="sbname">${esc(disp(a))}${a.boss ? " ★" : ""}</span>
-          <span class="sbsub">${esc(agentSub(a))}</span></span>
+          ${undeliveredMark(a)}<span class="sbsub">${esc(agentSub(a))}</span></span>
         </div>`;
     }).join("") : '<div class="hint sbempty sbnosession">' + tr("还没有会话 ·") + ' <button type="button" class="sbnewbtn" onclick="event.stopPropagation();openAgent()">' + tr("＋ 新会话") + '</button></div>') : "";
     const pendingN = sidebarPending(p);
@@ -5511,6 +5693,7 @@ function route() {
   hideSlash();
   resetHqGray();
   const target = parseProjectHash(location.hash);
+  $("taskSummary").hidden = !!(META.multi && !target);
   if (META.multi && target) {
     CUR_PROJECT = target; HOME_VIEW = false;
     $("home").style.display = "none"; $("projectView").style.display = "grid";
@@ -5544,15 +5727,37 @@ async function loadPending() {
   const res = await fetchJSON("/api/pending");
   if (!res.ok || !res.data) return;   // 403/5xx：保留上一份待确认列表
   const items = res.data.items || [];
-  renderPending(items);
+  renderPending(items.concat(res.data.menus || []));
   verifyPendingAskCaches(items);
 }
 function renderPending(items) {
   const box = $("pendingBox"); if (!box) return;
-  if (!items.length) { box.innerHTML = ""; window._pendingItems = items; if (HOME_VIEW) renderHqBanner(); return; }
+  if (!items.length) { $("pendingFold").open = false; box.innerHTML = ""; window._pendingItems = items; if (HOME_VIEW) renderHqBanner(); return; }
   const prevRawScroll = collectAskRawScroll(box);
   const prevPendScroll = collectPendingAskScroll(box);
-  box.innerHTML = `<h2>${tr("待确认（所有项目）")}</h2>${items.map((it, i) => {
+  const fold = $("pendingFold"), previousTop = fold.scrollTop;
+  const labels = items.map(it => (it.label || it.name) + (it.menu ? " " + tr("在菜单里") : " " + tr("在等你确认：") +
+    (it.reason || it.ask_text || tr("操作")).split("\n")[0].slice(0,32)));
+  const brief = $("pendingBrief");
+  brief.title = labels.join(tr("、"));
+  const names = document.createElement("span");
+  names.className = "names";
+  items.forEach((it,i) => {
+    if (i) names.append(tr("、"));
+    const label = document.createElement(it.menu ? "button" : "span");
+    label.textContent = items.length === 1 || it.menu ? labels[i] : (it.label || it.name);
+    if (it.menu) label.onclick = e => {
+      e.preventDefault(); e.stopPropagation(); openPendingSession(it.project || "", it.name);
+    };
+    names.append(label);
+  });
+  const count = document.createElement("span");
+  count.className = "count";
+  count.textContent = items.length > 1 ? tr(" 等 {} 个",items.length) : "";
+  brief.replaceChildren(names,count);
+  box.innerHTML = items.map((it, i) => {
+    if (it.menu) return '<button data-project="' + esc(it.project || "") + '" data-name="' + esc(it.name) +
+      '" onclick="openPendingSession(this.dataset.project,this.dataset.name)">' + esc(it.project || "") + ' / ' + esc(it.label || it.name) + ' ' + tr('在菜单里') + '</button>';
     const av = askViewFor(it.project || "", it.name, it);
     const summary = String(av.text || it.reason || tr("（看屏幕）")).split("\n")[0].slice(0, 90);
     const g = askGuide(av.choice, av.text);
@@ -5598,9 +5803,10 @@ function renderPending(items) {
       ${rawMsg}
       <button onclick="event.stopPropagation(); pendingAct(${i}, 'deny')">${tr("拒绝")}</button>
     </div>`;
-  }).join("")}`;
+  }).join("");
   applyAskRawScroll(box, prevRawScroll);
   applyPendingAskScroll(box, prevPendScroll);
+  if (fold.open) fold.scrollTop = previousTop;
   window._pendingItems = items;
   if (HOME_VIEW) renderHqBanner();
 }
@@ -5615,13 +5821,13 @@ function openPendingSession(project, name) {
   location.hash = h;
 }
 async function pendingAct(i, kind) {
-  const it = (window._pendingItems || [])[i]; if (!it) return;
+  const it = (window._pendingItems || [])[i]; if (!it || it.menu) return;
   const av = askViewFor(it.project || "", it.name, it);
   const seen = av.full ? av.text : (it.ask_text || "");
   await act({act: kind, name: it.name, project: it.project, force: true, seen});
   loadPending(); loadSidebar();
 }
-// 可暂停大总管（首页/设置）
+// #182 可暂停大总管（首页/设置）
 let CHIEF = null, USER_INBOX = [], USER_UNREAD = 0, LAST_INBOX_JSON = "", chiefBusy = false, chiefToProject = null, lastChiefPaused = null;
 let CHIEF_HINT = {show: false, dismissed: false}, chiefHintBusy = false;
 let inboxExpanded = false;
@@ -5675,7 +5881,13 @@ function chiefProjectRows() {
 }
 function applyChiefLayout(paused) {
   const setD = (id, show, val = "") => { const el = $(id); if (el) el.style.display = show ? val : "none"; };
-  if ($("homeLeft")) $("homeLeft").classList.toggle("chief-off", !!paused);
+  const home = $("homeLeft");
+  if (home && home.classList.contains("chief-off") !== !!paused) {
+    home.classList.toggle("chief-off", !!paused);
+    // 只在模式切换时设置默认值，轮询不能把手动收起的列表重新打开。
+    $("userInboxBox").open = !!paused;
+    $("homeScroll").scrollTop = 0;
+  }
   setD("chiefPausedBar", paused);
   setD("chiefHeadRow", !paused, "flex");
   setD("chiefToWrap", paused, "inline-flex");
@@ -5702,7 +5914,7 @@ function renderChiefNotice(rows, name) {
   notice.style.display = "flex";
   notice.innerHTML = `<span>${esc(row.title)} ${tr("的总管 {} 现在没启动{}，消息还没发出；请先点“启动”。", esc(row.bossLabel || row.boss), esc(st))}</span><button data-project="${esc(row.name)}" data-name="${esc(row.boss)}" onclick="startProjectChief(this.dataset.project,this.dataset.name)">${tr("启动")}</button>`;
 }
-// 提示卡：有多个项目且大总管仍暂停时出现一次；暂不记到后端全局配置
+// #194 提示卡：有多个项目且大总管仍暂停时出现一次；暂不记到后端全局配置
 function renderChiefHint() {
   const box = $("chiefHintCard"); if (!box) return;
   const show = chiefHintVisible(CHIEF_HINT, chiefPaused());
@@ -5862,7 +6074,7 @@ function setUserUnread(n) {
   USER_UNREAD = Math.max(0, Number(n) || 0);
   updateSidebarUnreadBadge();
   const b = $("userInboxUnread");
-  if (b) { b.textContent = USER_UNREAD ? `${tr("未读")} ${USER_UNREAD}` : ""; b.style.display = USER_UNREAD ? "inline-block" : "none"; }
+  if (b) { b.textContent = USER_UNREAD ? tr("未读") + " " + USER_UNREAD : tr("{} 条已读", USER_INBOX.length); b.style.display = "inline-block"; }
 }
 function updateSidebarUnreadBadge() {
   const el = $("sbHqInbox"); if (!el) return;
@@ -5905,7 +6117,7 @@ async function markInboxRead(id) {
   await loadUserInbox();
   await loadSidebar();
 }
-// 排队消息：只查当前看着的一个会话，跟现有刷新走；后台不查，晚到旧结果丢弃
+// #190 排队消息：只查当前看着的一个会话，跟现有刷新走；后台不查，晚到旧结果丢弃
 let QUEUED = {key: "", items: [], errors: {}, canceling: {}, html: ""};
 let queuedSeq = 0;
 function homeQueuedTarget() {
@@ -5945,8 +6157,14 @@ function renderQueued() {
   const html = items.map(it => queuedItemHtml(it, {error: QUEUED.errors[it.id], canceling: !!QUEUED.canceling[it.id], targetStatus})).join("");
   if (html === QUEUED.html) return;   // 轮询内容没变就不重画（不闪动）
   QUEUED.html = html;
-  box.innerHTML = html;
+  const open = box.querySelector("details[open]") && box.dataset.target === QUEUED.key;
+  const previousTop = open ? box.scrollTop : 0;
+  box.dataset.target = QUEUED.key;
+  const reason = queuedWaitReason(targetStatus) || items[0].reason || "";
+  box.innerHTML = '<details class="fold"' + (open ? ' open' : '') + '><summary>' + tr("排队 {} 条",items.length) + (reason ? ' · ' + esc(reason) : '') + '</summary>' + html + '</details>';
   box.style.display = "block";
+  box.querySelector("summary").title = reason;
+  box.scrollTop = previousTop;
 }
 function queuedTargetChanged() {
   const key = queuedKeyOf(queuedTarget());
@@ -6040,7 +6258,7 @@ async function drawHqScreen() {
   const isShell = a && (a.kind === "claude" || a.kind === "ollama");
   const rawEl = $("hqScreen"), convEl = $("hqConv"), hint = $("hqNewHint");
   const hold = () => { hqPendingRedraw = true; if (hint) hint.style.display = "block"; };
-  if (viewMode === "chat" && isShell && a.st !== "ask") {
+  if (viewMode === "chat" && isShell && a.st !== "ask" && !a.menu) {
     const conv = await renderConversation(hqBossName(), a && a.cwd);
     if (mySeq !== hqSeq || !HOME_VIEW || projectNow !== CUR_PROJECT || chiefPaused()) return;
     if (selectionBlocksRedraw(convEl, getSelection(), hqDragging)) { hold(); return; }
@@ -6133,6 +6351,8 @@ function hqAskState() {
 }
 function renderHqBanner() {
   const b = $("hqBanner"); if (!b) return;
+  const boss = (HQ_STATE && HQ_STATE.agents || []).find(x => x.boss);
+  $("hqMenuHint").style.display = !chiefPaused() && boss && boss.menu ? "block" : "none";
   if (chiefPaused()) { b.innerHTML = ""; return; }
   const a = hqAskState();
   if (!a) { b.innerHTML = ""; return; }
@@ -6203,27 +6423,43 @@ async function refreshHqState() {
   if (wasUnknown) drawHqScreen();  // 第一次拿到确切状态：立刻从“正在读取”换成真实画面/启动按钮
 }
 function askTarget() {
-  if (HOME_VIEW) {
-    const a = !chiefPaused() ? hqAskState() : null;
-    if (!a) return null;
-    const project = (META && META.project) || "hq", name = hqBossName();
-    return {project, name, question: askIsQuestion(project, name, a)};
-  }
-  const a = (S.agents || []).find(x => x.name === sel);
-  return a && a.st === "ask" ? {project: CUR_PROJECT, name: a.name, question: askIsQuestion(CUR_PROJECT, a.name, a)} : null;
+  const a = HOME_VIEW ? (!chiefPaused() ? (HQ_STATE && HQ_STATE.agents || []).find(x => x.boss) : null)
+    : (S.agents || []).find(x => x.name === sel);
+  if (!a || !(a.st === "ask" || a.menu)) return null;
+  const project = HOME_VIEW ? (META && META.project) || "hq" : CUR_PROJECT;
+  const name = HOME_VIEW ? hqBossName() : a.name;
+  if (a.st !== "ask") return {project, name, menu: true, sig: a.menu_sig};
+  return {project, name, sig: askSigOf(a), question: askIsQuestion(project, name, a)};
+}
+let keyHintTimer = null;
+function flashKeyHint(k) {
+  const el = $(HOME_VIEW ? "hqMenuHint" : "menuHint");
+  if (!el || !el.style.display || el.style.display === "none") return;
+  if (!el.dataset.base) el.dataset.base = el.textContent;
+  el.textContent = keyToastText(k);
+  clearTimeout(keyHintTimer);
+  keyHintTimer = setTimeout(() => {
+    if (el.dataset.base) { el.textContent = el.dataset.base; delete el.dataset.base; }
+  }, 900);
 }
 async function forwardAskKey(k, t) {
-  const keep = CUR_PROJECT; CUR_PROJECT = t.project;
-  try {
-    // 原样发按键：光标在哪就确认哪，绝不走 approve 把光标拉回 Yes
-    await act({act: "key", name: t.name, key: k});
-  } finally { CUR_PROJECT = keep; }
+  flashKeyHint(k);
+  // 原样发按键：光标在哪就确认哪，绝不走 approve 把光标拉回 Yes。菜单带上指纹，后台按之前重看屏幕
+  await act(Object.assign({act: "key", project: t.project, name: t.name, key: k}, t.menu ? {menu_sig: t.sig} : {ask_sig: t.sig}));
 }
+const heldKeys = new Set();  // 已经转发、还没松开的键：按住不放和松开时都不能落到面板按钮上
+let keyChain = Promise.resolve(), keysWaiting = 0;  // 一个按完再发下一个，回车不能跑到方向键前面
+document.addEventListener("keyup", e => {
+  if (heldKeys.delete(e.key)) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 document.addEventListener("keydown", e => {
+  if (!e.isTrusted || e.keyCode === 229) return;  // 只转发真人按的键
+  const arrow = e.key === "ArrowUp" || e.key === "ArrowDown";
+  if (e.repeat && !arrow && heldKeys.has(e.key)) { e.preventDefault(); e.stopPropagation(); return; }
   const ae = document.activeElement;
-  const overlayOpen = !!document.querySelector("dialog[open]") || !!document.querySelector("#drawer.open");
+  const overlayOpen = !!document.querySelector("dialog[open]") || !!document.querySelector("#drawer.open") ||
+    ["vendorPop", "sbMenu", "pathMenu", "agentMenu", "moreMenu", "slashPop"].some(id => { const p = $(id); return p && p.style.display && p.style.display !== "none"; });
   const t = askTarget();
-  if (e.keyCode === 229) return;
   const tag = (ae && ae.tagName) || "";
   let editingText = "";
   if (ae) {
@@ -6236,14 +6472,17 @@ document.addEventListener("keydown", e => {
       editingText = ae.textContent || "";
     }
   }
-  // 只有正在编辑非空文字时才不抢键；按钮/链接/空白处/空输入框都转发给等确认的会话
-  if (!canForwardAskKey(tag, !!(ae && ae.isContentEditable), overlayOpen, !!t, e.repeat,
-                        e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing,
+  // 只有正在编辑非空文字时才不抢键；按钮/链接/空白处/空输入框都转发给等着人按键的会话
+  if (!canForwardAskKey(tag, !!(ae && ae.isContentEditable), overlayOpen, !!t, e.repeat && !arrow,
+                        e.altKey || e.ctrlKey || e.metaKey || (e.shiftKey && e.key !== "Tab") || e.isComposing,
                         editingText)) return;
-  const k = keyToAgentKey(e.key); if (!k) return;
-  if ((k === "left" || k === "right") && !(t && t.question)) return;  // 普通确认框不支持左右键，照旧
+  const k = keyToAgentKey(e.key, e.shiftKey); if (!k) return;
+  if ((k === "left" || k === "right") && !(t.question || t.menu)) return;  // 普通确认框不支持左右键，照旧
   e.preventDefault(); e.stopPropagation();
-  forwardAskKey(k, t);
+  heldKeys.add(e.key);
+  if (e.repeat && keysWaiting) return;  // 按住时上一个还没按完就不再排，松手后不会接着跑
+  keysWaiting++;
+  keyChain = keyChain.then(() => forwardAskKey(k, t)).catch(() => {}).then(() => { keysWaiting--; });
 }, true);
 async function hqSend(byMouse) {   // byMouse：鼠标点的发送按钮；焦点在按钮上按回车、空格也会触发 click，detail 是 0
   if (hqSending) return;   // 发送中保护：连按两次回车不会发两份
@@ -6292,6 +6531,7 @@ async function hqSend(byMouse) {   // byMouse：鼠标点的发送按钮；焦�
     // 只清掉已经发出去的：等待期间接着打的字、新加的图要留着，发过的图不能再发一遍
     if (DRAFT_KEYS.hqInput === hkey) {
       if (inp.value.startsWith(draft)) inp.value = inp.value.slice(draft.length).trimStart();
+      inp.fitHeight?.();
       if (hkey) DRAFTS[hkey] = inp.value;
     } else if (hkey) {
       const old = DRAFTS[hkey] || "";
@@ -6535,7 +6775,7 @@ function setWizardBusy(on) {
 }
 let WIZ = {dirTouched: false, created: null, busy: false};
 let wizModelSeq = 0;
-// 首次向导：只建一个项目和一个项目总管，走 project_new；要填的只有项目名、工作目录、厂商和模型
+// 首次向导（#194）：只建一个项目和一个项目总管，走 project_new；要填的只有项目名、工作目录、厂商和模型
 async function openWizard() {
   WIZ = {dirTouched: false, created: null, busy: false};
   setWizardBusy(false);
@@ -6624,7 +6864,7 @@ function wizardAgentOf(st, boss) {
 function wizardLooksStarted(a) {
   if (!a) return false;
   if (a.running === true) return true;
-  return ["idle", "busy", "ask", "quota"].includes(a.st);
+  return ["idle", "busy", "ask", "menu", "quota"].includes(a.st);
 }
 async function confirmWizardStarted(name, boss) {
   const bname = boss || "boss";
@@ -6650,7 +6890,7 @@ async function confirmWizardStarted(name, boss) {
     !!(a && a.st === "off" && a.status_label === "已退出" && !onlyMarker(scr));
   const failReason = (a, scr) => wizardExitReason(scr, bname) ||
     (a && a.status_label ? `${tr("当前状态：")}${a.status_label}` : tr("启动后一直没有运行起来"));
-  // 启动后继续看一段时间：启动几秒后才退出的也不能当成成功
+  // #223 启动后继续看一段时间：启动几秒后才退出的也不能当成成功
   while (true) {
     const now = Date.now();
     const limit = firstSeen ? Math.max(t0 + OBSERVE_MS, firstSeen + HOLD_MS) : t0 + START_MS;
@@ -6766,6 +7006,46 @@ if (TOKEN) {
   boot();
 } else {
   showNoToken();
+}
+// 轮询替换确认内容时，仅同一份正文延续展开状态。
+for (const id of ["pendingBox","banner","hqBanner"]) {
+  const root = $(id), expanded = new Map();
+  function shorten() {
+    const present = new Set();
+    for (const pre of root.querySelectorAll("pre.askbox, pre.pendask")) {
+      const card = pre.closest(".pendcard");
+      const key = card ? JSON.stringify([card.dataset.project,card.dataset.name,pre.dataset.pendKey]) : id + pre.classList[0];
+      present.add(key);
+      if (expanded.get(key) !== pre.textContent) expanded.delete(key);
+      if (pre.dataset.folded || !pre.clientHeight) continue;
+      const css = getComputedStyle(pre);
+      const lineH = parseFloat(css.lineHeight) || 18;
+      const maxH = lineH * 6 + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
+      if (pre.scrollHeight <= maxH + 1) continue;
+      const hiddenLines = Math.max(1, Math.round((pre.scrollHeight - maxH) / lineH));
+      pre.dataset.folded = "1";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "expandText";
+      const paint = () => {
+        const full = expanded.has(key);
+        pre.classList.toggle("short", !full);
+        pre.classList.toggle("fullText", full);
+        btn.setAttribute("aria-expanded", String(full));
+        btn.textContent = full ? tr("收起") : tr("看全（还有 {} 行没显示）", hiddenLines);
+      };
+      btn.onclick = e => {
+        e.stopPropagation();
+        if (expanded.has(key)) expanded.delete(key); else expanded.set(key,pre.textContent);
+        paint();
+      };
+      paint();
+      pre.after(btn);
+    }
+    for (const key of expanded.keys()) if (!present.has(key)) expanded.delete(key);
+  }
+  new MutationObserver(shorten).observe(root,{childList:true,subtree:true});
+  if (id === "pendingBox") $("pendingFold").addEventListener("toggle",shorten);
 }
 </script>
 </body>

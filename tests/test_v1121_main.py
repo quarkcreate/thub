@@ -1,4 +1,4 @@
-"""1.1.21 主流程后端修复：
+"""#227 1.1.21 主流程后端修复：
 新建会话目录创建（--mkdir）；projects.json 读坏先备份再按磁盘重建且 install 如实提示；
 设置显示版本号；文案（对话打断提示/队列状态/备份旧历史/安装脚本/bootstrap/providers）。"""
 import contextlib

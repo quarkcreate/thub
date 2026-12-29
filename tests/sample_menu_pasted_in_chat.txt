@@ -1,0 +1,28 @@
+❯ [来自 hq/我] ────────────────────────────────────────────────────────────────
+  ────────────────
+    Teach auto mode about your environment?
+
+
+    Claude Code reads this project, your recent Claude sessions, and optionally
+
+    your shell history and other repositories. Claude analyzes this data and
+    customizes auto mode to make better decisions.
+
+
+    ❯ How you use Claude here     ‹ Mixed ›
+
+      Also scan shell history     on
+
+      Also scan your other repos  off
+  这是什么意思？ #000000
+
+⏺ 这是 Claude Code 自带的一个设置向导。这个框要你自己选，我不替你按。
+  enter to confirm · esc to cancel
+
+✻ Cooked for 5s · done 22:48
+
+───────────────────────────────────────────────────────────────────────── boss ─
+❯
+────────────────────────────────────────────────────────────────────────────────
+  5h: 1% | 7d: 2% | Opus | example
+  ⏵⏵ auto mode on (shift+tab to cycle)

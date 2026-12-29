@@ -1,6 +1,6 @@
-"""大总管界面第二批（新手向导/厂商引导/自动弹出条件/提示卡/统一去快速接入填 Key）真浏览器验收。
+"""#194 大总管界面第二批（新手向导/厂商引导/自动弹出条件/提示卡/统一去快速接入填 Key）真浏览器验收。
 
-tests/browser/accept_wizard.js 用本地假 API（按后端真实返回格式）加载 ui.html，不碰 tmux/正在使用的面板/真实数据。
+tests/browser/accept_wizard.js 用本地假 API（按后端真实返回格式）加载 ui.html，不碰 tmux/生产面板/真实数据。
 """
 import os
 import shutil

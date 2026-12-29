@@ -1,6 +1,6 @@
 name: one-command install test
 
-# 只在手动触发或打版本 tag 时跑，不随每次 push 跑。
+# 只在手动触发或打版本 tag 时跑；私有仓库 macOS 分钟按 10 倍计费，绝不每次 push 都跑。
 on:
   workflow_dispatch:
   push:

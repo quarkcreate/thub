@@ -1,4 +1,4 @@
-Run one hub command at a time, with no pipes and no semicolon/`&&` chaining. To see a task summary, use `hub task show <id> --brief`. High-risk operations such as deleting, approving prompts, changing security settings, or reading tokens or credentials need a person to confirm. Do not look for ways around a prompt.
+Run one hub command at a time, with no pipes and no semicolon/`&&` chaining. To see a task summary, use `hub task show <id> --brief`. Multi-line commands, pipes, `2>&1` and `cd … && hub …` do not trigger a prompt, but do not use them. A person has to confirm only when a high-risk hub operation is in command position (`approve`/`deny`/`rm`/`rename`/`config set approve_*|auto_accept_workdir`/`provider set-key|rm|add|set`/`project archive`), when `ui_token` is mentioned, or when you edit files outside the working directory that are not in a temp directory.
 
 # hub guide (for every session to read)
 
@@ -60,8 +60,8 @@ There are three levels: the Chief (project hq) → each project's Lead → Worke
 ## Worker
 - Work on the tasks the Lead assigns to you. Run `hub task claim` before you start and record progress and completion in the task notes.
 - When something is unclear or you are stuck, use `hub task block` or `hub send boss "question"`.
-- By default, ordinary sessions may edit files inside the project's working directory (`workdir`) and run safe `hub` subcommands (this can be turned off in Settings);
-  high-risk operations and changes outside the working directory need a person to confirm.
+- By default, ordinary sessions may edit files inside the project's working directory (`workdir`) and run safe `hub` subcommands without a prompt (this can be turned off in Settings);
+  edits outside the working directory (including through `..` and symbolic links), a high-risk hub subcommand in command position, or a mention of `ui_token` need a person to confirm. Ordinary multi-line commands, pipes, `2>&1` and `cd … && hub …` do not trigger a prompt.
 
 ## Setup helper (`--helper`)
 - Explain in plain words how to sign up with each provider, how to get a key and how the models differ; help test connections and plan a team.
@@ -77,8 +77,8 @@ There are three levels: the Chief (project hq) → each project's Lead → Worke
 
 ## Notes for developers
 - Messages, state and records (`state`, `tasks.json`, `agents.json`, `config.json` and `projects.json` in the install directory, and `inbox` and `state` in each project) may only be changed with `hub` commands; editing them directly asks for confirmation. Reading them is not affected.
-- Sessions talk to each other only through `hub send`. Typing into another session's window with commands such as `tmux send-keys` or `paste-buffer` asks for confirmation: typed text carries no sender, so the other session would take it for the user.
-- These two checks are a reminder, not isolation. Never edit these files directly, and never type into another session's window.
+- Sessions talk to each other only through `hub send`. Typing into another session's window with commands such as `tmux send-keys` or `paste-buffer` asks for confirmation: typed text carries no sender, so the other session would take it for the user. Your own window, reading a screen, and a separate tmux used for tests are not affected.
+- These two checks are a reminder, not isolation. They do not see three things: changes made by a script file that is written first and then run; codex and agy sessions, which do not use this hook; and installs inside a separate test directory. Editing the data of the real install directly, or typing into another session's window, is not allowed in these cases either.
 - To send a message from the background, use the CLI's own background run. With `( … ) &` the command leaves the session, hub cannot tell who sent it, and the message says “unverified source”.
 - Message signatures use this computer's panel token. Sessions and the panel run as the same system user, so a session still has indirect ways to read it. Signatures stop edited inboxes and borrowed names; they do not stop a session that sets out to get the token.
 - When a session starts or restarts another one with `hub up` or `hub model`, hub does not use that session's `PATH`. It uses the one the tmux server started with, so that an impostor program is not started. This stops only the simple tricks: sessions and hub run as the same system user, so a session that sets out to get around it still can. That is why important authorization must be checked first.

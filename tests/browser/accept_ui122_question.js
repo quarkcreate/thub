@@ -1,4 +1,4 @@
-// 1.2.2 AskUserQuestion 问卷框真 Chrome 验收：
+// #275 1.2.2 AskUserQuestion 问卷框真 Chrome 验收：
 // 首页只出现一处（有待确认卡片就不再画大总管横幅；对话区不重复画按钮）；
 // 问卷只写一句提示并给 ↑ ↓ ← → 回车 Esc 六个按键，按键发给对的会话，回车不先移动光标；
 // 普通确认框照常能允许；360 宽 + 浅色/深色截图；假 API，不启动真 claude。
@@ -210,6 +210,7 @@ async function main() {
     };
     await cmd("Page.navigate", {url});
     await waitJs("typeof HOME_VIEW !== 'undefined' && HOME_VIEW === true && document.querySelectorAll('#pendingBox .pendcard[data-question=\"1\"]').length === 1", "首页问卷待确认卡片");
+    await evalJs('if (!document.getElementById("pendingFold").open) document.getElementById("pendingBrief").click(); true');
     await waitJs("!!document.querySelector('#hqScreen') && document.getElementById('hqScreen').textContent.includes('Which fruit')", "大总管原始屏幕");
 
     // 1) 首页：有待确认卡片就不再显示大总管横幅；对话区不画按钮；同一框只出现一处
@@ -274,9 +275,10 @@ async function main() {
 
     // 4) 键盘：问卷支持左右键，回车也只发回车；普通确认框不支持左右键
     MOCK.acts.length = 0;
-    await evalJs(`(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true}));
-      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter', bubbles: true, cancelable: true})); return true; })()`);
+    await evalJs(`(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); return true; })()`);
+    for (const [key, vk] of [["ArrowRight", 39], ["Enter", 13]]) {  // 1.4.5 起只转发真按键，脚本造的不算
+      for (const type of ["rawKeyDown", "keyUp"]) await cmd("Input.dispatchKeyEvent", {type, key, code: key, windowsVirtualKeyCode: vk});
+    }
     await sleep(180);
     check(MOCK.acts.length === 2 && MOCK.acts[0].key === "right" && MOCK.acts[1].key === "enter" &&
       MOCK.acts.every(a => a.act === "key" && a.name === "boss" && a.project === "hq"),
@@ -314,6 +316,7 @@ async function main() {
     // 6) 360 宽 + 浅色/深色截图（首页问卷待确认卡片、项目页问卷横幅）
     await evalJs("location.hash = '#/'; true");
     await waitJs("HOME_VIEW === true && !!document.querySelector('#pendingBox .pendcard[data-question=\"1\"] .askqkey')", "回首页截图");
+    await evalJs('if (!document.getElementById("pendingFold").open) document.getElementById("pendingBrief").click(); true');
     await cmd("Emulation.setDeviceMetricsOverride", {width: 360, height: 800, deviceScaleFactor: 1, mobile: false});
     await cmd("Emulation.setEmulatedMedia", {features: [{name: "prefers-color-scheme", value: "light"}]});
     await evalJs("(() => { const t = document.getElementById('toast'); if (t) { t.textContent = ''; t.style.display = 'none'; } return true; })()");

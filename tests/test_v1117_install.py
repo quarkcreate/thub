@@ -1,4 +1,4 @@
-"""1.1.17 安装脚本修复：bootstrap 选 tag 前 fetch、重装沿用 .ui_port、
+"""1.1.17 安装脚本审计修复（O1~O7）：bootstrap 选 tag 前 fetch、重装沿用 .ui_port、
 隔离根不劫持 ~/.local/bin/hub、hub init 失败报错、必需文件清单（含 bootstrap.sh）、plist sed 转义。"""
 import json
 import os

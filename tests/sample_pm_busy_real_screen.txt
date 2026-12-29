@@ -1,19 +1,19 @@
-# Sample Claude screen (made-up content).
+# Captured real Claude screen from hub-main:pm on 2026-12-20 (task #135 review).
 
-  我在等同事修四个问题：导出按钮、设置页面、列表的排序方式、重新加载后的显示内容。改好我看一遍提交，再请另一位验证。
+  我在等 codex 修四项缺陷：已退出横幅、agy 登录屏、刷新额度按钮的状态条、时钟重载回显。修完我复审提交，再让 GLM 补验。
 
 ✻ Brewed for 1s · done 0:41
 
-❯ [来自 看门狗] [看门狗] 待验收：#11、#12、#13。请验收/解阻/派活，验收结论写进任务备注（验收通过 / 返工：原因）。
-  #abc123
+❯ [来自 看门狗] [看门狗] 待验收：#133、#134、#135。请验收/解阻/派活，验收结论写进任务备注（验收通过 / 返工：原因）。
+  #9d9ad3
 
 ⏺ Bash(hub task show ...)
-  ⎿  Shell cwd was reset to /Users/alice/demo-app
+  ⎿  Shell cwd was reset to /Users/quark/hub-work
 
-⏺ Bash(cd /Volumes/demo-disk/project-temp/wt-demo && python3 ...)
+⏺ Bash(cd /Volumes/mini-data/agenthub-tmp/wt-v118 && python3 ...)
   ⎿  pm idle
 
-⏺ Bash(mkdir -p /Volumes/demo-disk/project-temp/screens-demo ...)
+⏺ Bash(mkdir -p /Volumes/mini-data/agenthub-tmp/screens-135 ...)
   ⎿  Running…
 
 ✳ Cultivating… (16s · ↓ 1.5k tokens · thought for 4s)
@@ -21,11 +21,11 @@
 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────── pm ─
 ❯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  5h: 10% (resets 01:00) | 7d: 30% (resets 四 12:00) | Sonnet 5.5 | demo-app | ctx 54%
+  5h: 20% (resets 03:10) | 7d: 79% (resets 四 12:00) | Sonnet 5.5 | hub-work | ctx 54%
   ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
                                                                                 ✔ Update installed · /restart to apply
 
-⏺ Update(/Volumes/demo-disk/project-temp/wt-demo2/tests/brows…/accept_switch.js)
+⏺ Update(/Volumes/mini-data/agenthub-tmp/wt-v1110/tests/brows…/accept_switch.js)
   ⎿ Added 1 line, removed 1 line
 
 · Newspapering… (7m 47s · ↓ 47.6k tokens · thinking)

@@ -1,4 +1,4 @@
-// 1.1.21 主流程界面验收（假 API 按真实返回格式）：
+// #227 1.1.21 主流程界面验收（假 API 按真实返回格式）：
 // 1 新建会话默认用项目工作目录；无工作目录留空提示；目录不存在原处说明并能一点创建；成功用显示名说已启动
 // 2 输入框草稿按项目+会话分开，首页大总管输入框也分开；附件跟着各自会话
 // 3 设置显示版本号
@@ -194,8 +194,8 @@ async function main() {
         moreOpen: document.getElementById("aMore").open};
       return window.__open1;
     })()`);
-    check(d1.cwd === "/tmp/p1" && d1.cwd !== "~/hub-projects" && d1.hint === "none" && !d1.moreOpen,
-      "新建会话默认工作目录用当前项目的工作目录（不再是写死的 ~/hub-projects）", JSON.stringify(d1));
+    check(d1.cwd === "/tmp/p1" && d1.cwd !== "~/hub-work" && d1.hint === "none" && !d1.moreOpen,
+      "新建会话默认工作目录用当前项目的工作目录（不再是写死的 ~/hub-work）", JSON.stringify(d1));
     MOCK.acts.length = 0;
     await evalJs(`(async () => {
       document.getElementById("aName").value = "写手";
@@ -298,7 +298,7 @@ async function main() {
     await evalJs(`location.hash = "#/"; true`);
     await waitJs(`HOME_VIEW === true && document.getElementById("home").style.display !== "none"`, "再回首页");
     const hqVal = await evalJs(`document.getElementById("hqInput").value`);
-    // 大总管不叫 boss：状态回来前后名字会变，打的字和图不能因此丢
+    // #232 大总管不叫 boss：状态回来前后名字会变，打的字和图不能因此丢
     const late = await evalJs(`(() => {
       const keep = [HQ_STATE, HOME_VIEW], inp = document.getElementById("hqInput");
       const old = inp.value;

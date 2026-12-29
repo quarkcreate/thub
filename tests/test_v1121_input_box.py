@@ -1,4 +1,4 @@
-"""新版 claude 输入框上边线带会话名：回复里有英文提问时，后面的消息不能一直排队。"""
+"""#221 新版 claude 输入框上边线带会话名：回复里有英文提问时，后面的消息不能一直排队。"""
 import os
 import unittest
 from pathlib import Path

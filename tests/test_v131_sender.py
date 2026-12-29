@@ -13,7 +13,7 @@ from pathlib import Path
 import util
 
 HUB = util.ROOT / "hub"
-SECRET = "".join(f"{i:x}" for i in range(16)) * 2
+SECRET = "0123456789abcdef0123456789abcdef"
 
 
 class Base(unittest.TestCase):

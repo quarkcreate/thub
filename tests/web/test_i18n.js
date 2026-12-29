@@ -60,7 +60,7 @@ ok("用户的字原样", escRaw("完成") === "完成" && linkifyPaths("已拒�
 ok("程序的字会换", esc("已拒绝") === "Declined" && esc("已拒绝<b>") === "已拒绝&lt;b&gt;");
 ok("变量不参与格式", tr("没有会话 {}", "{}<b>") === "No session {}<b>");
 
-// 5. 源码里每个 tr 都有英文，占位符对得上；不许再有没包的中文
+// 5. 源码里每个 tr() 都有英文，占位符对得上；不许再有没包的中文
 const js = html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</script>"));
 // 局部变量或参数不许和取字函数重名（重名会盖住它，一点就报错）
 const names = "tr|L|J|learn|learnAll|esc|escRaw";

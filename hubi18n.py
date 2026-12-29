@@ -2,7 +2,7 @@
 
 原则：程序只看中文那份做判断，英文只用来显示。所以两种语言下的判断必然一样。
 - 代码里写中文原文：t("已登记 {}", name)。英文放在 lang/en.json，键就是中文原文。
-- t 的结果是中文字符串，同时带着英文（.en）。拼接、截取会丢掉英文，这时显示中文，不会显示错话。
+- t() 的结果是中文字符串，同时带着英文（.en）。拼接、截取会丢掉英文，这时显示中文，不会显示错话。
 - 面板后台调用 hub 时用双份输出（HUB_LANG=both），读回来仍是“中文 + .en”。
 """
 import json
@@ -99,7 +99,7 @@ def _arg(a):
 
 
 def t(zh, *args):
-    """zh 是写死的中文原文，变量用 {} 占位。变量不参与翻译，除非它自己就是 t 的结果。"""
+    """zh 是写死的中文原文，变量用 {} 占位。变量不参与翻译，除非它自己就是 t() 的结果。"""
     if not args:
         return Text(zh, _english_of(zh))
     try:
@@ -136,7 +136,7 @@ def pairs(obj, which="both"):
 
 
 def unpairs(obj):
-    """pairs 的反向：把 键 和 键_en 合回一句。"""
+    """pairs() 的反向：把 键 和 键_en 合回一句。"""
     if isinstance(obj, dict):
         return {k: Text(v, obj[f"{k}_en"]) if isinstance(v, str) and isinstance(obj.get(f"{k}_en"), str) else unpairs(v)
                 for k, v in obj.items() if not (k.endswith("_en") and isinstance(obj.get(k[:-3]), str))}

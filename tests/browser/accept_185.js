@@ -1,4 +1,4 @@
-// 1.1.18 候选版修复验收（真浏览器 + 后端真实返回格式）：
+// #185 1.1.18 候选版修复验收（真浏览器 + 后端真实返回格式）：
 // 1 向导 setup 结构化结果/部分成功重试；2 侧栏项目名不被额度标签挤没；3 按键条按确认框记忆；
 // 4 新建会话/向导保存 Key 失败停下；5 向导报错 Key 脱敏。
 const fs = require("fs");
@@ -65,7 +65,7 @@ function sidebarProject(name) {
     quota_sessions: [{name: "q2", reset_at: resetAt}], statuses: ["idle"], agents: [A_P2]};
 }
 function stateFor(pr) {
-  // 向导会启动后核对新建项目的总管是否真在运行：给新建项目返回真实形状的 boss（运行中空闲）
+  // #212 向导会启动后核对新建项目的总管是否真在运行：给新建项目返回真实形状的 boss（运行中空闲）
   const s = STATES[pr] || (pr !== "p1" ? {project: pr, agents: [Object.assign(chatAgent("boss", "opus"), {boss: true, st: "idle", status_label: "空闲，等你派活"})]} : STATES.p1);
   return Object.assign({}, s, {tasks: [], log: [], running: true, deliverd: true, multi: true,
     storage_warning: "", usage_thresholds: {ok: 60, warn: 20}, backup_ok: true, reconcile: {},
@@ -328,7 +328,7 @@ async function main() {
       "按键条按 项目|会话|确认框 记忆：同一次确认手动收起/切走再切回/切项目再回来都不再弹开；换成新的确认框才再自动展开",
       JSON.stringify({k1, k2}));
 
-    // 1) 向导（新流程：只建一个项目+总管，走 project_new）：重名、部分建成如实说，不关弹窗、不报成功
+    // 1) 向导（#194 新流程：只建一个项目+总管，走 project_new）：重名、部分建成如实说，不关弹窗、不报成功
     //    重名 -> project_new 真实失败文字（HTTP 200 + ok:true）；部分建成 -> 真实输出带 "boss: <原因>" 行 + "项目 X 已创建"
     const w1 = await evalJs(`(async () => {
       const acts = async () => (await (await fetch("/api/_acts")).json());
@@ -386,7 +386,7 @@ async function main() {
     await evalJs(`location.hash = "#/p/p1"; true`);
     await waitJs(`document.querySelectorAll("#sbProjects [data-agent]").length === 2 && document.querySelector("#tabs .tab")`, "回 p1");
 
-    // 4) 统一填 Key 入口：新建会话不再就地填 Key，保存 Key 只在快速接入。
+    // 4) 统一填 Key 入口：C3 后新建会话不再就地填 Key（#194），保存 Key 只在快速接入。
     //    快速接入保存失败（后端 HTTP 200 + 失败文字，原因里带 Key）：停下不继续测试、原处写原因且用 redactKey 去掉 Key、输入框不清空
     const kk1 = await evalJs(`(async () => {
       const acts = async () => (await (await fetch("/api/_acts")).json());

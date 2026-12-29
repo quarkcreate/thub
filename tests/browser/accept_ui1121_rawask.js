@@ -1,4 +1,4 @@
-// codex/agy 没认出标题的确认框：看完原始屏幕后手动允许（假 API，不启动真 codex/agy）
+// #238 codex/agy 没认出标题的确认框：看完原始屏幕后手动允许（假 API，不启动真 codex/agy）
 // 项目页 / 首页待确认 / 大总管页三处一致；原始屏幕转义/行数/滚动/签名作废/切会话不串；
 // 只允许 codex/agy unknown_top、只选只允许这一次、允许带签名、失败原处提示；1280/900 宽和 640 高截图。
 const fs = require("fs");
@@ -90,7 +90,7 @@ function sidebarRow(p, cur) {
 }
 function pendingItems() {
   const out = [];
-  for (const pr of ["p1", "p2"]) {  // 首页有待确认大总管卡片时横幅会收起，这里专门验大总管横幅
+  for (const pr of ["p1", "p2"]) {  // 首页有待确认大总管卡片时横幅会收起（#275），这里专门验大总管横幅
     for (const a of agentsFor(pr)) {
       if (a.st !== "ask") continue;
       out.push({project: pr, name: a.name, kind: a.kind, label: a.label || "", ask_text: a.ask_text,
@@ -308,6 +308,7 @@ async function main() {
     MOCK.raw["hq|boss"].sig = "raw-hq-1";
     await evalJs(`(async () => { await refreshHqState(); await loadPending(); return true; })()`);
     await waitJs(`!!document.querySelector('#pendingBox .pendcard[data-name="cx"] .askrawbtn')`, "待确认卡片就绪");
+    await evalJs('if (!document.getElementById("pendingFold").open) document.getElementById("pendingBrief").click(); true');
     await evalJs(`document.querySelector('#pendingBox .pendcard[data-name="cx"] .askrawbtn').click(); true`);
     await waitJs(`!!document.querySelector('#pendingBox .pendcard[data-name="cx"] .askrawscreen') && !!document.querySelector('#pendingBox .pendcard[data-name="cx"] .askrawallow')`, "待确认列表原始屏幕打开");
     bumpSig("p1", "cx", "raw-cx-pending-2");

@@ -1,4 +1,4 @@
-"""删除会话：收件箱存档到 inbox/removed，重建同名不继承；投递锁/项目锁顺序；总管与未代发消息。"""
+"""#211 删除会话：收件箱存档到 inbox/removed，重建同名不继承；投递锁/项目锁顺序；总管与未代发消息。"""
 import contextlib
 import io
 import json

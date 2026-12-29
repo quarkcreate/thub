@@ -1,0 +1,18 @@
+  之前那个设置页已经关掉了，这里是普通的聊天内容。
+
+⏺ Bash(hub inbox --id 000000)
+  ⎿  [2026-01-01 00:00:00] 来自 hq/boss（已核实）: 回 111111，四件事我
+     定了。
+     … +12 lines (ctrl+o to expand)
+
+⏺ Bash(D=/tmp/example; ls $D)
+  ⎿  Running…
+
+✻ Wrangling… (8s · ↓ 490 tokens)
+
+───────────────────────────────────────────────────────────────────────── boss ─
+❯
+────────────────────────────────────────────────────────────────────────────────
+  5h: 1% | 7d: 2% | Opus | example
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+

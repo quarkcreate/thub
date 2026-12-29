@@ -50,7 +50,7 @@ HOOK_EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
 
 
 def _platform_text(mac_text, linux_text):
-    """按系统选用给用户看的文字；判断 Mac 统一走 hubplat.is_mac。"""
+    """按系统选用给用户看的文字；判断 Mac 统一走 hubplat.is_mac()。"""
     return mac_text if hubplat.is_mac() else linux_text
 
 
@@ -202,8 +202,8 @@ def windows():
     return set(r.stdout.split()) if r.returncode == 0 else set()
 
 
-# CLI 退出后 launch 会 `exec ${SHELL:-/bin/sh}`：窗口还在，但里面只剩 shell。所以“窗口在”≠“会话在跑”。
-# 注意不能用 `#{pane_current_command}` 判断：launch 用 `zsh -c "<CLI>; …; exec ${SHELL:-/bin/sh}"` 启动，
+# CLI 退出后 launch() 会 `exec ${SHELL:-/bin/sh}`：窗口还在，但里面只剩 shell。所以“窗口在”≠“会话在跑”。
+# 注意不能用 `#{pane_current_command}` 判断：launch() 用 `zsh -c "<CLI>; …; exec ${SHELL:-/bin/sh}"` 启动，
 # CLI 与包装 shell 同一进程组，pane_current_command 在“跑着 CLI”和“只剩 shell”两种情况下都是 zsh。
 # 可靠判据是包装进程本身：跑着时 cmdline 形如 `zsh -c "…"`（含 -c，通常还有 CLI 子进程），
 # CLI 退出后 exec 成交互 shell（cmdline 变 `/bin/zsh`，无 -c、无子进程）。
@@ -567,7 +567,7 @@ def _signed(e):
 
 
 def _inbox_append_locked(to, sender, text, ts=None, extra=None, sign=True):
-    """调用方已持有 inbox_locked：读、去重、追加、写盘在同一边界内完成。"""
+    """调用方已持有 inbox_locked()：读、去重、追加、写盘在同一边界内完成。"""
     es = inbox_read(to)
     about_quota = "额度" in str(text) or "quota" in str(text).lower()
     text = _o(text)
@@ -1238,7 +1238,7 @@ def _post_enter_check(to, entry, allow_placeholder=False):
     in_input = _screen_input_matches_entry(screen, entry, allow_placeholder=allow_placeholder)
     if not in_input:
         if _screen_input_text(screen) is None or _screen_input_is_empty(screen):
-            return "ok"  # 空输入框/灰提示/不是输入框截图：不记送达证据
+            return "ok"  # 空输入框/灰提示/不是输入框截图：不记送达证据（#180 返工 A1）
         entry["input_pending"] = True
         entry["enter_stuck"] = True
         entry["last_error"] = _t("输入框不是本条消息，未补按回车")
@@ -1940,6 +1940,7 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                 continue
             # 满意度问卷会卡住输入：先自动跳过，下一轮再投；权限/信任框绝不动
             screen_now = _capture(to, 0)
+            at_menu = hubstate.key_menu(screen_now)
             kind = survey_kind(hubstate.blank_composer(screen_now))
             if kind:
                 if survey_once(to, screen_now):
@@ -1950,8 +1951,12 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
             for e in queued:
                 if _inbox_entry_status(to, e["id"]) != "queued":
                     continue  # 本轮快照之后被取消/处理过
-                st = detect_status(to, a, pids)[0]
+                st = "menu" if at_menu else detect_status(to, a, pids)[0]
                 _login_notice(to, a["kind"], st)
+                if st == "menu" and e.get("last_error") != _t("会话停在菜单上，消息排着"):
+                    e["last_error"] = _t("会话停在菜单上，消息排着")
+                    e["last_error_ts"] = NOW()
+                    changed = True
                 if st == "quota" and (_is_user_message(e) or e.get("quota_resume")
                                       or _quota_lets_message_through(to, a)):
                     st = "idle"  # 用户消息、到点续跑、屏幕上只剩旧报错时，不受额度判断拦截
@@ -1963,7 +1968,7 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                         and not _screen_has_blocking_dialog(tail_screen)):
                     found = True
                 # 1.1.17 崩溃/超时恢复后：消息仍在输入框且条件安全时才补按一次回车，不重粘
-                if (e.get("sent_ts") and not found and input_has and not e.get("enter_retries")
+                if (st != "menu" and e.get("sent_ts") and not found and input_has and not e.get("enter_retries")
                         and not e.get("input_pending") and not e.get("enter_stuck")):
                     if not _screen_has_blocking_dialog(tail_screen):
                         r_retry = tmux("send-keys", "-t", f"{SESSION}:{to}", "Enter")
@@ -2030,6 +2035,12 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                         continue
                     # 输入框里有内容（卡住的消息/用户自己的字）时，这一轮不再粘任何消息
                     pre_screen = _capture_input(to, 0)
+                    if hubstate.key_menu(_strip_ansi(pre_screen)):  # 菜单的光标行不是输入框，更不能往里贴
+                        e["last_error"] = _t("会话停在菜单上，消息排着")
+                        e["last_error_ts"] = NOW()
+                        changed = True
+                        results.append((e["id"], "input_busy", to))
+                        continue
                     if _screen_has_blocking_dialog(pre_screen):
                         e["last_error"] = _t("屏幕出现确认框，暂不投递")
                         e["last_error_ts"] = NOW()
@@ -2680,7 +2691,7 @@ def _tmux_defaults():
 
 
 def _raw_watch_install_hook():
-    # 窗口 resize 计数：带编号只占 8766，不覆盖用户自己的 window-resized 钩子；重复设无副作用。
+    # #262 窗口 resize 计数：带编号只占 8766，不覆盖用户自己的 window-resized 钩子；重复设无副作用。
     # 只有钩子设上了才给窗口默认值 0；旧 tmux 设不上时 @hub_resizes 读不到，面板按“说不清”拒绝允许。
     done = [tmux("set-hook", "-g", hook, RAW_WATCH_HOOK_CMD) for hook in hubstate.RAW_WATCH_HOOKS]
     if all(getattr(r, "returncode", 1) == 0 for r in done):
@@ -2725,7 +2736,7 @@ def bootstrap(name, a):
                   "也不要读取任何 key 文件。"))
     note = f"\n{a['resume_note']}" if a.get("resume_note") else ""
     return _o(_t("你在 hub 调度台中的名字是 {}，{}。角色说明：{}。{}"
-            "hub 命令一次只跑一条，不接管道、不用分号/&& 拼接；看任务摘要用 hub task show <id> --brief。删除、代为确认、改安全设置、读口令或凭据这类高风险操作要人工确认，不要想办法绕开确认。"
+            "hub 命令一次只跑一条，不接管道、不用分号/&& 拼接；看任务摘要用 hub task show <id> --brief。多行/管道/2>&1/cd … && hub … 虽然不会弹确认，但不要用；只有命令位置出现高危 hub 操作、提及 ui_token、或编辑工作目录外且非临时目录文件才需确认。"
             "先读 {} 了解如何收发消息和领任务，然后运行 hub task ls 看任务板，"
             "并运行 hub inbox 看是否有未读消息；有分配给你的任务就开始做，没有就回复“就绪”等待。{}",
               name, role, hubi18n.known(a.get('role')) if a.get('role') else _t('无'), extra, guide, note))
@@ -3099,7 +3110,7 @@ def start_cmd(name, a):
 
 def launch_shell(name, a):
     """会话启动的 shell 命令。先显式把代码目录前置到 PATH，保证会话里的 hub 是本产品，
-    不会被用户 shell 配置里的旧版 ~/legacy-proto/hub 抢先。"""
+    不会被用户 shell 配置里的旧版 ~/agent-hub/hub 抢先。"""
     cmd = build_launch(name, a)
     exited = q(_o(_t("[hub] {} 已退出，hub up {} 可重开", name, name)))
     marker = q(hubmodel.start_marker(name))  # 本次启动标记：模型错误只认它之后的输出
@@ -4341,7 +4352,7 @@ def cmd_up(args):
 def archive_removed_inbox(name):
     """把整个收件箱（历史 + 没送达）搬到 inbox/removed/ 下 0600 文件：删除会话时，或重新启用一个旧名字前。
 
-    调用方须持 locked，删除登记中的会话还要先持 _deliver_paused；内部只再拿 inbox_locked，不启动子进程。
+    调用方须持 locked()，删除登记中的会话还要先持 _deliver_paused()；内部只再拿 inbox_locked()，不启动子进程。
     返回没送达的消息条数（delivered 不算）；没有收件箱返回 0。
     """
     p = _inbox_path(name)
@@ -4553,7 +4564,7 @@ def cmd_rm(args):
 
 @contextmanager
 def _deliver_paused(wait=20):
-    """等正在进行的这一轮投递结束，并在期间不让新的一轮开始。要在 locked 之前拿。"""
+    """等正在进行的这一轮投递结束，并在期间不让新的一轮开始。要在 locked() 之前拿。"""
     INBOX.mkdir(parents=True, exist_ok=True)
     with open(INBOX / ".deliver.lock", "w") as f:
         end = time.time() + wait
@@ -4569,7 +4580,7 @@ def _deliver_paused(wait=20):
 
 
 def _inbox_rename_locked(old, new):
-    """调用方已持 inbox_locked：会话改名时把收件箱搬到新名字，先写好新的再删旧的。"""
+    """调用方已持 inbox_locked()：会话改名时把收件箱搬到新名字，先写好新的再删旧的。"""
     es = inbox_read(old)
     if es:
         have = inbox_read(new)
@@ -5543,6 +5554,14 @@ def _summary_for(name):
     return _join("\n", lines) or _t("（没有最近任务/未读消息）")
 
 
+def _switch_status(name, a, pids):
+    st, _, source = detect_status(name, a, pids)
+    # 新鲜钩子跳过了抓屏；只有此时才补足切换所需的首屏，其他路径复用 detect。
+    if source == "hook" and st in ("idle", "busy") and hubstate.key_menu(_capture(name, 0)):
+        return "menu"
+    return st
+
+
 def _auto_launch_guard(name, a):
     """Guard an automatic restart outside cmd_up (model-switch recovery paths)."""
     if (a or {}).get("stopped"):
@@ -5556,6 +5575,8 @@ def _auto_launch_guard(name, a):
         return False
     pids = pane_pids()
     screen_text = _capture(name, 500) if name in pids else ""
+    if name in pids and hubstate.key_menu(screen_text):
+        return False
     if name in pids and cli_running(name, pids) and hubstate.needs_login(screen_text, a.get("kind")):
         _login_notice(name, a.get("kind"), "needs_login")
         print(_t("{}: 需要登录；跳过自动启动", name))
@@ -5625,6 +5646,8 @@ def _restart_with(name, a, old_sid=None, automatic=False):
         return
     screen_text = _capture(name, 500)
     pids = pane_pids()
+    if name in pids and hubstate.key_menu(screen_text):
+        return None
     if name in pids and cli_running(name, pids) and hubstate.needs_login(screen_text, a.get("kind")):
         _login_notice(name, a.get("kind"), "needs_login")
         print(_t("{}: 需要登录；跳过重启", name))
@@ -5684,6 +5707,8 @@ def check_switch_tick(name, a, pids=None, now=None):
         return None
     now = time.time() if now is None else now
     text = _capture(name, 500)
+    if hubstate.key_menu(text):
+        return "waiting"
     marker = "#" + str(sc.get("probe_id") or "")[:6]
     pos = text.rfind(marker)
     if pos < 0:
@@ -5728,6 +5753,16 @@ def _fallback_inline_switch(name, a, sc, detail):
     print(_t("{}: agy /model 未确认，回退到 --resume --model 重启", name))
     _restart_with(name, a, sc.get("old_sid"), automatic=False)
     return "restart_fallback"
+
+
+def _cli_kind_for(kind_or_prov):
+    if isinstance(kind_or_prov, dict):
+        k = str(kind_or_prov.get("kind") or "")
+    else:
+        k = str(kind_or_prov or "")
+    if k in ("claude", "ollama", "claude-shell"):
+        return "claude"
+    return PROVIDER_KIND.get(k, k or "claude")
 
 
 def cmd_model(args):
@@ -5778,15 +5813,16 @@ def cmd_model(args):
             return
         a["switch_unconfirmed"] = False
         a["switch_suspect"] = ""
-        if tgt_pid != cur_pid and a["kind"] not in ("claude", "ollama"):
-            raise SystemExit(_t("agy/codex 只支持在本 CLI 内换模型，不能跨厂商切换"))
+        cur_cli, tgt_cli = _cli_kind_for(a["kind"]), _cli_kind_for(prov)
+        if tgt_pid != cur_pid and cur_cli != tgt_cli:
+            raise SystemExit(_t("不能在 {} 和 {} 之间切换厂商（CLI 不同，请新建会话）", cur_cli, tgt_cli))
         pids = pane_pids()
         running = name in pids and cli_running(name, pids)
-        st = detect_status(name, a, pids)[0] if running else "off"
+        st = _switch_status(name, a, pids) if running else "off"
         inline_enabled = (a["kind"] != "agy" or
                           bool(hubconfig.load().get("agy_inline_model_switch", False)))
         inline = (tgt_pid == cur_pid and a["kind"] in INLINE_MODEL_KINDS and running
-                  and inline_enabled
+                  and inline_enabled and st != "menu"
                   and (a["kind"] != "agy" or st == "idle"))
         if inline:
             a["provider"], a["model"] = tgt_pid, tgt_model
@@ -5833,7 +5869,17 @@ def apply_pending_switches():
         return
     pids = pane_pids()
     for name, a in todo:
-        if name not in pids or detect_status(name, a, pids)[0] != "idle":
+        if name not in pids or _switch_status(name, a, pids) != "idle":
+            continue
+        pending_prov = provider_by_id(a.get("pending_provider"))
+        cur_cli, tgt_cli = _cli_kind_for(a.get("kind")), _cli_kind_for(pending_prov or a.get("pending_provider"))
+        if not pending_prov or cur_cli != tgt_cli:
+            with locked():
+                r = reg(); a2 = r["agents"].get(name)
+                if a2:
+                    a2.pop("pending_provider", None); a2.pop("pending_model", None)
+                    save(AGENTS, r)
+            print(_t("{}: 不能在 {} 和 {} 之间切换厂商（CLI 不同，请新建会话）", name, cur_cli, tgt_cli))
             continue
         target = dict(a, provider=a.get("pending_provider"), model=a.get("pending_model"))
         pending_quota = hubquota.quota_info(HOME / "state", name,
@@ -6394,7 +6440,7 @@ def cmd_task(args):
         return
     sub, rest = (args[0], args[1:]) if args else ("ls", [])
     if sub in ("show", "diff", "ls"):
-        # 只读子命令：不拿写锁、不创建数据目录
+        # 只读子命令：不拿写锁、不创建数据目录（#31）
         d = load(TASKS, {"next": 1, "items": []})
         find = lambda i: next((t for t in d["items"] if t["id"] == int(i.lstrip("#"))), None) or sys.exit(_t("没有任务 {}", i))
         if sub == "show":
@@ -6644,6 +6690,17 @@ def cmd_web(args):
     print(_t("面板地址：http://127.0.0.1:{}/ （已带本机 token 在浏览器打开；token 不会留在地址栏）", ui_port()))
 
 
+def _iterm_attached(session):
+    """检查当前 tmux session 是否已经有 iTerm2 -CC 客户端连着，避免重复打开一堆窗口。"""
+    import re as _re
+    try:
+        r = subprocess.run(["pgrep", "-f", rf"tmux.*-CC[[:space:]]+attach[[:space:]]+-t[[:space:]]+{_re.escape(session)}([[:space:]]|$)"],
+                           capture_output=True, text=True, timeout=3)
+        return r.returncode == 0 and bool((r.stdout or "").strip())
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def cmd_attach(args):
     if tmux("has-session", "-t", SESSION).returncode != 0:
         raise SystemExit(_t("调度台没在运行，先 hub up"))
@@ -6651,6 +6708,9 @@ def cmd_attach(args):
         os.execvp("tmux", [*TMUX, "attach", "-t", SESSION])
     if not hubplat.is_mac():
         print(attach_tabs_hint(SESSION))
+        return
+    if "--force" not in args and _iterm_attached(SESSION):
+        print(_t("iTerm2 已经连着 {} 了，不用重复打开（要再开一份请加 --force）", SESSION))
         return
     # iTerm2 的 tmux 集成：每个会话显示成一个原生标签页
     import shutil
@@ -6668,7 +6728,7 @@ def cmd_attach(args):
     if r.returncode != 0:
         detail = " ".join(x.strip() for x in (r.stderr or r.stdout or "").splitlines() if x.strip())[:300]
         raise SystemExit(_t("iTerm 打开失败：{}", detail or _t('open 没有返回原因')))
-    print(_t("已在 iTerm2 中打开（每个会话一个标签页；关掉窗口会话仍在后台）"))
+    print(_t("已在 iTerm2 中打开（建议在 iTerm2 设置→General→tmux 里选“Tabs in existing window”，所有会话只占 1 个窗口）"))
 
 
 def parse_opts(args, with_rest=False):

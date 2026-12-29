@@ -1,4 +1,4 @@
-"""首页布局真 Chrome 验收：大总管开着时确认框/原始屏幕打开，首页发送框始终在屏幕内。"""
+"""#241 S3 首页布局真 Chrome 验收：大总管开着时确认框/原始屏幕打开，首页发送框始终在屏幕内。"""
 import os
 import shutil
 import subprocess

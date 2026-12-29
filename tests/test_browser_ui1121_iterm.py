@@ -1,4 +1,4 @@
-"""项目页顶部 iTerm 窗口没打开提示真浏览器验收（假 API，不启动真 iTerm；1280/375 宽截图）。"""
+"""#231 项目页顶部 iTerm 窗口没打开提示真浏览器验收（假 API，不启动真 iTerm；1280/375 宽截图）。"""
 import os
 import shutil
 import subprocess

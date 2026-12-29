@@ -6,9 +6,9 @@ import sys
 
 
 def backup_excludes(hub_root):
-    """生产备份守卫豁免：legacy-proto.git、agenthub.git 和已登记项目 <名>.git。"""
+    """生产备份守卫豁免：agent-hub.git、agenthub.git 和已登记项目 <名>.git。"""
     root = os.path.expanduser(hub_root)
-    out = ["legacy-proto.git", "agenthub.git"]
+    out = ["agent-hub.git", "agenthub.git"]
     try:
         with open(os.path.join(root, "projects.json")) as f:
             names = (json.load(f).get("projects") or {}).keys()

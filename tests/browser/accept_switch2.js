@@ -1,8 +1,8 @@
-// 真实浏览器验收：切换会话/项目时不得残留上一个画面。
+// 真实浏览器验收（#93 第31条）：切换会话/项目时不得残留上一个画面。
 //
 // 做法：Node 起一个只服务 ui.html 的本地假 API（故意让旧会话的 /api/screen
 // 晚 1.4 秒返回），再用无头 Chrome + CDP 真实点击、真实导航。这样能稳定复现
-// “旧请求晚到覆盖新画面”，不依赖 tmux/本机数据，也不会碰正在使用的面板。
+// “旧请求晚到覆盖新画面”，不依赖 tmux/本机数据，也不会碰生产面板。
 //
 // 运行：node tests/browser/accept_switch.js
 // 需要：node >= 22（内置 WebSocket/fetch）、本机 Google Chrome。
@@ -14,7 +14,7 @@ const {spawn} = require("child_process");
 
 const ROOT = path.resolve(__dirname, "../..");
 const HTML = require("./_test_env").panelHtml();
-// 与 hub provider ls --json 一致——把真实 providers.json 的厂商条目原样透传（加 has_key）
+// #172：与 hub provider ls --json 一致——把真实 providers.json 的厂商条目原样透传（加 has_key）
 const PROVIDERS = (() => {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "providers.json"), "utf8"));
   return Object.entries(cfg).filter(([, p]) => p && typeof p === "object" && p.kind)
@@ -100,7 +100,7 @@ const SIDEBAR_PROJECTS = [
             Object.assign(chatAgent("asker", "opus"), {st: "ask"})]}
 ];
 const ACTS = [];
-// 1.1.17 回归用的可调夹具开关
+// 1.1.17 审计回归用的可调夹具开关
 let STATE_DELAY = {};    // project -> ms（/api/state 延迟，测切项目后旧响应不覆盖）
 let FORCE_STATUS = 0;    // 403/500：让 state/sidebar/pending/projects 返回该状态码
 let QUICK_DELAY = 0;     // /api/quickconnect 延迟
@@ -510,7 +510,7 @@ async function main() {
     check(keyActs.length === 0, "首页等确认：输入框有字时不抢键", JSON.stringify(keyActs));
     await evalJs(`document.getElementById("hqInput").value = ""; true`);
 
-    // 14) 1.1.17 修复：切项目旧响应不覆盖、切项目关抽屉清 curCard、r.ok（403/500）
+    // 14) 1.1.17 审计修复（C 报告）：P0-6 切项目旧响应不覆盖、P0-7 切项目关抽屉清 curCard、P0-8 r.ok（403/500）
     await evalJs(`location.hash = "#/p/p1"`);
     await waitJs(`S.project === "p1" && document.querySelectorAll('#sbProjects [data-agent]').length === 3`, "P0-6 回 p1");
     await waitText("screen", "P1-WORKER-OLD-MARKER", "P0-6 p1 画面就绪");
@@ -524,7 +524,7 @@ async function main() {
     check(lateP1.project === "p2" && lateP1.agents === 2 && lateP1.tabs === 2,
       "P0-6 切项目后旧的 /api/state 慢响应不覆盖新项目", JSON.stringify(lateP1));
     STATE_DELAY = {};
-    // refreshAgyUsage 同样有守卫
+    // refreshAgyUsage() 同样有守卫
     await evalJs(`location.hash = "#/p/p1"`);
     await waitJs(`S.project === "p1" && document.querySelectorAll("#tabs .tab").length === 3`, "P0-6 回 p1 再测");
     STATE_DELAY = {p1: 900};
@@ -537,7 +537,7 @@ async function main() {
     check(visAgy === "visible" && lateAgy.project === "p2" && lateAgy.tabs === 2,
       "P0-6b refreshAgyUsage() 的旧响应也不覆盖新项目", JSON.stringify({visAgy, lateAgy}));
 
-    // ：切项目/回首页关闭 #drawer、置空 curCard、清上个项目的临时 UI
+    // P0-7：切项目/回首页关闭 #drawer、置空 curCard、清上个项目的临时 UI
     await evalJs(`location.hash = "#/p/p1"`);
     await waitJs(`S.project === "p1" && document.querySelectorAll('#sbProjects [data-agent]').length === 3`, "P0-7 回 p1");
     await sleep(200);
@@ -561,7 +561,7 @@ async function main() {
     const drawerHome = await evalJs(`({open: document.getElementById("drawer").classList.contains("open"), cur: curCard})`);
     check(drawerHome.open === false && drawerHome.cur === null, "P0-7 回首页也关闭任务抽屉并清 curCard", JSON.stringify(drawerHome));
 
-    // ：403/500 检查 r.ok（refresh/loadSidebar/loadPending/refreshHome/boot）
+    // P0-8：403/500 检查 r.ok（refresh/loadSidebar/loadPending/refreshHome/boot）
     await evalJs(`location.hash = "#/p/p2"`);
     await waitJs(`S.project === "p2" && document.querySelectorAll('#sbProjects [data-agent]').length === 2`, "P0-8 回 p2");
     await sleep(200);
@@ -599,7 +599,7 @@ async function main() {
     const bootSrc = await evalJs(`String(boot)`);
     check(/fetchJSON\("\/api\/projects"\)/.test(bootSrc), "P0-8 boot 的项目列表请求也走带状态检查的 fetchJSON", bootSrc.slice(0, 100));
 
-    // ：openQuick 先开弹窗显示“检测中…”，晚到的响应不抢别的弹窗焦点
+    // P1-5：openQuick 先开弹窗显示“检测中…”，晚到的响应不抢别的弹窗焦点
     await evalJs(`location.hash = "#/"`);
     await waitJs(`HOME_VIEW === true`, "P1-5 回首页");
     QUICK_DELAY = 700; QUICK_ITEMS = [];
@@ -620,7 +620,7 @@ async function main() {
     await evalJs(`dSettings.close(); dQuick.close(); HTMLDialogElement.prototype.showModal = window.__origShowModal; true`);
     QUICK_DELAY = 0;
 
-    // ：loadDiff 序号 + curCard.id 校验
+    // P1-6：loadDiff 序号 + curCard.id 校验
     await evalJs(`location.hash = "#/p/p1"`);
     await waitJs(`S.project === "p1" && document.querySelectorAll("#board .card").length >= 1`, "P1-6 回 p1");
     STATES.p1.tasks.push({id: 8, title: "第二任务", owner: "worker", status: "待办", by: "pm", created: "2026-12-20 00:00:01", notes: []});
@@ -638,7 +638,7 @@ async function main() {
     STATES.p1.tasks.pop();
     await evalJs(`closeDrawer(); refresh(); true`);
 
-    // ：深色模式 #drawer 表单控件不再白底
+    // P1-7：深色模式 #drawer 表单控件不再白底
     await sleep(200);
     await evalJs(`openCard(7)`);
     await sleep(150);
@@ -750,7 +750,7 @@ async function main() {
       setHint2.hint === "图片附件存放在系统临时目录（面板没有写外接盘的权限）",
       "设置里提示图片附件目录（面板写不了外接盘时为系统临时目录）", JSON.stringify({setHint1, setHint2}));
 
-    // 模型下拉：新建会话、切模型、团队向导三处都改成真 select
+    // #172/#174 模型下拉：新建会话、切模型、团队向导三处都改成真 select
     const hasOpt = (list, id, label) => list.some(([v, t]) => v === id && t === label);
     const claudeOk = opts => hasOpt(opts, "claude-opus-5-6", "Opus 5.6") && hasOpt(opts, "claude-sonnet-5-6", "Sonnet 5.6") &&
       hasOpt(opts, "claude-opus-5-5", "Opus 5.5") && hasOpt(opts, "claude-sonnet-5-5", "Sonnet 5.5") &&
@@ -759,7 +759,7 @@ async function main() {
     const firstDefault = o => o.first && o.first[0] === "" && o.first[1] === "默认（opus）";
     const lastManual = o => o.last && o.last[0] === "__manual__" && o.last[1] === "手动填写…";
 
-    // 1) 回归：先打开切模型弹窗（已加载厂商），再开新建会话，厂商和模型都不为空；claude 是真下拉
+    // 1) #172 回归：先打开切模型弹窗（已加载厂商），再开新建会话，厂商和模型都不为空；claude 是真下拉
     const reg = await evalJs(`(async () => {
       await openModel("worker");
       document.getElementById("dModel").close();
@@ -817,10 +817,12 @@ async function main() {
       "新建会话换厂商：列表跟着变并清掉旧值；手动填写显示输入框；codex 列全 9 个；agy 按家族分组且不强制刷新",
       JSON.stringify({newFlow, codexIds, queriesAfterNew}));
 
-    // 3) 切模型：单一下拉（无 mCandidates），当前模型不在列表时保留显示；手动/默认提交值正确；换厂商 codex/agy 跟着变
+    // 3) 切模型：单一下拉（无 mCandidates），当前模型不在列表时保留显示；手动/默认提交值正确；同 CLI 过滤；codex/agy 各自列表
+    const p2w = STATES.p2.agents[0];
+    const p2wOrig = {provider: p2w.provider, kind: p2w.kind, model: p2w.model};
+    p2w.provider = "claude"; p2w.kind = "claude"; p2w.model = "claude-opus-5-5-thinking";
     const sw = await evalJs(`(async () => {
       const a = S.agents.find(x => x.name === "worker");
-      const orig = {provider: a.provider, kind: a.kind, model: a.model};
       a.provider = "claude"; a.kind = "claude"; a.model = "claude-opus-5-5-thinking";
       await openModel("worker");
       const s = document.getElementById("mModelSel"), inp = document.getElementById("mModel");
@@ -838,34 +840,52 @@ async function main() {
       const actDefault = (await (await fetch("/api/_acts")).json()).slice(-1)[0];
       await openModel("worker");
       const mP = document.getElementById("mProv"), ms = document.getElementById("mModelSel");
+      const claudeProvs = [...mP.options].map(o => o.value);
       mP.value = "deepseek"; mP.dispatchEvent(new Event("change"));
-      const ds = {opts: [...ms.options].map(o => o.value), value: ms.value};
-      mP.value = "codex"; mP.dispatchEvent(new Event("change"));
-      const cx = {opts: [...ms.options].map(o => o.value), groups: ms.querySelectorAll("optgroup").length, value: ms.value};
-      mP.value = "agy"; mP.dispatchEvent(new Event("change"));
+      const ds = {opts: [...ms.options].map(o => o.value), value: ms.value, hasAgy: claudeProvs.includes("agy"), hasCodex: claudeProvs.includes("codex")};
+      document.getElementById("dModel").close();
+      return {cur, manVis, actManual, actDefault, ds};
+    })()`);
+    p2w.provider = "codex"; p2w.kind = "codex"; p2w.model = "gpt-6.3-astra";
+    sw.cx = await evalJs(`(async () => {
+      const a = S.agents.find(x => x.name === "worker");
+      a.provider = "codex"; a.kind = "codex"; a.model = "gpt-6.3-astra";
+      await openModel("worker");
+      const ms = document.getElementById("mModelSel");
+      const out = {opts: [...ms.options].map(o => o.value), groups: ms.querySelectorAll("optgroup").length, value: ms.value};
+      document.getElementById("dModel").close();
+      return out;
+    })()`);
+    p2w.provider = "agy"; p2w.kind = "agy"; p2w.model = "";
+    sw.agy = await evalJs(`(async () => {
+      const a = S.agents.find(x => x.name === "worker");
+      a.provider = "agy"; a.kind = "agy"; a.model = "";
+      await openModel("worker");
       await new Promise(r => setTimeout(r, 200));
-      const agy = {groups: [...ms.querySelectorAll("optgroup")].map(g => [g.label, [...g.children].map(o => o.value)]),
+      const ms = document.getElementById("mModelSel");
+      const out = {groups: [...ms.querySelectorAll("optgroup")].map(g => [g.label, [...g.children].map(o => o.value)]),
         value: ms.value, display: ms.style.display, refreshVis: document.getElementById("mRefresh").style.display};
       document.getElementById("mRefresh").click();
       await new Promise(r => setTimeout(r, 200));
       document.getElementById("dModel").close();
-      a.provider = orig.provider; a.kind = orig.kind; a.model = orig.model;
-      return {cur, manVis, actManual, actDefault, ds, cx, agy};
+      return out;
     })()`);
+    Object.assign(p2w, p2wOrig);
+    await evalJs(`Object.assign(S.agents.find(x => x.name === "worker"), ${JSON.stringify(p2wOrig)})`);
     check(sw.cur.prov === "claude" && sw.cur.value === "claude-opus-5-5-thinking" && sw.cur.display !== "none" && sw.cur.inpVis === "none" &&
       sw.cur.opts.some(([v, t]) => v === "claude-opus-5-5-thinking" && t === "claude-opus-5-5-thinking（当前）") &&
       !sw.cur.cand && !sw.cur.mlist && sw.manVis !== "none" &&
       sw.actManual.act === "model_switch" && sw.actManual.name === "worker" && sw.actManual.provider === "claude" && sw.actManual.model === "custom-switch-model" &&
       sw.actDefault.act === "model_switch" && sw.actDefault.model === "" &&
-      sw.ds.opts.includes("deepseek-chat") && !sw.ds.opts.includes("claude-opus-5-6") && sw.ds.value === "" &&
-      sw.cx.groups === 0 && codexIds.length >= 9 && codexIds.every(id => sw.cx.opts.includes(id)) && sw.cx.value === "" &&
+      sw.ds.opts.includes("deepseek-chat") && !sw.ds.opts.includes("claude-opus-5-6") && sw.ds.value === "" && !sw.ds.hasAgy && !sw.ds.hasCodex &&
+      sw.cx.groups === 0 && codexIds.length >= 9 && codexIds.every(id => sw.cx.opts.includes(id)) && sw.cx.value === "gpt-6.3-astra" &&
       sw.agy.display !== "none" && sw.agy.value === "" && sw.agy.refreshVis === "inline-block" &&
       JSON.stringify(sw.agy.groups) === JSON.stringify([["gemini", ["gemini-pro-orchestrator"]], ["claude", ["claude-opus-5-5-thinking"]]]) &&
       AGY_MODEL_QUERIES.some(q => q.includes("refresh=1")),
       "切模型弹窗：合并为单一下拉（无 mCandidates）；当前模型不在列表时保留显示；手动/默认提交值一致；换厂商 codex 列全、agy 分组，刷新按钮才强制刷新",
       JSON.stringify({sw, AGY_MODEL_QUERIES}));
 
-    // 4) 首次向导：总管模型也是 select，手动填写、换厂商清旧值并变列表、codex 列全、agy 分组，提交给 project_new 的 boss_model 与手填一致
+    // 4) 首次向导（#194：只建一个项目+总管）：总管模型也是 select，手动填写、换厂商清旧值并变列表、codex 列全、agy 分组，提交给 project_new 的 boss_model 与手填一致
     QUICK_ITEMS = [
       {id: "claude", name: "Claude", kind: "account", installed: true, logged_in: true, available: true, has_key: false, note: "已登录，可直接用"},
       {id: "ollama", name: "Ollama", kind: "account", installed: true, logged_in: true, available: true, has_key: false, note: "本地服务可用"},
@@ -920,7 +940,7 @@ async function main() {
       JSON.stringify(wiz));
     TEAMS = []; QUICK_ITEMS = [];
 
-    // 新任务弹窗：产出目录 / 建议模型改为下拉，默认折叠在“更多选项”
+    // #177 新任务弹窗：产出目录 / 建议模型改为下拉，默认折叠在“更多选项”
     const LONG_OUT = path.join(SAFE_BASE, "very/deep/path/for/output/artifacts/2026");
     const qBeforeTask = AGY_MODEL_QUERIES.length;
     const t1 = await evalJs(`(async () => {

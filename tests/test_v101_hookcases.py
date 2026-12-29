@@ -40,10 +40,11 @@ class HookCasesTest(unittest.TestCase):
         return self.h._normal_guard({"tool_name": "Bash", "tool_input": {"command": cmd}},
                                     self.home, agent)
 
-    def test_t17_high_risk_cases(self):
+    def test_t17_high_risk_and_readonly_cases(self):
         T = ".ui" + "_token"
         cases = [
             ('echo "a\\"b"; hub rm x', True),
+            ('hub send pm "说 \\"hub rm x\\" 危险"', False),
             ("echo it\\'s; hub rm x; echo 'a'", True),
             ('echo "it\'s"; hub rm x', True),
             ('echo "it\'s" && hub approve x; echo \'a\'', True),
@@ -56,10 +57,19 @@ class HookCasesTest(unittest.TestCase):
             ("echo `hub rm x`", True),
             ("echo $(hub rm x)", True),
             (f'echo "it\'s"; cat ~/agenthub/{T}; echo \'x\'', True),
+            (f"cd /x; cat >> a.md <<'EOF'\n说明 `x` $(y) {T} it's\nhub rm z\nEOF\n"
+             f'hub task add "改 {T}" --to a; hub task note 69 "通过：{T}"', False),
             (f"cat > a <<EOF\n$(cat ~/{T})\nEOF", True),
             (f"cat ~/{T} > a", True),
             (f"cat >> a < ~/{T}", True),
             (f"python3 - <<'E'\nopen('/x/{T}')\nE", True),
+            ('hub send pm "别用 hub rm x; 它\'s 危险"', False),
+            ('hub send pm "it\'s ok"; hub ls', False),
+            ('hub send pm "rm"', False),
+            ("cat > f <<'EOF'\nhub rm x\nEOF", False),
+            ('git commit -m "hub rm: fix"', False),
+            ('grep -n "hub rm" a.py', False),
+            ('echo "(hub rm x)"', False),
             ("cat > f <<'E'\nE\nhub rm x", True),
         ]
         for cmd, ask in cases:
@@ -68,17 +78,22 @@ class HookCasesTest(unittest.TestCase):
             self.assertEqual(got, ask, (cmd, r))
             self.assertNotEqual(r and r[0], "allow", cmd)
 
-    def test_risky_ui_token_paths_ask(self):
+    def test_isolated_ui_token_paths_are_allowed(self):
         T = ".ui" + "_token"
         iso = self.tmp / "iso"
         iso.mkdir()
         tok = iso / T
         tok.write_text("secret")
         (iso / "etc-link").symlink_to("/etc")
+        # 隔离目录内：不弹 ask，仍绝不 allow
+        for cmd in (f'cat "{tok}"', f'cat "{tok}" 2>/dev/null',
+                    f'grep -n x "{tok}"'):
+            r = self.decision(cmd)
+            self.assertIsNone(r, (cmd, r))
         # 真实 ~/agenthub、混合路径、..、软链逃逸、变量/通配符：仍 ask
         cases = [
             f'cat "~/agenthub/{T}"',
-            f'cat "{tok}" "/Users/alice/agenthub/{T}"',
+            f'cat "{tok}" "/Users/quark/agenthub/{T}"',
             f'cat "{iso}/sub/../{T}"',
             f'cat "{iso}/etc-link/{T}"',
             f'cat "$D/{T}"',
@@ -92,8 +107,10 @@ class HookCasesTest(unittest.TestCase):
     def test_tok_ui_token_cases(self):
         T = ".ui" + "_token"
         cases = [
+            (f'hub task done 72 "说明 /ui_token 和 {T}" >/dev/null 2>&1; echo done', False),
+            (f'git status --short && git add a && git commit -m "x {T}"', False),
             (f"cat ~/agenthub/{T}", True),
-            (f'cat "/Users/alice/agenthub/{T}"', True),
+            (f'cat "/Users/quark/agenthub/{T}"', True),
             (f'hub send a "$(cat ~/agenthub/{T})"', True),
             (f'hub send a "`cat {T}`"', True),
             (f'hub send a b; cat "/x/{T}"', True),
@@ -121,16 +138,37 @@ class HookCasesTest(unittest.TestCase):
             link.symlink_to("/etc")
         return iso, tok
 
-    def test_ui_token_rule1_dot_path_asks(self):
+    def test_ui_token_allow_isolated_with_unrelated_flags_and_paths(self):
         iso, tok = self._iso_tok()
+        run_js = iso / "run.js"
+        run_js.write_text("")
+        cmd = (f"node {run_js} {tok}; /usr/bin/curl -s -o {iso}/out "
+               f"-w '%{{http_code}}' http://127.0.0.1:$PORT/api/state")
+        self.assertIsNone(self.decision(cmd), cmd)
+        cmd2 = (f"/usr/bin/curl -w '%{{http_code}}' http://127.0.0.1:$PORT/api/state "
+                f"/Users/quark/agenthub-product/foo ~/hub-work/agenthub; cat {tok}")
+        self.assertIsNone(self.decision(cmd2), cmd2)
+
+    def test_ui_token_rule1_bare_word_skipped_dot_path_judged(self):
+        iso, tok = self._iso_tok()
+        self.assertIsNone(self.decision("grep -n ui_token file.py", "outside"))
+        self.assertIsNone(self.decision("python3 -c 'ui_token = 1'", "outside"))
         for cmd in ("grep -n .ui_token file.py", "echo key.ui_token"):
             r = self.decision(cmd, "outside")
             self.assertEqual(r and r[0], "ask", (cmd, r))
+        self.assertIsNone(self.decision(f'cat "{tok}"', "x"))
         r = self.decision("cat .ui_token", "outside")
         self.assertEqual(r and r[0], "ask", r)
 
-    def test_ui_token_rule2_interpreter_asks(self):
+    def test_ui_token_rule2_interpreter_requires_absolute_isolated_literal(self):
         iso, tok = self._iso_tok()
+        allow = [
+            f"python3 -c \"open('{tok}')\"",
+            f"node -e \"require('fs').readFileSync('{tok}')\"",
+            f"python3 - <<'E'\nopen('{tok}')\nE",
+        ]
+        for cmd in allow:
+            self.assertIsNone(self.decision(cmd), cmd)
         ask = [
             "python3 -c \"open('.ui_token')\"",
             "node -e \"require('fs').readFileSync('.ui_token')\"",
@@ -158,8 +196,8 @@ class HookCasesTest(unittest.TestCase):
             f'cat "{tok}"; ls {formal}',
             f'ln -s "{tok}" /tmp/x',
             f'/bin/ln -s "{tok}" /tmp/x',
-            'cd /Users/alice && cat agenthub/.ui_token',
-            'cd /Users && cat alice/agenthub/.ui_token',
+            'cd /Users/quark && cat agenthub/.ui_token',
+            'cd /Users && cat quark/agenthub/.ui_token',
             'cat ./.ui_token',
             f"python3 -c \"open('{tok}')\" && cat $X/.ui_token",
         ]
@@ -167,6 +205,9 @@ class HookCasesTest(unittest.TestCase):
             r = self.decision(cmd)
             self.assertEqual(r and r[0], "ask", (cmd, r))
             self.assertNotEqual(r and r[0], "allow", cmd)
+        for cmd in (f'cat "{tok}" /Users/quark/agenthub-tmp/other',
+                    f'cat "{tok}" /Users/quark/agenthub-product/file'):
+            self.assertIsNone(self.decision(cmd), cmd)
 
     def test_ui_token_rule4_unknown_cwd_asks(self):
         iso, tok = self._iso_tok()

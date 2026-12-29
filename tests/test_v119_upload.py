@@ -165,7 +165,7 @@ class UploadTest(unittest.TestCase):
 
     def test_images_support_metadata(self):
         self.assertIs(self.ui._images_support("claude", self.ui.provider_config("claude")), True)
-        self.assertIs(self.ui._images_support("agy", self.ui.provider_config("agy")), False)
+        self.assertIs(self.ui._images_support("agy", self.ui.provider_config("agy")), True)
         self.assertEqual(self.ui._images_support("codex", {}), True)
 
     def test_rejects_symlink_project_dir_and_attachment_root(self):

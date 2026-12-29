@@ -1,4 +1,4 @@
-// 点文件路径的小菜单：项数、键盘、Esc、点别处、拖选、窄屏。假 API，不打开任何程序或访达。
+// #310 点文件路径的小菜单：项数、键盘、Esc、点别处、拖选、窄屏。假 API，不打开任何程序或访达。
 const fs = require("fs");
 const http = require("http");
 const path = require("path");

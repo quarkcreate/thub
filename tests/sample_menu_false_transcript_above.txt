@@ -1,0 +1,9 @@
+⏺ Claude output
+
+  ❯ How you use Claude here     ‹ Mixed ›
+
+    Also scan shell history     on
+
+    Also scan your other repos  off
+
+  ↑/↓ to navigate · space to toggle · enter to confirm · esc to cancel

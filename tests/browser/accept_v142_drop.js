@@ -1,4 +1,4 @@
-// 拖文件的前端。拖放是脚本造的（CDP 送真实磁盘文件，或页面里造 DataTransfer），不等于人从访达拖。
+// #317 拖文件的前端。拖放是脚本造的（CDP 送真实磁盘文件，或页面里造 DataTransfer），不等于人从访达拖。
 // 会话状态、发送是假接口；设了 DROP_BACKEND 时，查找和复制三个接口转给真的 ui.py（mdfind 由调用方换成替身）。
 const fs = require("fs");
 const http = require("http");
@@ -569,7 +569,9 @@ async function main() {
     await dragFiles([dir, huge, make("z.sh")]);
     await idle();
     const all = await note();
-    check(all === "文件夹“资料 夹”没加进来：没找到它的位置；“大.bin”没加进来：超过 20MB，没有复制；“z.sh”没加进来：可执行文件和脚本不复制" + HOW
+    const separate = await evalJs('(()=>{const rows=[...document.querySelectorAll("#inputImgHint .attachfail > span")];' +
+      'return rows.length===3 && rows.every((r,i)=>!i || r.getBoundingClientRect().top >= rows[i-1].getBoundingClientRect().bottom-1)})()');
+    check(separate && all === "文件夹“资料 夹”没加进来：没找到它的位置；“大.bin”没加进来：超过 20MB，没有复制；“z.sh”没加进来：可执行文件和脚本不复制" + HOW
       && all.split("Option+Command+C").length === 2, "拷路径的办法一批只写一遍", all);
     await evalJs(`toast("消息已送达"); syncDrafts(); true`);
     await sleep(100);

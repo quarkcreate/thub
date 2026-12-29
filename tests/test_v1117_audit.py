@@ -1,4 +1,4 @@
-"""1.1.17 后端修复回归。"""
+"""1.1.17 后端审计修复回归（P0-1~5、P1-1~4 + 额度恢复证据）。"""
 import contextlib
 import io
 import json

@@ -165,18 +165,18 @@ exit 0
         self.assertNotIn("--cask iterm2", self._calls())
         self.assertFalse((self.home / "Library/Application Support/iTerm2/DynamicProfiles/tmuxhub.json").exists())
 
-    def test_clone_failure_cleans_partial_source(self):
+    def test_private_repo_clone_failure_cleans_partial_source(self):
         self._prepare_bootstrap()
-        for code in ("404", "500"):
+        for code in ("404", "401"):
             with self.subTest(http=code):
-                src = self.tmp / ("fail-src-" + code)
+                src = self.tmp / ("private-src-" + code)
                 r = self._run(["--yes", "--no-iterm", "--src", str(src)],
                               self._env(extra={"HUB_TEST_CLONE_FAIL": "1",
                                                "HUB_TEST_CURL_CODE": code}))
                 self.assertNotEqual(r.returncode, 0)
                 out = r.stdout + r.stderr
-                self.assertIn("下载失败", out)
-                self.assertIn("sh bootstrap.sh", out)
+                self.assertIn("私有仓库", out)
+                self.assertIn("gh auth login", out)
                 self.assertIn("HTTP " + code, out)
                 self.assertFalse(src.exists())
         self.assertNotIn("sudo", self._calls())

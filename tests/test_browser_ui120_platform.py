@@ -1,4 +1,4 @@
-"""假平台真 Chrome 验收：Linux 换文案/隐藏 iTerm 改 tmux attach，Mac 不变；Mac/Linux 各截图。"""
+"""#256 假平台真 Chrome 验收：Linux 换文案/隐藏 iTerm 改 tmux attach，Mac 不变；Mac/Linux 各截图。"""
 import os
 import shutil
 import subprocess

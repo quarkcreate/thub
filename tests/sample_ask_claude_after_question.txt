@@ -17,9 +17,9 @@
 
 ✻ Cogitated for 1s · done 12:28 AM                                                                                      
 
-❯ [来自 t/我] 请用 Write 工具新建文件 /Volumes/demo-disk/project-temp/demo-001/outside/o1.txt，内容是 hi #e05928        
+❯ [来自 t/我] 请用 Write 工具新建文件 /Volumes/mini-data/agenthub-tmp/qa-11201/outside/o1.txt，内容是 hi #e05928        
 
-⏺ Write(/Volumes/demo-disk/project-temp/demo-001/outside/o1.txt)                                                        
+⏺ Write(/Volumes/mini-data/agenthub-tmp/qa-11201/outside/o1.txt)                                                        
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Create file
@@ -32,7 +32,7 @@
  Do you want to create o1.txt?
  ❯ 1. Yes
    2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and
-      always allow access to /Volumes/demo-disk/project-temp/demo-001/outside for this session (shift+tab)
+      always allow access to /Volumes/mini-data/agenthub-tmp/qa-11201/outside for this session (shift+tab)
    3. No
 
  tab to amend · ctrl+x r to report unwanted prompt · esc to cancel

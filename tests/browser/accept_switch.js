@@ -1,8 +1,8 @@
-// 真实浏览器验收：切换会话/项目时不得残留上一个画面。
+// 真实浏览器验收（#93 第31条）：切换会话/项目时不得残留上一个画面。
 //
 // 做法：Node 起一个只服务 ui.html 的本地假 API（故意让旧会话的 /api/screen
 // 晚 1.4 秒返回），再用无头 Chrome + CDP 真实点击、真实导航。这样能稳定复现
-// “旧请求晚到覆盖新画面”，不依赖 tmux/本机数据，也不会碰正在使用的面板。
+// “旧请求晚到覆盖新画面”，不依赖 tmux/本机数据，也不会碰生产面板。
 //
 // 运行：node tests/browser/accept_switch.js
 // 需要：node >= 22（内置 WebSocket/fetch）、本机 Google Chrome。
@@ -14,7 +14,7 @@ const {spawn} = require("child_process");
 
 const ROOT = path.resolve(__dirname, "../..");
 const HTML = require("./_test_env").panelHtml();
-// 与 hub provider ls --json 一致——把真实 providers.json 的厂商条目原样透传（加 has_key）
+// #172：与 hub provider ls --json 一致——把真实 providers.json 的厂商条目原样透传（加 has_key）
 const PROVIDERS = (() => {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "providers.json"), "utf8"));
   return Object.entries(cfg).filter(([, p]) => p && typeof p === "object" && p.kind)
@@ -100,7 +100,7 @@ const SIDEBAR_PROJECTS = [
             Object.assign(chatAgent("asker", "opus"), {st: "ask"})]}
 ];
 const ACTS = [];
-// 1.1.17 回归用的可调夹具开关
+// 1.1.17 审计回归用的可调夹具开关
 let STATE_DELAY = {};    // project -> ms（/api/state 延迟，测切项目后旧响应不覆盖）
 let FORCE_STATUS = 0;    // 403/500：让 state/sidebar/pending/projects 返回该状态码
 let QUICK_DELAY = 0;     // /api/quickconnect 延迟
@@ -657,6 +657,22 @@ async function main() {
     await evalJs(`location.hash = "#/p/p2"; true`);
     await waitJs(`S.project === "p2"`, "附件检查回 p2");
 
+    // 登记顺序里总管不在第一个时，从大总管页进项目也要停在总管上（1.4.4）
+    const p1order = STATES.p1.agents.slice();
+    STATES.p1.agents = [p1order[1], p1order[2], p1order[0]];
+    await evalJs(`location.hash = "#/"; true`);
+    await waitJs(`HOME_VIEW === true`, "默认会话检查先到大总管页");
+    await evalJs(`location.hash = "#/p/p1"; true`);
+    await waitJs(`!HOME_VIEW && S.project === "p1" && !!document.querySelector("#tabs .tab.sel")`, "默认会话检查进 p1");
+    const landed = await evalJs(`({sel, raw: S.agents[0].name,
+      firstTab: document.querySelector("#tabs .tab").dataset.name,
+      selTab: document.querySelector("#tabs .tab.sel").dataset.name})`);
+    check(landed.raw === "other" && landed.sel === "worker" && landed.firstTab === "worker" && landed.selTab === "worker",
+      "进项目默认停在总管，不是登记最早的会话", JSON.stringify(landed));
+    STATES.p1.agents = p1order;
+    await evalJs(`location.hash = "#/p/p2"; true`);
+    await waitJs(`S.project === "p2"`, "默认会话检查回 p2");
+
     // 10) 会话标签条 + 显示名（label）：渲染/点击/右键改名/校验/同步/横滚
     SCREENS["p1:worker"].delay = 30;
     await evalJs(`location.hash = "#/p/p1"`);
@@ -741,7 +757,7 @@ async function main() {
       e.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true})); })()`);
     await waitJs(`!document.getElementById("dLabel").open`, "20 字中文显示名保存");
     await sleep(250);
-    await cmd("Emulation.setDeviceMetricsOverride", {width: 520, height: 800, deviceScaleFactor: 1, mobile: false});
+    await cmd("Emulation.setDeviceMetricsOverride", {width: 390, height: 800, deviceScaleFactor: 1, mobile: false});
     await sleep(150);
     const narrow = await evalJs(`(() => { const t = document.getElementById("tabs");
       return {sw: t.scrollWidth, cw: t.clientWidth, body: document.body.scrollWidth,

@@ -61,6 +61,7 @@ LA_DIR_SET=0
 RENDER=1
 REGISTER=1
 SKIP_OPEN=0
+APPS=auto
 HOME_MISMATCH=0
 NO_BACKEND=0
 SYSTEMD_REG_FAILED=0
@@ -139,12 +140,62 @@ while [ $# -gt 0 ]; do
     --no-register) REGISTER=0; shift;;
     --migrate-legacy) MIGRATE_FROM="$2"; MIGRATE_NAME="$3"; shift 3;;
     --skip-open) SKIP_OPEN=1; shift;;
+    --apps-only) APPS=only; shift;;
+    --no-apps) APPS=no; shift;;
     -h|--help) usage; exit 0;;
     *) say "未知参数：$1" "Unknown option: $1" >&2; usage; exit 2;;
   esac
 done
 
 L=$(pick_lang)  # --root 可能换了目录，按那份安装的设置再认一次
+
+# macOS：在 ~/Applications 生成“TmuxHub”（打开面板）和“重启 TmuxHub”（重启面板和投递器）两个小应用。
+# Launchpad / Spotlight 能搜到；不碰 tmux 和会话。
+make_apps() {
+  [ "$UNAME_S" = Darwin ] || return 0
+  command -v osacompile >/dev/null 2>&1 || { say "提示：没有 osacompile，跳过生成应用" "Note: osacompile not found; skipping app creation"; return 0; }
+  _svc="${SVC:-tmuxhub}"
+  if [ -z "${SVC:-}" ] && [ -f "$LA_DIR/local.agenthub-ui.plist" ] && [ ! -f "$LA_DIR/local.tmuxhub-ui.plist" ]; then
+    _svc=agenthub
+  fi
+  APP_DIR="${HUB_APPS_DIR:-$HOME/Applications}"
+  mkdir -p "$APP_DIR" || return 0
+  _as=$(mktemp "${TMPDIR:-/tmp}/tmuxhub-app-XXXXXX") || return 0
+  cat > "$_as" <<EOF
+on run
+  set hubRoot to "$ROOT"
+  set sh to "export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin; launchctl kickstart gui/\$(id -u)/local.$_svc-ui >/dev/null 2>&1; sleep 1; env -u HUB_HOME -u HUB_PROJECT TMUXHUB_ROOT=" & quoted form of hubRoot & " AGENTHUB_ROOT=" & quoted form of hubRoot & " " & quoted form of (hubRoot & "/hub") & " web >/dev/null 2>&1"
+  try
+    do shell script sh
+  on error errMsg
+    display dialog "打开 TmuxHub 失败：" & errMsg buttons {"好"} default button 1 with icon caution
+  end try
+end run
+EOF
+  rm -rf "$APP_DIR/TmuxHub.app"
+  osacompile -o "$APP_DIR/TmuxHub.app" "$_as" >/dev/null 2>&1 || say "提示：生成 TmuxHub.app 失败" "Note: could not create TmuxHub.app"
+  cat > "$_as" <<EOF
+on run
+  set hubRoot to "$ROOT"
+  set sh to "export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin; U=\$(id -u); launchctl kickstart -k gui/\$U/local.$_svc-ui >/dev/null 2>&1; launchctl kickstart -k gui/\$U/local.$_svc-deliverd >/dev/null 2>&1; sleep 2; env -u HUB_HOME -u HUB_PROJECT TMUXHUB_ROOT=" & quoted form of hubRoot & " AGENTHUB_ROOT=" & quoted form of hubRoot & " " & quoted form of (hubRoot & "/hub") & " web >/dev/null 2>&1"
+  try
+    do shell script sh
+    display notification "面板和投递器已重启，会话不受影响" with title "TmuxHub"
+  on error errMsg
+    display dialog "重启 TmuxHub 失败：" & errMsg buttons {"好"} default button 1 with icon caution
+  end try
+end run
+EOF
+  rm -rf "$APP_DIR/重启 TmuxHub.app"
+  osacompile -o "$APP_DIR/重启 TmuxHub.app" "$_as" >/dev/null 2>&1 || say "提示：生成 重启 TmuxHub.app 失败" "Note: could not create the restart app"
+  rm -f "$_as"
+  say "已生成应用：$APP_DIR/TmuxHub.app 和 重启 TmuxHub.app（Launchpad / Spotlight 可搜）" \
+    "Created apps: $APP_DIR/TmuxHub.app and the restart app (searchable in Launchpad / Spotlight)"
+}
+if [ "$APPS" = only ]; then
+  make_apps
+  exit 0
+fi
 # plist 模板是 XML：先做 XML 转义（& < >），再做 sed 替换串转义（\ & |），路径含 & 或 | 也不会渲染坏
 xml_escape() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 sed_escape() { printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'; }
@@ -854,6 +905,10 @@ if [ "$REGISTER" = 1 ] && command -v launchctl >/dev/null 2>&1; then
   say "已注册 launchd（面板 + 投递器/看门狗）" \
     "Registered with launchd (panel + Courier/Watchdog)"
 fi
+fi
+
+if [ "$APPS" = auto ] && [ "$RENDER" = 1 ] && [ "$REGISTER" = 1 ] && [ "$HOME_MISMATCH" = 0 ]; then
+  make_apps
 fi
 
 if [ "$REGISTER" = 1 ] && [ "$SKIP_OPEN" = 0 ]; then

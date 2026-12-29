@@ -116,14 +116,14 @@ class NormalGuardTest(unittest.TestCase):
             os.environ[k] = v
         self.wd = self.tmp / "work"
         # 外接盘临时区内的写入按 1.0.1 新规不弹；越界测试目标放在工作区外、非临时区
-        self.out = Path("/Users/alice/demo-app/agenthub-outside-test")
+        self.out = Path("/Users/quark/hub-work/agenthub-outside-test")
         self.wd.mkdir()
         (self.tmp / "projects.json").write_text(json.dumps(
             {"projects": {"p1": {"workdir": str(self.wd), "status": "active"}}}))
         (self.tmp / "agents.json").write_text(json.dumps(
             {"boss": "boss", "agents": {"boss": {"kind": "claude", "cwd": str(self.wd)},
                                         "w": {"kind": "claude", "cwd": str(self.wd)}}}))
-        (self.wd / "link_out").symlink_to("/Users/alice/demo-app/docs/outside.patch")
+        (self.wd / "link_out").symlink_to("/Users/quark/hub-work/agenthub-product/35-prod-ui-hotfix.patch")
         self.env = dict(os.environ, HUB_HOME=str(self.tmp), HUB_AGENT="w",
                         AGENTHUB_ROOT=str(self.tmp), HUB_PROJECT="p1")
 
@@ -136,7 +136,7 @@ class NormalGuardTest(unittest.TestCase):
 
     def test_edit_outside_and_symlink_escape_ask(self):
         self.assertEqual(self.decision("Edit", file_path=str(self.out / "secret.txt")), "ask")
-        self.assertEqual(self.decision("Write", file_path="/Users/alice/demo-app/agenthub-outside-test/x"), "ask")
+        self.assertEqual(self.decision("Write", file_path="/Users/quark/hub-work/agenthub-outside-test/x"), "ask")
         self.assertEqual(self.decision("Edit", file_path=str(self.wd / "link_out")), "ask")
         self.assertIsNone(self.decision("Edit", file_path=str(self.wd / "ok.txt")))
         self.assertIsNone(self.decision("Edit", file_path="/tmp/scratch.txt"))
@@ -185,7 +185,7 @@ class NormalGuardTest(unittest.TestCase):
             "hub project ls",
             "hub project show p1",
             "hub ls 2>&1",
-            "cd ~/demo-app/agenthub && hub task ls",
+            "cd ~/hub-work/agenthub && hub task ls",
         ]
         for cmd in replay:
             self.assertIsNone(self.decision("Bash", command=cmd), cmd)

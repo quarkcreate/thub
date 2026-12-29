@@ -1,4 +1,4 @@
-// 首页布局：大总管开着时，首页有确认框/原始屏幕，发送框始终在屏幕内；待确认区限高自己滚。
+// #241 S3 首页布局：大总管开着时，首页有确认框/原始屏幕，发送框始终在屏幕内；待确认区限高自己滚。
 // 假 API，不启动真 codex/agy；截图 900x640 项目弹框、1400x900 大总管弹框与原始屏幕打开。
 const fs = require("fs");
 const http = require("http");
@@ -72,7 +72,7 @@ function sidebarRow(p, cur) {
 }
 function pendingItems() {
   const out = [];
-  for (const pr of ["p1"]) for (const a of agentsFor(pr)) {  // 大总管有待确认卡片时横幅会收起，这里单独验大总管横幅
+  for (const pr of ["p1"]) for (const a of agentsFor(pr)) {  // 大总管有待确认卡片时横幅会收起（#275），这里单独验大总管横幅
     if (a.st !== "ask") continue;
     out.push({project: pr, name: a.name, kind: a.kind, label: "", ask_text: a.ask_text,
       ask_choice: a.ask_choice, ask_sig: a.ask_sig, ask_raw_sig: a.ask_raw_sig || "",
@@ -204,6 +204,7 @@ async function main() {
       throw new Error("等待超时：" + desc + " [" + JSON.stringify(dbg) + "]");
     };
     await waitJs(`HOME_VIEW === true && document.querySelectorAll("#pendingBox .pendcard").length >= 4 && !!document.getElementById("hqRow")`, "首页待确认就绪");
+    await evalJs('if (!document.getElementById("pendingFold").open) document.getElementById("pendingBrief").click(); true');
     const measure = async () => evalJs(`(() => {
       const rr = el => { if (!el) return null; const b = el.getBoundingClientRect(); return {t: b.top, b: b.bottom, l: b.left, r: b.right, w: b.width, h: b.height}; };
       const row = document.getElementById("hqRow"), inp = document.getElementById("hqInput"), btn = document.getElementById("hqSendBtn");
@@ -221,7 +222,7 @@ async function main() {
             return {t: b.textContent.trim(), seen: r.top >= 0 && r.bottom <= row.top + 1 && (m === b || b.contains(m))}; }) : []; })(),
         tagHit: (() => { const t = document.getElementById("hqRawTag"), b = document.getElementById("chiefPauseBtn"); if (!t || !b || t.style.display === "none") return false;
           const x = t.getBoundingClientRect(), y = b.getBoundingClientRect(); return y.width > 0 && x.top < y.bottom && x.bottom > y.top && x.left < y.right && x.right > y.left; })(),
-        pending: pR, pendingOverflow: cs(pend).overflowY, pendingMax: cs(pend).maxHeight,
+        pending: pR, pendingOverflow: cs(document.getElementById("pendingFold")).overflowY, pendingMax: cs(pend).maxHeight,
         pendingScrollable: !!pend && pend.scrollHeight > pend.clientHeight + 1,
         pendingTop: pend ? pend.scrollTop : 0,
         banner: bR, bannerOverflow: cs(ban).overflowY, bannerMax: cs(ban).maxHeight,
@@ -235,7 +236,7 @@ async function main() {
     const m1 = await measure();
     await shot("home-900x640-project-ask.png");
     check(m1.win === 900 && m1.h === 640 && m1.inputVisible && m1.btnVisible && m1.rowVisible &&
-      m1.scrollOverflow === "auto" && m1.actions.length >= 2 && m1.actions.every(a => a.seen) && !m1.tagHit,
+      m1.pendingOverflow === "auto" && m1.actions.length >= 2 && m1.actions.every(a => a.seen) && !m1.tagHit,
       "900x640 大总管开着、项目弹框：发送框和这张卡片的按钮都直接看得见", JSON.stringify(m1));
 
     // 2) 900x640 原始屏幕打开（待确认卡片里的原始屏幕）：发送框仍在屏幕内，待确认区自己滚

@@ -1,4 +1,4 @@
-"""测试环境：临时根来源、safe_rmtree 保护、Chrome 查找。"""
+"""#252 测试环境：临时根来源、safe_rmtree 保护、Chrome 查找。"""
 import json
 import os
 import shutil
@@ -26,24 +26,20 @@ class TestBaseSelectionTest(unittest.TestCase):
             os.environ["HUB_TEST_BASE"] = self.old_base
 
     def test_which_base(self):
-        chosen, other = (self.tmp / n for n in ("chosen", "other"))
-        for d in (chosen, other):
+        chosen, disk, other = (self.tmp / n for n in ("chosen", "disk", "other"))
+        for d in (chosen, disk, other):
             d.mkdir()
-        pick = lambda env, mac: tmpbase.choose(env, mac, other)
-        self.assertEqual(pick(str(chosen), True), chosen.resolve())
-        self.assertEqual(pick("", False), other.resolve())
-        with self.assertRaises(SystemExit):  # Mac 上没指定：直接说，不悄悄选一个
-            pick("", True)
+        pick = lambda env, mac, mac_base: tmpbase.choose(env, mac, mac_base, other)
+        self.assertEqual(pick(str(chosen), True, disk), chosen.resolve())
+        self.assertEqual(pick("", True, disk), disk.resolve())
+        self.assertEqual(pick("", False, self.tmp / "none"), other.resolve())
+        with self.assertRaises(SystemExit):  # Mac 上没插那块盘：直接说，不悄悄用 /tmp
+            pick("", True, self.tmp / "none")
 
     def test_dangerous_base_refused_everywhere(self):
         home = Path.home()
-        backup = self.tmp / "data" / "backup"
-        backup.mkdir(parents=True)
-        patcher = mock.patch.dict(os.environ, {"HUB_REAL_BACKUP_DIR": str(backup)})
-        patcher.start()
-        self.addCleanup(patcher.stop)
         bad = ["/", "//", "/tmp", str(home), str(home.parent), str(home / "agenthub"), str(home / "tmuxhub"),
-               str(backup.parent), str(backup), str(util.ROOT), str(util.ROOT / "tests")]
+               "/Volumes/mini-data", "/Volumes/mini-data/backup", str(util.ROOT), str(util.ROOT / "tests")]
         for b in bad:
             with self.subTest(b), self.assertRaises(SystemExit):
                 tmpbase.check(b)

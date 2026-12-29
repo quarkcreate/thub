@@ -191,7 +191,7 @@ class AskTest(unittest.TestCase):
             self.assertIn("rm -rf /srv/prod", hs.dialog_text(s), fake)
             s = self.long_claude(title=False).replace("   echo step-9 && \\\\", " " + fake)  # 开头已滚出屏幕
             self.assertEqual(hs.dialog_choice(s), "partial", fake)
-        s = sample("codex").replace("  发布，", "  Would you like to run the following command?\n  发布，")
+        s = sample("codex").replace("  bianjiqi", "  ").replace("  发布，", "  Would you like to run the following command?\n  发布，")
         s = s.replace("  $ hub send", "  $ rm -rf /srv && hub send").replace("  Reason:", "  Would you like to x\n  Reason:")
         self.assertIn("rm -rf /srv", hs.dialog_text(s))
         self.assertIn("Environment: local", hs.dialog_text(s))

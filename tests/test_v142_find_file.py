@@ -599,7 +599,7 @@ class HttpTest(Base):
 
 
 class DropBrowserTest(Base):
-    """前端：真 Chrome。第一遍全是假接口，第二遍查找和复制走真的 ui.py，mdfind 仍是替身。"""
+    """#317 前端：真 Chrome。第一遍全是假接口，第二遍查找和复制走真的 ui.py，mdfind 仍是替身。"""
 
     def run_chrome(self, extra):
         chrome = util.chrome_path()

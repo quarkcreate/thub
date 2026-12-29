@@ -1,4 +1,4 @@
-"""项目页 iTerm 窗口未打开提示（后端判定）：
+"""#231 项目页 iTerm 窗口未打开提示（后端判定）：
 tmux list-clients 一次列全部 session、几秒缓存；有客户端/没客户端/别的项目有/命令失败/没装 iTerm/会话没起来。"""
 import json
 import os

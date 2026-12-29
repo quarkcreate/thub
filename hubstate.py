@@ -129,7 +129,7 @@ BUSY_STATUS = re.compile(
     r"\s*\([^)]*(?:esc to interrupt|↓\s*[\d.,]+k?\s*tokens|\d+\s*[hms])[^)]*\)|"
     r"…\s*\([^)]*(?:esc to interrupt|↓\s*[\d.,]+k?\s*tokens|\d+\s*[hms])[^)]*\))", re.I)
 ASK_ACTIVE_HINT = re.compile(
-    r"^\s*(?:Do you want\b|Do you trust\b|Would you like\b|(?:Press\s+)?Enter to (?:confirm|select)\b|"
+    r"^\s*(?:Do you want\b|Do you trust\b|Would you like\b|Run this command\?|(?:Press\s+)?Enter to (?:confirm|select)\b|"
     r"Confirm\b|Trust\b|Allow\b|Deny\b|Proceed\b|"
     r"是否(?:信任|继续|确认)|(?:信任|确定)(?:此|这个|该)?(?:工作)?文件夹|"
     r"确定(?:要|吗|？|\?)|继续(?:吗|？|\?)|请确认|"
@@ -141,7 +141,7 @@ QUOTA_RETRY_BLOCKED = 1800  # 同上，但额度报错还是屏幕上最后一�
 RECHECK_SECONDS = float(os.environ.get("HUB_STATE_RECHECK_SECONDS", "10"))  # ask/busy 多久后复核屏幕
 
 LABELS = {"busy": _t("忙"), "idle": _t("空闲"), "ask": _t("等你确认"), "quota": _t("额度用完"),
-          "off": _t("已退出"), "needs_login": _t("需要登录")}
+          "off": _t("已退出"), "needs_login": _t("需要登录"), "menu": _t("停在菜单上")}
 LOGIN_PATTERNS = {
     "agy": re.compile(
         r"^\s*(?:eligibility\s+token\s+expired\.\s*sign\s+in\s+to\s+continue\.?|"
@@ -252,7 +252,7 @@ def read_state_file(state_dir, name):
         return None
 
 
-# ---------- codex/agy 原始屏幕允许：窗口大小记录 ----------
+# ---------- #262 codex/agy 原始屏幕允许：窗口大小记录 ----------
 RAW_WATCH_MIN_WIDTH = 40
 RAW_WATCH_HOOKS = ("window-resized[8766]", "window-layout-changed[8766]")  # 改窗口大小；分屏、拖窗格
 # list-windows 里读计数用：窗口里只有一个窗格、两个钩子都还在才给出数字；分了屏（框可能被挡住）、
@@ -618,7 +618,7 @@ def dialog_region(text):
     return start, end, True
 
 
-# tmux 原样保留这几个字符，屏幕上还是一行，splitlines 却会切成几行：命令里塞一个就能伪造出顶线和标题
+# tmux 原样保留这几个字符，屏幕上还是一行，splitlines() 却会切成几行：命令里塞一个就能伪造出顶线和标题
 _FAKE_BREAKS = {ord(c): " " for c in "\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029"}
 
 
@@ -777,7 +777,7 @@ def raw_sig(text):
 class Msg(hubi18n.Text):
     """给人看的一句话，外加一个不随语言变的代号。程序只看代号判断成败，不看文字。
 
-    拼接、截取以后代号会丢，丢了就当没成功（approved 只认代号）。
+    拼接、截取以后代号会丢，丢了就当没成功（approved() 只认代号）。
     """
     code = ""
 
@@ -917,6 +917,97 @@ def active_dialog_lines(text, pattern=ASK_ACTIVE_HINT):
 
 def has_active_dialog(text, pattern=ASK_ACTIVE_HINT):
     return bool(active_dialog_lines(text, pattern))
+
+
+# ---------- 选择菜单 / 设置页（不是确认框，但在等人用键盘选） ----------
+_HINT_KEY = (r"(?:enter|return|esc|escape|space(?:bar)?|(?:shift\+)?tab|ctrl\+\w|arrows?(?: keys)?|"
+             r"[↑↓←→](?:\s*/?\s*[↑↓←→])?|[a-z0-9?])")
+_HINT_KEYS = _HINT_KEY + r"(?:\s*(?:/|\bor\b)\s*" + _HINT_KEY + r")*"
+_HINT_TO = re.compile(r"(?:press\s+)?(" + _HINT_KEYS + r")\s+to\s+[a-z][a-z0-9 '/+-]{0,40}", re.I)
+# codex 的写法没有 to：“enter session · esc back”
+_HINT_BARE = re.compile(r"(" + _HINT_KEYS + r")\s+(?:session|select|back|confirm|cancel|submit|toggle|close|exit|default)", re.I)
+_HINT_TYPE = re.compile(r"type to [a-z]+", re.I)
+_HINT_PICK = re.compile(r"\b(?:enter|return|space)|←\s*/?\s*→", re.I)
+_HINT_COMPOSING = re.compile(r"\b(?:send|submit|edit|newline|queue|interrupt|shortcuts)\b", re.I)  # 输入框自己的页脚，不是菜单
+_MENU_CURSOR = re.compile(r"^\s*[❯›](?:\s+\S|\s*$)")
+_MENU_SWITCH = re.compile(r"‹[^‹›]*›")
+_MENU_TRANSCRIPT = re.compile(r"^\s*[⏺●⎿•]")
+_MENU_RULE = re.compile(r"^\s*[─━▔]{10,}")
+_MENU_MORE = re.compile(r"^\s*[↑↓]\s*(?:\d+\s+more\b.*)?$")
+_MENU_PERMISSION = re.compile(r"^\s*(?:Do you want\b|Do you trust\b|Would you like\b|(?:Allow|Proceed)\b.*\?)", re.I)
+
+
+def _menu_footer(line):
+    parts = [p.strip() for p in re.split(r"\s+[·•]\s+", line.strip())]
+    pick = False
+    for p in parts:
+        m = _HINT_TO.fullmatch(p) or _HINT_BARE.fullmatch(p)
+        if not m and not _HINT_TYPE.fullmatch(p):
+            return False
+        pick = pick or bool(m and _HINT_PICK.search(m.group(1)))
+    return pick and not _HINT_COMPOSING.search(line) and (len(parts) > 1 or parts[0].lower().startswith("press "))
+
+
+def key_menu(text):
+    """屏幕底部正开着选择菜单时返回它的指纹（标题+页脚，光标移动不改变），否则返回 ""。
+
+    两条都要有：最后几行里是按键说明页脚；页脚上面有一行带光标（❯ ›）或 ‹ › 开关。
+    下面还有输入框、正在干活、引用/代码块里照抄的都不算。确认框（认得出选项、问卷、问“要不要允许”）
+    不是菜单，照旧按确认框处理。拿不准返回 ""。
+    """
+    lines = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text or "").splitlines()
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if not lines or composer_span(lines) or has_busy_status("\n".join(lines)) or has_active_dialog(
+            "\n".join(lines[-40:])) or question_dialog("\n".join(lines)):
+        return ""
+    live = {row for row, _ in _active_screen_rows("\n".join(lines))}
+    tail = [i for i in range(len(lines)) if lines[i].strip()][-3:]
+    foot = next((i for i in reversed(tail) if i in live and _menu_footer(lines[i])), None)
+    if foot is None or any(_MENU_CURSOR.match(l) or _MENU_RULE.match(l) for l in lines[foot + 1:]):
+        return ""
+    at = None
+    for i in range(foot - 1, max(-1, foot - 30), -1):
+        if _MENU_TRANSCRIPT.match(lines[i]):
+            break  # 再往上是聊天记录
+        if i in live and (_MENU_CURSOR.match(lines[i]) or _MENU_SWITCH.search(lines[i])):
+            at = i
+            break
+    if at is not None and re.match(r"^\s*[❯›]\s*$", lines[at]):
+        at = None  # 空提示符是输入框，不是菜单选项
+    if at is None:
+        return ""
+    start, end = at, at + 1
+    while start and lines[start - 1].strip() and not _MENU_RULE.match(lines[start - 1]):
+        start -= 1
+    while end < foot and lines[end].strip() and not _MENU_RULE.match(lines[end]):
+        end += 1
+    if sum(bool(_MENU_CURSOR.match(l)) for l in lines[start:end]) > 1:  # 每行都带光标的是引用
+        return ""
+    if any(_MENU_PERMISSION.match(l) for l in lines[max(0, start - 8):foot]):
+        return ""
+    # 只在明确的独立菜单标题处停止回溯。Codex 选择器上方可以保留旧对话。
+    numbered = re.match(r"^\s*[❯›]\s*\d+[.)]", lines[at])
+    title = None
+    for i in range(at - 1, -1, -1):
+        line = lines[i]
+        if _MENU_TRANSCRIPT.match(line):
+            return ""
+        if numbered and i < start and re.match(r"^\s*Select\s+\S", line, re.I):
+            title = line
+            break
+        if _MENU_RULE.match(line):
+            # 设置页外框下有独立标题；紧挨输入光标的横线是输入框。
+            title = next((l for l in lines[i + 1:start] if l.strip()), None)
+            if not title or any(_MENU_CURSOR.match(l) for l in lines[i + 1:start]):
+                return ""
+            break
+    if not title and any(_MENU_MORE.match(l) for l in lines[:foot]):
+        title = ""  # 无标题长菜单只认页脚，滚动会换掉所有可见项
+    if title is None:
+        title = "\n".join(_MENU_SWITCH.sub("", re.sub(r"^\s*[❯›]?\s*", "", l)).strip()
+                          for l in lines[start:end] if not _MENU_MORE.match(l))
+    return hashlib.sha1((" ".join(title.split()) + "\n" + lines[foot].strip()).encode()).hexdigest()[:16]
 
 
 def has_busy_status(text):
@@ -1063,6 +1154,21 @@ def _quota_stop_over(name, kind, text, state_dir, since, now):
 
 
 def detect(name, kind, alive, running, capture, quota_fn, state_dir, now=None):
+    """同 _detect_cli；屏幕上开着菜单时报 menu：不算空闲（消息不能往里贴），也不算等确认。
+    只看 _detect_cli 已经抓到的那一屏（钩子刚报过状态时本来就不抓，不为菜单多抓一次）。"""
+    seen = {}
+
+    def once(history):
+        if history not in seen:
+            seen[history] = capture(history)
+        return seen[history]
+    result = _detect_cli(name, kind, alive, running, once, quota_fn, state_dir, now)
+    if result[0] in ("idle", "busy", "ask") and key_menu(seen.get(0, "")):
+        return "menu", LABELS["menu"], "screen"
+    return result
+
+
+def _detect_cli(name, kind, alive, running, capture, quota_fn, state_dir, now=None):
     """返回 (state, label, source)。state ∈ busy/idle/ask/quota/off。
     capture(history:int)->屏幕文本；running=窗口里 CLI 是否在跑。"""
     now = now or time.time()

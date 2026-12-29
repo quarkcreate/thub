@@ -10,7 +10,6 @@ import time
 import unittest
 from pathlib import Path
 
-import tmpbase
 import util
 
 
@@ -37,39 +36,60 @@ class DefaultsIsolationTest(unittest.TestCase):
 
     def test_custom_root_defaults_inside_root(self):
         root = self.tmp / "iso"
+        data = self.tmp / "fake-data"
+        data.mkdir()
         cfg = self._load(root)
-        d = cfg.defaults()
+        d = cfg.defaults(data)
         self.assertEqual(d["tmp_dir"], str(root / "tmp"))
         self.assertEqual(d["backup_dir"], str(root / "backup"))
+        self.assertNotEqual(d["backup_dir"], str(data / "backup"))
 
     def test_env_overrides_custom_root(self):
         root = self.tmp / "iso"
+        data = self.tmp / "fake-data"
+        data.mkdir()
         os.environ["HUB_BACKUP_DIR"] = str(self.tmp / "b")
         os.environ["HUB_TMP_DIR"] = str(self.tmp / "t")
         cfg = self._load(root)
-        d = cfg.defaults()
+        d = cfg.defaults(data)
         self.assertEqual(d["backup_dir"], str(self.tmp / "b"))
         self.assertEqual(d["tmp_dir"], str(self.tmp / "t"))
 
-    def test_changed_home_stays_inside_install(self):
+    def test_install_root_with_data_disk_keeps_external_defaults(self):
+        home = self.tmp / "home"
+        root = home / "tmuxhub"
+        data = self.tmp / "fake-data"
+        data.mkdir()
+        cfg = self._load(root, home)
+        cfg._account_home = lambda: str(home)  # 当作账号真实的主目录
+        os.environ["HUB_HOME"] = str(root / "projects" / "demo")  # 会话里的正常用法
+        d = cfg.defaults(data)
+        self.assertEqual(d["backup_dir"], str(data / "backup"))
+        self.assertEqual(d["tmp_dir"], str(data / "agenthub-tmp"))
+
+    def test_changed_home_never_uses_the_data_disk(self):
         """只改 HOME 就装一份（当时没设 HUB_BACKUP_DIR）：默认目录要留在那份安装里。"""
         home = self.tmp / "home"
         root = home / "tmuxhub"
-        d = self._load(root, home).defaults()
+        data = self.tmp / "fake-data"
+        data.mkdir()
+        d = self._load(root, home).defaults(data)
         self.assertEqual(d["backup_dir"], str(root / "backup"))
         self.assertEqual(d["tmp_dir"], str(root / "tmp"))
 
-    def test_hub_home_elsewhere_stays_inside(self):
+    def test_hub_home_elsewhere_never_uses_the_data_disk(self):
         home = self.tmp / "home"
+        data = self.tmp / "fake-data"
+        data.mkdir()
         cfg = self._load(home / "tmuxhub", home)
         cfg._account_home = lambda: str(home)
         os.environ["HUB_HOME"] = str(self.tmp / "other")
-        d = cfg.defaults()
+        d = cfg.defaults(data)
         self.assertEqual(d["backup_dir"], str(self.tmp / "other" / "backup"))
         self.assertEqual(d["tmp_dir"], str(self.tmp / "other" / "tmp"))
 
     def test_real_process_with_changed_home_stays_inside(self):
-        """真起一个进程，不替换任何函数：不能指到真实备份目录。"""
+        """真起一个进程，不替换任何函数：这台机器插着外接盘也不能指过去。"""
         home = self.tmp / "home"
         home.mkdir()
         env = {k: v for k, v in os.environ.items()
@@ -79,19 +99,18 @@ class DefaultsIsolationTest(unittest.TestCase):
                            cwd=str(util.ROOT), env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         d = json.loads(r.stdout)
-        real_backup = str(tmpbase.real_backup() or "/nonexistent-real-backup")
+        real_backup = "/Volumes/mini-data/backup"  # 真实备份目录是固定的，不随测试目录变
         for k in ("backup_dir", "tmp_dir"):
             self.assertFalse(d[k].startswith(real_backup), d[k])
-        if d["backup_dir"]:
+        if d["backup_dir"]:  # 没插外接盘时默认不备份，留空
             self.assertEqual(d["backup_dir"], str((home / "tmuxhub" / "backup").resolve()))
 
-    def test_install_root_defaults_to_system_tmp_and_no_backup(self):
+    def test_install_root_without_data_disk_keeps_113_defaults(self):
         home = self.tmp / "home"
         root = home / "tmuxhub"
+        missing = self.tmp / "no-data-disk"
         cfg = self._load(root, home)
-        cfg._account_home = lambda: str(home)  # 当作账号真实的主目录
-        os.environ["HUB_HOME"] = str(root / "projects" / "demo")  # 会话里的正常用法
-        d = cfg.defaults()
+        d = cfg.defaults(missing)
         self.assertEqual(d["backup_dir"], "")
         self.assertEqual(d["tmp_dir"], tempfile.gettempdir())
 

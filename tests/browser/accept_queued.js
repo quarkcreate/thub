@@ -1,4 +1,4 @@
-// 排队消息看得见、能取消（真浏览器 + 后端真实返回格式）。
+// #190 排队消息看得见、能取消（真浏览器 + 后端真实返回格式）。
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
@@ -240,6 +240,7 @@ async function main() {
     await sleep(200);
 
     // 1) 会话页：输入框上方排队列表（第一行、悬停全文、纯文本、无内部编号、原因）
+    await evalJs('document.querySelector("#queuedBox summary").click(); true');
     const c1 = await evalJs(`(() => {
       const box = document.getElementById("queuedBox"), inp = document.getElementById("inputrow"), items = [...box.querySelectorAll(".qitem")];
       const br = box.getBoundingClientRect(), ir = inp.getBoundingClientRect();
@@ -395,10 +396,12 @@ async function main() {
       sel.value = "p1"; sel.dispatchEvent(new Event("change"));
       await new Promise(r => setTimeout(r, 650));   // p2 的旧结果 450 毫秒后才到：先等它到，再看有没有盖掉 p1
       await has("q2send");
+      document.querySelector("#hqQueuedBox details").open = true;
       const a = {ids: [...document.querySelectorAll("#hqQueuedBox .qitem")].map(x => x.dataset.id),
         text: document.getElementById("hqQueuedBox").innerText};
       sel.value = "p2"; sel.dispatchEvent(new Event("change"));
       await has("q3p2");
+      document.querySelector("#hqQueuedBox details").open = true;
       const b = {ids: [...document.querySelectorAll("#hqQueuedBox .qitem")].map(x => x.dataset.id),
         text: document.getElementById("hqQueuedBox").innerText};
       sel.value = "p1"; sel.dispatchEvent(new Event("change"));
@@ -426,6 +429,7 @@ async function main() {
     await evalJs(`loadQueued(); true`); await sleep(250);
     const c6a = await evalJs(`(() => {
       const box = document.getElementById("hqQueuedBox"), inp = document.getElementById("hqInput"), btn = document.getElementById("hqSendBtn");
+      box.querySelector("details").open = true;
       const ir = inp.getBoundingClientRect(), br = btn.getBoundingClientRect();
       return {n: box.querySelectorAll(".qitem").length, maxH: parseFloat(getComputedStyle(box).maxHeight),
         clientH: box.clientHeight, scrollH: box.scrollHeight,
@@ -439,6 +443,7 @@ async function main() {
     await waitJs(`document.querySelectorAll("#queuedBox .qitem").length === 24 && document.querySelector("#input").getBoundingClientRect().height > 0`, "项目页排队");
     const c6b = await evalJs(`(() => {
       const box = document.getElementById("queuedBox"), inp = document.getElementById("input"), btn = document.getElementById("inputSendBtn");
+      box.querySelector("details").open = true;
       const ir = inp.getBoundingClientRect(), br = btn.getBoundingClientRect();
       return {n: box.querySelectorAll(".qitem").length, maxH: parseFloat(getComputedStyle(box).maxHeight),
         clientH: box.clientHeight, scrollH: box.scrollHeight,
@@ -497,7 +502,7 @@ async function main() {
       const boss = ((HQ_STATE && HQ_STATE.agents) || []).find(x => x.boss); const oldSt = boss && boss.st; if (boss) boss.st = "ask";
       queuedTargetChanged(); QUEUED.html = ""; QUEUED.items = [{id: "k1", text: "等确认", status: "queued", status_label: "排队中"}, {id: "k2", text: "第二条", status: "queued", status_label: "排队中"}];
       const paused = chiefPaused(); renderQueued();
-      const box = document.getElementById("hqQueuedBox"), btn = box.querySelector(".qcancel"); btn.scrollIntoView({block: "center"});
+      const box = document.getElementById("hqQueuedBox"), btn = box.querySelector(".qcancel"); box.querySelector("details").open = true; btn.scrollIntoView({block: "center"});
       const r = btn.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
       const out = {h: box.getBoundingClientRect().height, hit: hit === btn, text: box.textContent, paused, boss: !!boss};
       pad.remove(); if (boss) boss.st = oldSt; refreshHome = realRefresh; loadQueued = realLoad; QUEUED.items = []; renderQueued();

@@ -1,6 +1,6 @@
 #!/bin/sh
 # 一条命令跑全部测试。无网络依赖：测试里用假 security / 假 curl / 假 CLI。
-# 安全：测试临时根按 HUB_TEST_BASE > /tmp/agenthub-tmp（Mac 上必须自己指定 HUB_TEST_BASE）；
+# 安全：测试临时根按 HUB_TEST_BASE > /Volumes/mini-data/agenthub-tmp（存在时）> /tmp/agenthub-tmp（Mac 不用）；
 # 跑完校验 ~/tmuxhub 和 ~/agenthub、真实备份目录（存在时）、默认 tmux 窗口列表未被测试改动。
 set -e
 cd "$(dirname "$0")"
@@ -17,7 +17,7 @@ RUN_HOME=$(mktemp -d "$BASE/tmuxhub-run-home-XXXXXX")
 unset TMUXHUB_ROOT  # 测试只用一个变量指根目录；两个都设又不一样会被当成冲突
 export AGENTHUB_ROOT="$RUN_ROOT"
 export HUB_HOME="$RUN_HOME"
-# 测试绝不写真实备份/临时目录
+# 测试绝不写真实备份/临时目录（历史问题：/Volumes/mini-data/backup 出现测试仓库）
 export HUB_BACKUP_DIR="$RUN_ROOT/backup"
 export HUB_TMP_DIR="$RUN_ROOT/tmp"
 # 测试绝不调用真实 osascript 弹系统通知（通知/续跑测试自己换成假命令并打开）
@@ -25,7 +25,7 @@ export HUB_NOTIFY=0
 export HUB_LANG=zh  # 断言写的是中文；英文另有测试
 export HUB_QUOTA_RESUME=0
 mkdir -p "$HUB_BACKUP_DIR" "$HUB_TMP_DIR"
-# 只清理本轮自建的临时目录；绝不按通配清理整个临时根
+# 只清理本轮自建的临时目录；绝不按通配清理整个 mini-data
 cleanup() { rm -rf "$RUN_ROOT" "$RUN_HOME"; }
 trap cleanup EXIT
 
@@ -50,21 +50,22 @@ if command -v tmux >/dev/null 2>&1; then
 else
   echo "提示：没有 tmux 命令，跳过默认 tmux 窗口前后核对" >&2
 fi
-BACKUP_DIR=$(python3 tests/tmpbase.py --real-backup)
+BACKUP_DIR=/Volumes/mini-data/backup
 BACKUP_OK=0
 BACKUP_BEFORE=""
-if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
+if [ -d "$BACKUP_DIR" ]; then
   BACKUP_OK=1
-  # 排除旧原型与已登记项目的定时备份仓库；其它仓库（含测试意外写入）仍严格比对
+  # 排除生产 prototype 与已登记项目的定时备份仓库；其它仓库（含测试意外写入）仍严格比对
   BACKUP_EXCLUDES=$(python3 "$(dirname "$0")/tests/snapshot_dir.py" --backup-excludes "$REAL_ROOT")
   BACKUP_BEFORE=$(snapshot_repos "$BACKUP_DIR" "$BACKUP_EXCLUDES")
 else
-  echo "提示：没有配置真实备份目录（或目录不存在），跳过备份目录前后核对" >&2
+  echo "提示：真实备份目录 $BACKUP_DIR 不存在，跳过备份目录前后核对" >&2
 fi
 python3 -m unittest discover -s tests -v
 if command -v node >/dev/null 2>&1; then
   echo "--- 前端纯函数单测（node） ---"
   node tests/web/test_pure.js
+  node tests/web/test_scroll145.js
   node tests/web/test_i18n.js
 fi
 HOME_AFTER=$(snapshot_dir "$HOME/tmuxhub"; snapshot_dir "$HOME/agenthub")

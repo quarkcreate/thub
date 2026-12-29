@@ -1,8 +1,8 @@
 """测试辅助：强制临时区隔离 + 受控环境加载 hub 模块。
 
-安全约束：
-- 测试临时根：HUB_TEST_BASE 优先；未设时用 /tmp/agenthub-tmp（只给不是 Mac 的机器）。
-  规则都在 tmpbase.py。
+安全约束（#30 / #252）：
+- 测试临时根：HUB_TEST_BASE 优先；未设时用存在的 /Volumes/mini-data/agenthub-tmp；
+  否则用 /tmp/agenthub-tmp（只给不是 Mac 的机器）。规则都在 tmpbase.py。
 - TMPDIR 必须指向测试临时根之下，否则直接报错退出；
 - AGENTHUB_ROOT / HUB_HOME 默认强制落到该临时区，绝不回落 ~/agenthub；
 - 删除目录一律走 safe_rmtree：只能是测试临时根里面的东西，且不能是临时根本身，
@@ -146,7 +146,7 @@ SESSION = Path(tempfile.mkdtemp(prefix="agenthub-tests-", dir=str(TMPBASE)))
 os.environ.pop("TMUXHUB_ROOT", None)  # 测试只用一个变量指根目录；两个都设又不一样会被当成冲突
 os.environ["AGENTHUB_ROOT"] = str(SESSION / "root")
 os.environ["HUB_HOME"] = str(SESSION / "home")
-# 真实备份目录绝不参与测试
+# 真实备份目录绝不参与测试：默认值会指向 /Volumes/mini-data/backup
 os.environ["HUB_BACKUP_DIR"] = str(SESSION / "backup")
 os.environ["HUB_TMP_DIR"] = str(SESSION / "tmp")
 

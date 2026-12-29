@@ -1,4 +1,4 @@
-"""真 Chrome 验收 S1/S2：首页新建会话选项目；新建项目默认目录自动创建和自填目录白话提示。"""
+"""#240 真 Chrome 验收 S1/S2：首页新建会话选项目；新建项目默认目录自动创建和自填目录白话提示。"""
 import os
 import shutil
 import subprocess

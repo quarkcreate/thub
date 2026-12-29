@@ -1,4 +1,4 @@
-"""codex/agy 确认框看完原始屏幕后手动允许：
+"""#238 codex/agy 确认框看完原始屏幕后手动允许：
 原始屏幕内容/签名/行数、签名覆盖全屏、只允许 codex/agy unknown_top、只选只允许这一次、
 会话锁内重算签名、自动代批路径一律不开。"""
 import contextlib

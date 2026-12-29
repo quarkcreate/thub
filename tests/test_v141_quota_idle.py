@@ -11,7 +11,7 @@ import util
 from test_v1118_delivery import Delivery180Base
 
 LINE = "─" * 60
-BAR = ("  5h: 32% (resets 11:30) | 7d: 35% (resets 四 12:00) | Sonnet 5.6 | demo-app | ctx 56%\n"
+BAR = ("  5h: 32% (resets 11:30) | 7d: 35% (resets 四 12:00) | Sonnet 5.6 | hub-work | ctx 56%\n"
        "  ⏵⏵ auto mode on (shift+tab to cycle)\n")
 BOX = f"{LINE}\n❯ \n{LINE}\n{BAR}"
 IDLE = "⏺ 任务已交给总管。\n✻ Cooked for 16m 52s · done 3:53\n" + BOX

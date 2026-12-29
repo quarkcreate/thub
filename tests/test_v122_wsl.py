@@ -1,4 +1,4 @@
-"""WSL2：识别 WSL；wslview / rundll32 打开网页；wslpath + explorer.exe 打开文件夹和显示文件；
+"""#272 WSL2：识别 WSL；wslview / rundll32 打开网页；wslpath + explorer.exe 打开文件夹和显示文件；
 普通 Linux/Mac 行为不变；install.sh 自动打开面板统一走 hub web；口令不出现在输出/报错里。"""
 import contextlib
 import io

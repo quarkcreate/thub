@@ -1,4 +1,4 @@
-// 假平台浏览器验收：状态接口带平台名；Linux 换系统密钥库/文件管理器、隐藏 iTerm 改提示 tmux attach；
+// #256 假平台浏览器验收：状态接口带平台名；Linux 换系统密钥库/文件管理器、隐藏 iTerm 改提示 tmux attach；
 // Mac 文案和 iTerm 按钮一个字不变。假 API，不真的打开 iTerm/访达；Mac/Linux 各截图。
 const fs = require("fs");
 const http = require("http");

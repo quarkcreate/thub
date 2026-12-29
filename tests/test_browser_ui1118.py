@@ -2,7 +2,7 @@
 
 tests/browser/accept_ui1118.js 用小型本地假 API 加载 ui.html，验第一批
 （顶栏/更多/横条/圆点/窄屏/token）与第二批（弹窗折叠、按键条、状态条、原始屏幕小字）。
-不碰 tmux、正在使用的面板和真实数据。
+不碰 tmux、生产面板和真实数据。
 """
 import os
 import shutil

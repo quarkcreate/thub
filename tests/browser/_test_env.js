@@ -1,5 +1,5 @@
-// 测试环境来源：与 tests/util.py、run_tests.sh 保持一致。
-// 测试临时根：HUB_TEST_BASE > /tmp/agenthub-tmp（Mac 上必须指定 HUB_TEST_BASE）。
+// #252 测试环境来源：与 tests/util.py、run_tests.sh 保持一致。
+// 测试临时根：HUB_TEST_BASE > 存在的 /Volumes/mini-data/agenthub-tmp > /tmp/agenthub-tmp。
 const fs = require("fs");
 const path = require("path");
 const {execFileSync} = require("child_process");

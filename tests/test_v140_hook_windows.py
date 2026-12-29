@@ -1,4 +1,4 @@
-"""钩子：会话往别的会话窗口里打字要人确认。"""
+"""钩子：会话往别的会话窗口里打字要人确认；自己的窗口、只看屏幕、隔离的 tmux 不弹。"""
 import json
 import os
 import tempfile
@@ -60,6 +60,16 @@ class HookWindowsTest(unittest.TestCase):
         for cmd in ("hub rename w1 w9", "hub -p main rename x w1"):
             got = self.h.guard("x", "PreToolUse", {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": str(self.home)}, str(self.hub_home))
             self.assertEqual(got and got[0], "ask", cmd)
+
+    def test_everyday_commands_do_not_ask(self):
+        for cmd in ("tmux capture-pane -p -t hub-main:gem -S -40", "tmux ls", "tmux list-panes -a -F '#{pane_pid}'", "tmux display-message -p '#S'", "tmux has-session -t hub-main",
+                    "tmux send-keys -t x y", "tmux send-keys y Enter", "tmux send-keys -t $TMUX_PANE y", "tmux split-window -h ls", "tmux send-keys -t mine:1 ls Enter",
+                    "tmux new-session -d -s mine", "tmux rename-window x2", "tmux new-window -n a ls", "tmux split-window -t gem ls", "tmux kill-window -t mine", "tmux paste-buffer -t mine", "tmux -L t1 send-keys -t hub-main:gem y", "S=t2; tmux -L $S new-session -d -s hub-demo",
+                    "tmux -S /x/sock send-keys -t hub-demo y", "tmux -Lt3 set-buffer y", "hub send gem '用 tmux send-keys -t hub-main:gem 按回车'", "grep -n 'tmux send-keys' hub",
+                    "echo tmux send-keys -t hub-main:gem y", "cat > /tmp/a.md <<'E'\ntmux send-keys -t hub-main:gem y\nE", "git commit -m 'tmux send-keys -t gem'",
+                    "python3 -c \"print('tmux 有 send-keys')\"", "python3 -c \"import subprocess; subprocess.run(['tmux','-L','t1','send-keys','-t','hub-demo','y'])\"",
+                    "osascript -e 'display notification \"好了\"'", "hub ls"):
+            self.assertFalse(self.ask(cmd), cmd)
 
     def test_isolated_install_protects_its_own_tmux(self):
         os.environ["HUB_TMUX_SOCKET"] = "t9"

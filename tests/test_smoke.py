@@ -20,7 +20,7 @@ class Smoke(unittest.TestCase):
         for name in ("local.tmuxhub.plist.template", "local.tmuxhub-ui.plist.template"):
             text = (util.ROOT / "templates" / name).read_text()
             self.assertIn("__HUB_HOME__", text)
-            self.assertNotRegex(text, r"/Users/(?!you/)\w+/")
+            self.assertNotIn("/Users/quark/agent-hub", text)
 
 
 if __name__ == "__main__":

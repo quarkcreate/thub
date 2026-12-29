@@ -1,4 +1,4 @@
-// 可暂停大总管界面（第一批：首页与设置）真浏览器验收。
+// #182 可暂停大总管界面（第一批：首页与设置）真浏览器验收。
 // 运行：node tests/browser/accept_chief.js（无头 Chrome + CDP，本地假 API）
 const fs = require("fs");
 const http = require("http");
@@ -240,11 +240,11 @@ async function main() {
         headRow: vis("chiefHeadRow"), hqScreen: vis("hqScreen"), hqViewKeys: vis("hqViewKeys"), hqStatusbar: vis("hqStatusbar"),
         toWrap: vis("chiefToWrap"), opts: [...sel.options].map(o => [o.value, o.textContent]), selVal: sel.value,
         placeholder: document.getElementById("hqInput").placeholder,
-        inboxVis: vis("userInboxBox"), n: items.length, firstWho: items[0] && items[0].querySelector(".uimeta b").textContent,
+        inboxVis: vis("userInboxBox") && document.getElementById("userInboxBox").open, n: items.length, firstWho: items[0] && items[0].querySelector(".uimeta b").textContent,
         firstText: items[0] && items[0].querySelector(".uimsgtext").textContent,
         hasBtn: items[0] && !!items[0].querySelector("button"), btnText: items[0] && items[0].querySelector("button").textContent,
         readTag: items[1] && items[1].innerText.includes("已读"),
-        htmlHasImg: html.includes("<img"), htmlHasLink: html.includes("<a "), btnCount: document.querySelectorAll("#userInboxList button").length,
+        htmlHasImg: html.includes("<img"), htmlHasLink: html.includes("<a "), htmlHasBold: !!document.querySelector("#userInboxList .uimsgtext b"), btnCount: document.querySelectorAll("#userInboxList button").length,
         sbBadge: document.getElementById("sbHqInbox").textContent, sbVis: getComputedStyle(document.getElementById("sbHqInbox")).display
       };
     })()`);
@@ -254,7 +254,7 @@ async function main() {
       p1.opts[0][1].includes("项目甲") && p1.opts[0][1].includes("甲总管") && p1.placeholder.includes("给项目总管发消息") &&
       p1.inboxVis && p1.n === 2 && p1.firstWho === "项目 beta · 会话 coder" &&
       p1.firstText === "<b>请批准</b> https://example.com 同意并执行" &&
-      p1.hasBtn && p1.btnText === "标为已读" && p1.readTag && !p1.htmlHasImg && !p1.htmlHasLink && p1.btnCount === 1 &&
+      p1.hasBtn && p1.btnText === "标为已读" && p1.readTag && !p1.htmlHasImg && !p1.htmlHasLink && !p1.htmlHasBold && p1.btnCount === 1 &&
       p1.sbBadge === "1" && p1.sbVis !== "none",
       "暂停时：顶部“大总管已暂停 · 开启”，对话区收起，输入框前“发给：[项目总管下拉]”默认第一个；给你的消息纯文本（不解析 HTML/链接、未读按钮“标为已读”、已读标签“已读”）；侧栏数字只算未读",
       JSON.stringify(p1));
@@ -277,10 +277,12 @@ async function main() {
     await sleep(500);
     const p2b = await evalJs(`({btnCount: document.querySelectorAll("#userInboxList button").length,
       sb: document.getElementById("sbHqInbox").textContent, sbVis: getComputedStyle(document.getElementById("sbHqInbox")).display,
-      unreadTag: document.getElementById("userInboxUnread").style.display,
+      unreadTag: document.getElementById("userInboxUnread").textContent,
+      inboxOpen: document.getElementById("userInboxBox").open,
       sel: document.getElementById("chiefTo").value, pausedBar: getComputedStyle(document.getElementById("chiefPausedBar")).display})`);
     check(p2.readAct.act === "user_inbox_read" && p2.readAct.id === "u2" && p2.btnCount === 0 &&
-      p2.tags.every(Boolean) && p2.sb === "" && p2.sbVis === "none" && p2.unreadTag.includes("未读") === false &&
+      p2.tags.every(Boolean) && p2.sb === "" && p2.sbVis === "none" && p2.unreadTag === "2 条已读" &&
+      p2b.inboxOpen && p2b.unreadTag === "2 条已读" &&
       p2b.btnCount === 0 && p2b.sb === "" && p2b.sbVis === "none" && p2b.sel === "alpha" && p2b.pausedBar !== "none",
       "点“已读”调 user_inbox_read，列表变已读、侧栏未读数消失；刷新后状态保持、暂停态不跳",
       JSON.stringify({p2, p2b}));
@@ -582,7 +584,7 @@ async function main() {
       window.confirm = oc;
       const inp = document.getElementById("hqInput"), hint = document.getElementById("hqImgHint");
       const sel = document.getElementById("chiefTo");
-      // 草稿/附件按收件人分开：先清掉前面测试留下的首页草稿
+      // #227 草稿/附件按收件人分开：先清掉前面测试留下的首页草稿
       Object.keys(DRAFTS).forEach(k => { if (/^(h|to):/.test(k)) DRAFTS[k] = ""; });
       Object.keys(ATTACH_BUCKETS).forEach(k => { if (/^(h|to):/.test(k)) ATTACH_BUCKETS[k].items = []; });
       sel.value = "alpha"; sel.dispatchEvent(new Event("change"));
@@ -622,7 +624,7 @@ async function main() {
       "暂停时能否发图按选中的项目总管判断（alpha 支持/beta 不支持），换收件人提示跟着变；不支持时带图发送被拦、文字保留；另一个收件人的草稿/附件分开留着",
       JSON.stringify(cap1));
 
-    // 11) 给你的消息很多（60 条）@900px：列表限高自己滚动、输入框始终可见；默认只显示未读+最近 3 条已读，其余展开
+    // 11) 给你的消息很多（60 条）@900px：列表自然增高，主区域滚动、输入框始终可见；默认只显示未读+最近 3 条已读，其余展开
     const OLD_INBOX = INBOX.slice();
     INBOX = Array.from({length: 60}, (_, i) => ({
       id: "n" + i, project: i % 2 ? "beta" : "alpha", from: "alpha/w" + i, session: "w" + i, to: "boss",
@@ -635,17 +637,22 @@ async function main() {
       inboxExpanded = false; LAST_INBOX_JSON = "";
       await loadUserInbox(); await new Promise(r => setTimeout(r, 150));
       const list = document.getElementById("userInboxList"), inp = document.getElementById("hqInput"), btn = document.getElementById("hqSendBtn");
+      const main = document.getElementById("homeScroll");
       const count = () => list.querySelectorAll(".uimsg").length;
       const vis = () => {
         const ir = inp.getBoundingClientRect(), br = btn.getBoundingClientRect();
         return {inTop: ir.top >= 0 && ir.bottom <= innerHeight && ir.height > 0,
           btnIn: br.top >= 0 && br.bottom <= innerHeight && br.width > 0,
           listH: list.clientHeight, listSH: list.scrollHeight, scrollable: list.scrollHeight > list.clientHeight,
-          maxH: getComputedStyle(list).maxHeight};
+          open: document.getElementById("userInboxBox").open,
+          mainTop: main.scrollTop, mainBottom: main.getBoundingClientRect().bottom,
+          inputTop: ir.top, maxH: getComputedStyle(list).maxHeight};
       };
       const d0 = Object.assign({n: count(), more: (document.getElementById("userInboxMore") || {}).textContent || "",
         unread: document.getElementById("userInboxUnread").textContent}, vis());
       document.getElementById("userInboxMore").click(); await new Promise(r => setTimeout(r, 100));
+      main.scrollTop = main.scrollHeight;
+      await new Promise(r => requestAnimationFrame(r));
       const d1 = Object.assign({n: count(), more: (document.getElementById("userInboxMore") || {}).textContent || ""}, vis());
       document.getElementById("userInboxMore").click(); await new Promise(r => setTimeout(r, 100));
       const d2 = {n: count()};
@@ -655,11 +662,12 @@ async function main() {
     await sleep(150);
     INBOX = OLD_INBOX;
     check(ib60.win === 900 && ib60.d0.n === 5 && ib60.d0.more.includes("展开其余 55 条") &&
-      ib60.d0.unread === "未读 2" && parseFloat(ib60.d0.maxH) <= 760 - 420 && !ib60.d0.scrollable &&  // 暂停时用满空处，默认几条不用滚
+      ib60.d0.unread === "未读 2" && ib60.d0.open && ib60.d0.maxH === "none" && !ib60.d0.scrollable &&  // 暂停时用满空处，默认几条不用滚
       ib60.d0.inTop && ib60.d0.btnIn &&
-      ib60.d1.n === 60 && ib60.d1.more === "收起" && ib60.d1.scrollable && ib60.d1.inTop && ib60.d1.btnIn &&
+      ib60.d1.n === 60 && ib60.d1.more === "收起" && !ib60.d1.scrollable && ib60.d1.listH > ib60.d0.listH &&
+      ib60.d1.mainTop > 0 && ib60.d1.mainBottom <= ib60.d1.inputTop && ib60.d1.inTop && ib60.d1.btnIn &&
       ib60.d2.n === 5,
-      "给你的消息很多（60 条）时 @900px：默认只显示 2 条未读+最近 3 条已读（其余“展开其余 55 条”），展开显示 60 条可收起；列表限高自己滚动，输入框始终可见",
+      "给你的消息很多（60 条）时 @900px：默认只显示 2 条未读+最近 3 条已读（其余“展开其余 55 条”），展开显示 60 条可收起；列表自然增高，主区域滚动，输入框始终可见",
       JSON.stringify(ib60));
 
     const errors = await evalJs(`window.__browserErrors || []`);

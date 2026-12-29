@@ -1,5 +1,5 @@
 // 1.1.17 新建会话中文名 真 Chrome 回归：中文显示名 + 自动英文底层名 + 红字错误不关弹窗。
-// 用只服务 ui.html 的隔离假 API，不启动任何真实 CLI，不碰正在使用的面板。
+// 用只服务 ui.html 的隔离假 API，不启动任何真实 CLI，不碰生产面板。
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
@@ -328,7 +328,7 @@ async function main() {
     const upFailAfterCalls = await evalJs(`fetch("/api/_acts").then(r=>r.json()).then(a=>a.filter(x=>x.body&&x.body.act==="add"&&x.body.name==="upfail").length)`);
     check(upFailAfterCalls === 1, "点去看这个会话不会再发 add", String(upFailAfterCalls));
 
-    // 8) 缺 API Key：不再就地填 Key，只显示一行说明+“去快速接入”；点创建在原处写原因、不发送 add
+    // 8) 缺 API Key（#194 C3）：不再就地填 Key，只显示一行说明+“去快速接入”；点创建在原处写原因、不发送 add
     await evalJs(`document.querySelector('button[onclick="openAgent()"]').click()`);
     await waitJs(`document.getElementById("dAgent").open`, "打开弹窗测缺 Key");
     await evalJs(`(() => {

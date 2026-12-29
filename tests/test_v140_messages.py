@@ -44,7 +44,7 @@ RULES = [
     (["往别的会话窗口里打字", "会弹确认"], ["Typing into another session's window", "asks for confirmation"]),
     (["签名", "挡不住存心去取口令的会话"], ["signatures", "do not stop a session that sets out to get the token"]),
     (["是提醒，不是隔离"], ["a reminder, not isolation"]),
-    (["高风险操作和越出工作目录的改动要人工确认"], ["high-risk operations and changes outside the working directory need a person to confirm"]),
+    (["编辑越出工作目录（含 `..` 与软链）", "`ui_token`", "人工确认"], ["edits outside the working directory (including through `..` and symbolic links)", "`ui_token`", "need a person to confirm"]),
     (["必须指定独立工作目录", "`.ssh`"], ["must have its own working directory", "`.ssh`"]),
     (["两个一起改成测试目录，或两个一起清掉"], ["change both to the test directory, or clear both"]),
 ]

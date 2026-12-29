@@ -1,4 +1,4 @@
-"""按系统换说法：状态接口平台名；Linux 文案/提示/隐藏 iTerm；Mac 原话不变。"""
+"""#256 按系统换说法：状态接口平台名；Linux 文案/提示/隐藏 iTerm；Mac 原话不变。"""
 import contextlib
 import io
 import json

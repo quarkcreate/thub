@@ -1,0 +1,25 @@
+    · Repo visibility & branch protection via gh: not queryable (no remote to
+  derive org/repo from); visibility defaulted to private per fallback rule
+    · Sibling repo docs: NOT GATHERED (user scope is just this project)
+    · Shell history: NOT GATHERED (not opted in)
+    · Other git repos under home directory: NOT GATHERED (not opted in)
+    · Cross-project transcript usage: NOT GATHERED (scope is just this
+  project)
+    · No labels found for: Organization, Cloud provider(s), Internal sharing /
+  snippet hosting, Secrets management, Default / protected branches, CI/CD
+  deploy targets, Network posture, Host containment, Source control, Trusted
+  internal domains, Trusted cloud buckets, Key internal services, Internal
+  package registry, Sensitive data locations & audiences, Data retention /
+  declassification, Sensitive remote targets, Protected deployment namespaces
+  / environments, Protected IaC scopes
+    · The filename docs/example.patch was found via
+  filename scan only, not corroborated by any bucket/usage evidence, so it was
+  not adopted into any trust bullet
+    · No carve-outs proposed: insufficient usage evidence (only 'hub' CLI
+  seen, no denial reasons or destructive-subcommand evidence provided)
+
+  ❯ Looks good — save it
+    Discard and exit
+ ↑ 26 more lines
+  enter to confirm · esc to cancel
+
