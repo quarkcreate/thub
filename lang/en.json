@@ -1535,5 +1535,16 @@
   "看全（还有 {} 行没显示）": "Show all ({} more lines hidden)",
   "{} 未送": "{} unsent",
   "会话停在菜单上，选完或退出后会自动送到": "The session is in a menu; the message will be delivered once you choose or close it",
-  "在菜单里：直接按 ↑ ↓ 回车 Esc": "In a menu: press ↑ ↓ Enter Esc"
+  "在菜单里：直接按 ↑ ↓ 回车 Esc": "In a menu: press ↑ ↓ Enter Esc",
+  "接管": "Take over",
+  "重新接管": "Take over again",
+  "该会话已在别处打开，点击「接管」后可在此窗口继续操作": "This session is open elsewhere. Click “Take over” to continue in this window.",
+  "该会话已在另一窗口接管": "This session was taken over in another window",
+  "大总管已暂停，当前为只读": "The Chief is paused; this terminal is read-only",
+  "终端暂不可用，已切回原始屏幕": "The terminal is unavailable; showing the raw screen instead",
+  "终端连接失败，已切回原始屏幕": "The terminal connection failed; showing the raw screen instead",
+  "终端连接已关闭，已切回原始屏幕": "The terminal connection closed; showing the raw screen instead",
+  "当前系统不支持内嵌终端，已切回原始屏幕": "This system does not support the embedded terminal; showing the raw screen instead",
+  "终端连接超时，已切回原始屏幕": "The terminal connection timed out; showing the raw screen instead",
+  "会话 {} 没有对应的 tmux 窗口": "Session {} has no corresponding tmux window"
 }

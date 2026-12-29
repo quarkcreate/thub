@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="ui-token" content="">
 <title>tmuxhub</title>
+<link rel="stylesheet" href="/static/xterm/xterm.css">
 <style>
   :root {
     --bg: #f6f6f4; --panel: #fff; --line: #e4e3df; --text: #1f1f1d; --muted: #77766f;
@@ -528,6 +529,20 @@
   }
   .read summary { display:block; }
   #pendingBox button { overflow-wrap:anywhere; max-width:100%; }
+  /* 内嵌真终端（xterm.js）：占满会话区，断开/不可用时降级到原始抓屏 */
+  .term-wrap { display:none; flex-direction:column; flex:1 1 0px; min-height:120px; min-width:0; overflow:hidden;
+               background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  #termWrap, #hqTermWrap { flex:1 1 0px; min-height:120px; }
+  .term-host { flex:1 1 auto; min-height:0; min-width:0; width:100%; padding:6px 8px; overflow:hidden; background:var(--panel); }
+  .term-host .xterm { height:100%; width:100%; }
+  .term-host .xterm-viewport { background:transparent !important; }
+  .term-notice { display:none; flex:none; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 10px; font-size:12px;
+                 line-height:1.45; color:var(--text); border-bottom:1px solid var(--line); background:var(--panel); }
+  .term-notice.conflict, .term-notice.taken { background:color-mix(in srgb, var(--ask) 18%, var(--panel)); }
+  .term-notice.readonly { background:color-mix(in srgb, var(--ask) 12%, var(--panel)); }
+  .term-notice button { flex:none; }
+  .term-hint { display:none; flex:none; padding:4px 14px; font-size:12px; color:var(--muted);
+               background:color-mix(in srgb, var(--ask) 10%, var(--panel)); border-bottom:1px solid var(--line); }
 </style>
 </head>
 <body>
@@ -618,10 +633,15 @@
       <h2 id="chiefTitle" style="margin-left:0">与大总管对话（hq）</h2>
       <button id="chiefPauseBtn" onclick="pauseChief()">暂停大总管</button>
     </div>
-    <div id="hqViewKeys"><span>视图：</span><button onclick="setHqView('chat')">对话</button><button onclick="setHqView('raw')">原始屏幕</button></div>
+    <div id="hqViewKeys"><span>视图：</span><button onclick="setHqView('chat')">对话</button><button onclick="setHqView('raw')">原始屏幕</button><button onclick="setHqView('term')">终端</button></div>
+    <div id="hqTermHint" class="term-hint" role="status" style="display:none"></div>
     <div id="hqRawTag" class="raw-tag" style="display:none">原始屏幕</div>
     <pre id="hqScreen">（加载中…）</pre>
     <div id="hqConv" style="display:none"></div>
+    <div id="hqTermWrap" class="term-wrap" style="display:none">
+      <div id="hqTermNotice" class="term-notice" role="status" style="display:none"><span id="hqTermNoticeText"></span><button id="hqTermTakeover" type="button" class="primary" style="display:none" onclick="ptyTakeoverClick(true)">接管</button></div>
+      <div id="hqTermHost" class="term-host"></div>
+    </div>
     <button id="hqNewHint" onclick="toBottomHq()">↓ 有新内容，回到底部</button>
     <div id="hqStatusbar" class="statusbar"></div>
     <div id="hqBanner"></div>
@@ -655,9 +675,13 @@
     <div id="tabs"></div>
     <div id="rawTag" class="raw-tag" style="display:none">原始屏幕</div>
     <div id="midScroll">
+      <div id="termHint" class="term-hint" role="status" style="display:none"></div>
       <pre id="screen"><div class="empty">左边选一个会话<div style="margin-top:10px"><button onclick="openAgent()">＋ 新会话</button></div></div></pre>
       <pre id="pinned" style="display:none"></pre>
-
+      <div id="termWrap" class="term-wrap" style="display:none">
+        <div id="termNotice" class="term-notice" role="status" style="display:none"><span id="termNoticeText"></span><button id="termTakeover" type="button" class="primary" style="display:none" onclick="ptyTakeoverClick(false)">接管</button></div>
+        <div id="termHost" class="term-host"></div>
+      </div>
     </div>
     <div id="keys">
       <button id="keysBtn" onclick="toggleKeys()" aria-expanded="false">⌨ 按键</button>
@@ -667,7 +691,7 @@
         <button onclick="key('tab')" title="Shift+Tab，切换模式">切换模式</button>
       </span>
       <button onclick="key('ctrlc')" title="打断它正在做的事">中断</button>
-      <span>视图：</span><button onclick="setView('chat')">对话</button><button onclick="setView('raw')">原始屏幕</button>
+      <span>视图：</span><button onclick="setView('chat')">对话</button><button onclick="setView('raw')">原始屏幕</button><button onclick="setView('term')">终端</button>
     </div>
     <button id="newHint" onclick="toBottom()">↓ 有新内容，回到底部</button>
     <div id="menuHint" class="menuhint" style="display:none">在菜单里：直接按 ↑ ↓ 回车 Esc</div>
@@ -912,6 +936,8 @@
 <div id="slashPop"></div>
 <div id="toast"></div>
 
+<script src="/static/xterm/xterm.js"></script>
+<script src="/static/xterm/addon-fit.js"></script>
 <script>
 // I18N-BEGIN （中英双语：判断只看中文，英文只在显示时用；供 tests/web 用 node 单测）
 // 页面由面板后台送出时，把下面两个值换成对照表和设置里的语言
@@ -1010,7 +1036,8 @@ let PLATFORM = "mac", PLATFORM_APPLIED = false;  // #256 平台名来自 /api/pr
 let HQ_STATE = null;
 let screenSeq = 0, screenTarget = null, hqSeq = 0, screenFlight = null, stateSeq = 0, diffSeq = 0, quickSeq = 0, hqStateSeq = 0;
 let pendingRedraw = false, hqPendingRedraw = false, lastHqScreen = "";
-let viewMode = (localStorage.viewMode || "chat");
+let storedViewPref = ""; try { storedViewPref = localStorage.viewMode || ""; } catch (e) {}
+let viewMode = (storedViewPref === "chat" || storedViewPref === "raw") ? storedViewPref : "term";  // v1.5.0 默认内嵌真终端，显式选过 chat/raw 才尊重旧选择
 let lastRecTs = "";
 let itermHintBusy = false, itermHintSeq = 0, itermHintSuppress = {project: "", until: 0};
 const $ = id => document.getElementById(id);
@@ -1029,6 +1056,494 @@ function withProject(url) {
 function fetchT(url, opts = {}) {
   opts.headers = Object.assign({}, opts.headers, {"X-UI-Token": TOKEN});
   return fetch(withProject(url), opts);
+}
+// ---------- v1.5.0 内嵌真终端（xterm.js + /api/pty） ----------
+const PTY_SCRIPTS_OK = typeof window !== "undefined" && typeof window.Terminal === "function" &&
+  !!(window.FitAddon && window.FitAddon.FitAddon);
+const PTY_THEME_LIGHT = {
+  background: "#ffffff", foreground: "#1f1f1d", cursor: "#1f1f1d", cursorAccent: "#ffffff",
+  selectionBackground: "#cfe3ff",
+  black: "#202020", red: "#c0392b", green: "#1b7f3b", yellow: "#8a5a00",
+  blue: "#1f5fd1", magenta: "#8e3fa8", cyan: "#0e7490", white: "#6b6a64",
+  brightBlack: "#5c5b55", brightRed: "#e0483a", brightGreen: "#2e9d5b", brightYellow: "#b77900",
+  brightBlue: "#2f6fde", brightMagenta: "#b056d1", brightCyan: "#0b9bb8", brightWhite: "#000000"
+};
+const PTY_THEME_DARK = {
+  background: "#18181a", foreground: "#ececea", cursor: "#ececea", cursorAccent: "#18181a",
+  selectionBackground: "#35507a",
+  black: "#2a2a2e", red: "#ff6b6b", green: "#4cd07d", yellow: "#ffd166",
+  blue: "#6ea8ff", magenta: "#d58bff", cyan: "#4dd0e1", white: "#d0d0cc",
+  brightBlack: "#707078", brightRed: "#ff8b8b", brightGreen: "#6fe39a", brightYellow: "#ffe08a",
+  brightBlue: "#8dbbff", brightMagenta: "#e4a6ff", brightCyan: "#78e4f0", brightWhite: "#ffffff"
+};
+let ptyConnSeq = 0, ptyWs = null, ptyRo = null, ptyTerm = null, ptyFit = null, ptyDebounceTimer = 0;
+let ptyTarget = null, ptyState = "idle", ptyReadonly = false, ptyFailKey = "", ptyInfoCache = null;
+let ptySentCols = 0, ptySentRows = 0, ptyDarkMq = null, ptyHostsReady = false, ptyConnectTimer = 0;
+const PTY_CONNECT_TIMEOUT = 10000;
+function ptyEls(home) {
+  return home
+    ? {wrap: $("hqTermWrap"), host: $("hqTermHost"), notice: $("hqTermNotice"),
+       noticeText: $("hqTermNoticeText"), takeover: $("hqTermTakeover"), hint: $("hqTermHint")}
+    : {wrap: $("termWrap"), host: $("termHost"), notice: $("termNotice"),
+       noticeText: $("termNoticeText"), takeover: $("termTakeover"), hint: $("termHint")};
+}
+function ptyClampCols(v) { const n = Math.round(Number(v) || 0); return Math.max(20, Math.min(400, n || 100)); }
+function ptyClampRows(v) { const n = Math.round(Number(v) || 0); return Math.max(5, Math.min(200, n || 30)); }
+function ptyKeyFor(home, project, name) { return String(project || "") + "|" + String(name || ""); }
+function ptyCurrentKey(home) {
+  return home ? ptyKeyFor(home, (META && META.project) || "hq", hqBossName())
+              : ptyKeyFor(home, CUR_PROJECT || "", sel || "");
+}
+function ptyIsDark() {
+  if (ptyDarkMq) return !!ptyDarkMq.matches;
+  try { return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches); } catch (e) { return false; }
+}
+function ptyTheme() { return ptyIsDark() ? PTY_THEME_DARK : PTY_THEME_LIGHT; }
+function ptyInitTheme() {
+  if (ptyDarkMq || !window.matchMedia) return;
+  try {
+    ptyDarkMq = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => { const term = ptyTerm; if (term) { try { term.options.theme = ptyTheme(); } catch (e) {} } };
+    if (ptyDarkMq.addEventListener) ptyDarkMq.addEventListener("change", apply);
+    else if (ptyDarkMq.addListener) ptyDarkMq.addListener(apply);
+  } catch (e) {}
+}
+function ptyEffectiveMode() {
+  if (viewMode !== "term") return viewMode;
+  if (PTY_SCRIPTS_OK) {
+    if (ptyInfoCache && ptyInfoCache.state === "unavailable") return "raw";
+    if (ptyInfoCache && ptyInfoCache.state === "old") return storedViewPref === "raw" ? "raw" : "chat";
+    if (ptyFailKey && ptyFailKey === ptyCurrentKey(HOME_VIEW)) return "raw";
+    return "term";
+  }
+  return storedViewPref === "raw" ? "raw" : "chat";  // 降级环境：脚本没加载回退到旧对话/原始屏幕
+}
+function ptyShowHint(home, text) {
+  const el = ptyEls(home).hint; if (!el) return;
+  el.textContent = String(text || "");
+  el.style.display = el.textContent ? "block" : "none";
+}
+function ptyHideHint(home) {
+  const el = ptyEls(home).hint; if (!el) return;
+  el.textContent = ""; el.style.display = "none";
+}
+function ptyClearNotice(home) {
+  const e = ptyEls(home);
+  if (e.notice) { e.notice.style.display = "none"; e.notice.className = "term-notice"; }
+  if (e.takeover) e.takeover.style.display = "none";
+}
+function ptyClearReadonlyNotice(home) {
+  const e = ptyEls(home);
+  if (e.notice && String(e.notice.className || "").includes("readonly")) ptyClearNotice(home);
+}
+function ptyShowNotice(home, kind, text, buttonText) {
+  const e = ptyEls(home);
+  if (!e.notice) return;
+  e.notice.className = "term-notice " + String(kind || "");
+  e.notice.style.display = "flex";
+  if (e.noticeText) e.noticeText.textContent = String(text || "");
+  if (e.takeover) {
+    e.takeover.textContent = buttonText || "";
+    e.takeover.style.display = buttonText ? "inline-block" : "none";
+  }
+}
+function ptyShowTerm(home) {
+  if (home) {
+    if ($("hqScreen")) $("hqScreen").style.display = "none";
+    if ($("hqConv")) $("hqConv").style.display = "none";
+    if ($("hqNewHint")) $("hqNewHint").style.display = "none";
+    hideRawTag("hqRawTag");
+  } else {
+    if ($("screen")) $("screen").style.display = "none";
+    if ($("pinned")) $("pinned").style.display = "none";
+    if ($("newHint")) $("newHint").style.display = "none";
+    hideRawTag("rawTag");
+  }
+  const wrap = ptyEls(home).wrap; if (wrap) wrap.style.display = "flex";
+  ptyHideHint(home);
+}
+function ptyHideTerm(home) {
+  const e = ptyEls(home);
+  if (e.wrap) e.wrap.style.display = "none";
+  if (home) {
+    if ($("hqScreen")) $("hqScreen").style.display = "block";
+  } else {
+    if ($("screen")) $("screen").style.display = "";
+    if ($("pinned")) $("pinned").style.display = "none";
+  }
+}
+function ptyArmTimeout(seq, home) {
+  clearTimeout(ptyConnectTimer);
+  ptyConnectTimer = setTimeout(() => {
+    ptyConnectTimer = 0;
+    if (seq !== ptyConnSeq) return;
+    if (["open", "conflict", "taken"].includes(ptyState)) return;
+    ptyFallback(seq, home, tr("终端连接超时，已切回原始屏幕"));
+  }, PTY_CONNECT_TIMEOUT);
+}
+function ptyCloseTransport() {
+  clearTimeout(ptyDebounceTimer); ptyDebounceTimer = 0;
+  clearTimeout(ptyConnectTimer); ptyConnectTimer = 0;
+  if (ptyWs) {
+    const ws = ptyWs; ptyWs = null;
+    try { ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; ws.close(1000); } catch (e) {}
+  }
+  if (ptyRo) { try { ptyRo.disconnect(); } catch (e) {} ptyRo = null; }
+  if (ptyTerm) { try { ptyTerm.dispose(); } catch (e) {} ptyTerm = null; }
+  ptyFit = null; ptyReadonly = false; ptySentCols = 0; ptySentRows = 0;
+}
+function ptyStop() {
+  ptyConnSeq++;
+  ptyCloseTransport();
+  ptyTarget = null; ptyState = "idle";
+  ptyHideTerm(false); ptyHideTerm(true);
+  ptyClearNotice(false); ptyClearNotice(true);
+}
+function ptyLegacyFallback(seq, home) {
+  if (seq !== ptyConnSeq) return;
+  ptyConnSeq++;
+  ptyCloseTransport(); ptyTarget = null; ptyState = "idle";
+  ptyHideTerm(false); ptyHideTerm(true);
+  ptyHideHint(false); ptyHideHint(true);
+  ptyClearNotice(false); ptyClearNotice(true);
+  if (home) drawHqScreen(); else drawScreen();
+}
+function ptyFallback(seq, home, reason) {
+  if (seq !== ptyConnSeq) return;
+  const key = ptyTarget ? ptyTarget.key : ptyCurrentKey(home);
+  ptyFailKey = key;
+  ptyConnSeq++;
+  ptyCloseTransport(); ptyTarget = null; ptyState = "idle";
+  ptyHideTerm(false); ptyHideTerm(true);
+  ptyClearNotice(false); ptyClearNotice(true);
+  ptyShowHint(home, reason || tr("终端暂不可用，已切回原始屏幕"));
+  if (home) drawHqScreen(); else drawScreen();
+}
+async function ptyInfo(seq) {
+  if (!PTY_SCRIPTS_OK) return {state: "missing"};
+  if (ptyInfoCache) return ptyInfoCache;
+  let r = null;
+  try { r = await fetchT("/api/pty/info"); }
+  catch (e) {
+    if (seq !== ptyConnSeq) return null;
+    ptyInfoCache = {state: "unavailable", reason: "network"};
+    return ptyInfoCache;
+  }
+  if (seq !== ptyConnSeq) return null;
+  if (!r || r.status === 404 || r.status === 405) { ptyInfoCache = {state: "old"}; return ptyInfoCache; }
+  let j = {};
+  try { j = learned(await r.json()); } catch (e) {}
+  if (seq !== ptyConnSeq) return null;
+  if (!r.ok) {
+    if (r.status === 403) netProblem(403);
+    ptyInfoCache = {state: "old"};
+  } else if (j && j.available === true) {
+    ptyInfoCache = {state: "ready", max_sessions: Number(j.max_sessions) || 16};
+  } else if (j && j.available === false) {
+    ptyInfoCache = {state: "unavailable", reason: String((j && j.reason) || "")};
+  } else {
+    ptyInfoCache = {state: "old"};
+  }
+  return ptyInfoCache;
+}
+async function ptyTicket(seq, project, name) {
+  let r = null;
+  try {
+    r = await fetchT("/api/pty/ticket", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({project, name})});
+  } catch (e) {}
+  if (seq !== ptyConnSeq) return {ok: false, stale: true};
+  let j = {};
+  if (r) { try { j = learned(await r.json()); } catch (e) {} }
+  if (seq !== ptyConnSeq) return {ok: false, stale: true};
+  if (!r || !r.ok || !j.ticket) {
+    if (r && r.status === 403) netProblem(403);
+    return {ok: false, message: tr("终端连接失败，已切回原始屏幕")};
+  }
+  return {ok: true, ticket: String(j.ticket), already_open: j.already_open === true};
+}
+function ptyWriteText(text) {
+  if (!text || ptyReadonly || !ptyWs || ptyWs.readyState !== 1) return false;
+  try {
+    const enc = new TextEncoder().encode(String(text));
+    ptyWs.send(enc);
+    return true;
+  } catch (e) { return false; }
+}
+function ptyWriteBytes(data) {
+  if (!data || ptyReadonly || !ptyWs || ptyWs.readyState !== 1) return;
+  try {
+    const bytes = new Uint8Array(data.length);
+    for (let i = 0; i < data.length; i++) bytes[i] = data.charCodeAt(i) & 255;
+    ptyWs.send(bytes);
+  } catch (e) {}
+}
+function ptyFitNow(seq) {
+  if (seq !== ptyConnSeq || !ptyTerm || !ptyTarget) return;
+  const e = ptyEls(ptyTarget.home);
+  if (!e.host || !e.host.offsetParent) return;
+  if (ptyFit) { try { ptyFit.fit(); } catch (err) {} }
+  const cols = ptyClampCols(ptyTerm.cols), rows = ptyClampRows(ptyTerm.rows);
+  if (ptyTerm.cols !== cols || ptyTerm.rows !== rows) {
+    try { ptyTerm.resize(cols, rows); } catch (err) {}
+  }
+  if (ptyWs && ptyWs.readyState === 1 && (cols !== ptySentCols || rows !== ptySentRows)) {
+    ptySentCols = cols; ptySentRows = rows;
+    try { ptyWs.send(JSON.stringify({type: "resize", cols, rows})); } catch (err) {}
+  }
+}
+function ptyCreateTerminal(home, cols, rows) {
+  const e = ptyEls(home);
+  if (!e.host || !PTY_SCRIPTS_OK) return null;
+  let term = null, fit = null;
+  try {
+    e.host.innerHTML = "";
+    term = new window.Terminal({
+      cols, rows, cursorBlink: true, scrollback: 5000,
+      fontFamily: '"SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace', fontSize: 13, lineHeight: 1.15,
+      allowTransparency: false, convertEol: false, macOptionIsMeta: true, rightClickSelectsWord: true,
+      theme: ptyTheme()
+    });
+    fit = new window.FitAddon.FitAddon();
+    term.loadAddon(fit);
+    term.open(e.host);
+  } catch (err) {
+    try { if (term) term.dispose(); } catch (x) {}
+    try { e.host.innerHTML = ""; } catch (x) {}
+    ptyTerm = null; ptyFit = null;
+    return null;
+  }
+  ptyTerm = term; ptyFit = fit;
+  try {
+    term.onData(data => { if (ptyTerm !== term || ptyReadonly) return; ptyWriteText(data); });
+    if (typeof term.onBinary === "function") term.onBinary(data => { if (ptyTerm === term && !ptyReadonly) ptyWriteBytes(data); });
+    if (typeof ResizeObserver !== "undefined") {
+      ptyRo = new ResizeObserver(() => {
+        if (ptyTerm !== term) return;
+        clearTimeout(ptyDebounceTimer);
+        ptyDebounceTimer = setTimeout(() => ptyFitNow(ptyConnSeq), 100);
+      });
+      ptyRo.observe(e.host);
+    }
+  } catch (err) {
+    try { if (ptyRo) ptyRo.disconnect(); } catch (x) {}
+    ptyRo = null;
+    try { term.dispose(); } catch (x) {}
+    ptyTerm = null; ptyFit = null;
+    return null;
+  }
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => { if (ptyTerm === term) ptyFitNow(ptyConnSeq); });
+  return term;
+}
+function ptyOnMessage(seq, home, data) {
+  if (typeof data === "string") {
+    let m = null;
+    try { m = JSON.parse(data); } catch (e) { return; }
+    if (!m || typeof m !== "object") return;
+    if (m.type === "ready") {
+      ptyState = "open";
+      clearTimeout(ptyConnectTimer); ptyConnectTimer = 0;
+      const ro = m.readonly === true;
+      ptyReadonly = ro;
+      if (ro) ptyShowNotice(home, "readonly", tr("大总管已暂停，当前为只读"), "");
+      else ptyClearReadonlyNotice(home);
+      ptyFitNow(seq);
+    } else if (m.type === "conflict") {
+      ptyState = "conflict";
+      clearTimeout(ptyConnectTimer); ptyConnectTimer = 0;
+      ptyShowNotice(home, "conflict", tr("该会话已在别处打开，点击「接管」后可在此窗口继续操作"), tr("接管"));
+    } else if (m.type === "taken_over") {
+      ptyState = "taken";
+      clearTimeout(ptyConnectTimer); ptyConnectTimer = 0;
+      ptyShowNotice(home, "taken", tr("该会话已在另一窗口接管"), tr("重新接管"));
+    } else if (m.type === "readonly") {
+      const ro = m.readonly !== false;
+      ptyReadonly = ro;
+      if (ro) ptyShowNotice(home, "readonly", tr("大总管已暂停，当前为只读"), "");
+      else ptyClearReadonlyNotice(home);
+    } else if (m.type === "exit") {
+      ptyFallback(seq, home, tr("终端连接已关闭，已切回原始屏幕"));
+    }
+    return;
+  }
+  if (!ptyTerm) return;
+  if (data instanceof ArrayBuffer) { ptyTerm.write(new Uint8Array(data)); return; }
+  if (data && typeof data.arrayBuffer === "function") {
+    data.arrayBuffer().then(buf => { if (seq === ptyConnSeq && ptyTerm) ptyTerm.write(new Uint8Array(buf)); }).catch(() => {});
+    return;
+  }
+  if (ArrayBuffer.isView(data)) ptyTerm.write(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+}
+function ptyOnClose(seq, home, ev) {
+  ptyWs = null;
+  clearTimeout(ptyConnectTimer); ptyConnectTimer = 0;
+  if (ptyState === "conflict" || ptyState === "taken") return;
+  if (ev && Number(ev.code) === 4009) {
+    ptyState = "conflict";
+    ptyShowNotice(home, "conflict", tr("该会话已在别处打开，点击「接管」后可在此窗口继续操作"), tr("接管"));
+    return;
+  }
+  ptyFallback(seq, home, tr("终端连接已关闭，已切回原始屏幕"));
+}
+function ptyOpenWs(seq, project, name, home, ticket, cols, rows, takeover) {
+  if (seq !== ptyConnSeq || !ptyTarget) return;
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  let url = `${proto}//${location.host}/api/pty?ticket=${encodeURIComponent(ticket)}&cols=${cols}&rows=${rows}`;
+  if (takeover) url += "&takeover=1";
+  let ws = null;
+  try { ws = new WebSocket(url); } catch (e) { ptyFallback(seq, home, tr("终端连接失败，已切回原始屏幕")); return; }
+  ws.binaryType = "arraybuffer";
+  ptyWs = ws; ptyState = "connecting"; ptySentCols = cols; ptySentRows = rows;
+  ws.onopen = () => {
+    if (seq !== ptyConnSeq || ptyWs !== ws) return;
+    ptyState = "open";
+    ptyFitNow(seq);
+  };
+  ws.onmessage = ev => { if (seq !== ptyConnSeq || ptyWs !== ws) return; ptyOnMessage(seq, home, ev.data); };
+  ws.onerror = () => {
+    if (seq !== ptyConnSeq || ptyWs !== ws) return;
+    if (ptyState === "conflict" || ptyState === "taken") return;
+    ptyFallback(seq, home, tr("终端连接失败，已切回原始屏幕"));
+  };
+  ws.onclose = ev => { if (seq !== ptyConnSeq || ptyWs !== ws) return; ptyOnClose(seq, home, ev); };
+}
+async function ptyStart(seq, project, name, home) {
+  if (seq !== ptyConnSeq) return;
+  ptyArmTimeout(seq, home);
+  const info = await ptyInfo(seq);
+  if (seq !== ptyConnSeq) return;
+  if (!info) return;
+  if (info.state === "old" || info.state === "missing") { ptyLegacyFallback(seq, home); return; }
+  if (info.state === "unavailable") {
+    ptyFallback(seq, home, info.reason === "unsupported_platform"
+      ? tr("当前系统不支持内嵌终端，已切回原始屏幕") : tr("终端暂不可用，已切回原始屏幕"));
+    return;
+  }
+  if (seq !== ptyConnSeq || !ptyTarget) return;
+  ptyShowTerm(home); ptyClearNotice(home);
+  const host = ptyEls(home).host;
+  const cols = ptyClampCols(host && host.clientWidth ? Math.round(host.clientWidth / 8) : 100);
+  const rows = ptyClampRows(host && host.clientHeight ? Math.round(host.clientHeight / 17) : 30);
+  let created = null;
+  try { created = ptyCreateTerminal(home, cols, rows); } catch (err) { created = null; }
+  if (!created || !ptyTerm) { ptyFallback(seq, home, tr("终端暂不可用，已切回原始屏幕")); return; }
+  ptyFitNow(seq);
+  const c = ptyClampCols(ptyTerm.cols), r = ptyClampRows(ptyTerm.rows);
+  ptySentCols = c; ptySentRows = r;
+  ptyState = "ticket";
+  const tk = await ptyTicket(seq, project, name);
+  if (seq !== ptyConnSeq || !ptyTarget) return;
+  if (!tk.ok) { if (!tk.stale) ptyFallback(seq, home, tk.message || tr("终端连接失败，已切回原始屏幕")); return; }
+  ptyOpenWs(seq, project, name, home, tk.ticket, c, r, false);
+}
+function ptyEnsureOpen(project, name, home) {
+  const key = ptyKeyFor(home, project, name);
+  const same = ptyTarget && ptyTarget.key === key && ptyTarget.home === home && ptyTarget.seq === ptyConnSeq;
+  if (same && ptyState !== "idle") { ptyShowTerm(home); return; }
+  if (PTY_SCRIPTS_OK === false) return;
+  ptyStop();
+  const seq = ptyConnSeq;
+  ptyTarget = {seq, key, project, name, home};
+  ptyState = "info";
+  ptyFailKey = "";
+  ptyHideHint(home);
+  try {
+    ptyStart(seq, project, name, home).catch(() => {
+      if (seq === ptyConnSeq && ptyTarget) ptyFallback(seq, home, tr("终端暂不可用，已切回原始屏幕"));
+    });
+  } catch (err) {
+    ptyFallback(seq, home, tr("终端暂不可用，已切回原始屏幕"));
+  }
+}
+function ptyTakeoverClick(home) {
+  if (!ptyTarget || ptyTarget.home !== home || !ptyTarget.name) return;
+  if (!ptyTerm) return;
+  const seq = ptyConnSeq, t = ptyTarget;
+  ptyClearNotice(home);
+  if (ptyWs) {
+    const ws = ptyWs; ptyWs = null;
+    try { ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; ws.close(1000); } catch (e) {}
+  }
+  ptyState = "ticket";
+  ptyArmTimeout(seq, home);
+  (async () => {
+    try {
+      const tk = await ptyTicket(seq, t.project, t.name);
+      if (seq !== ptyConnSeq || !ptyTarget) return;
+      if (!tk.ok) { if (!tk.stale) ptyFallback(seq, home, tk.message || tr("终端连接失败，已切回原始屏幕")); return; }
+      const cols = ptyClampCols(ptyTerm ? ptyTerm.cols : 100);
+      const rows = ptyClampRows(ptyTerm ? ptyTerm.rows : 30);
+      ptyOpenWs(seq, t.project, t.name, home, tk.ticket, cols, rows, true);
+    } catch (err) {
+      if (seq === ptyConnSeq) ptyFallback(seq, home, tr("终端连接失败，已切回原始屏幕"));
+    }
+  })();
+}
+function ptyHostPaste(e, home) {
+  const cd = e.clipboardData; if (!cd) return;
+  let files = Array.from(cd.files || []);
+  if (!files.length && cd.items) {
+    files = Array.from(cd.items).filter(it => it && it.kind === "file" && typeof it.getAsFile === "function")
+      .map(it => it.getAsFile()).filter(Boolean);
+  }
+  if (!files.length) return;
+  const imgs = files.filter(attachFileOk);
+  e.preventDefault(); e.stopPropagation();
+  if (!imgs.length) { toast(tr("只支持图片文件")); return; }
+  if (!ptyTarget || ptyTarget.home !== home) return;
+  if (ptyReadonly) return;  // 只读时不发请求、不上传
+  const seq = ptyConnSeq, ws = ptyWs, project = ptyTarget.project, name = ptyTarget.name;
+  (async () => {
+    const paths = [];
+    for (const f of imgs) {
+      try {
+        const r = await fetchT("/api/upload", {method: "POST",
+          headers: {"Content-Type": f.type || "application/octet-stream"}, body: f});
+        let j = {};
+        try { j = learned(await r.json()); } catch (x) {}
+        if (!r.ok || !j.ok || !j.path) throw new Error(j.error || ("HTTP " + r.status));
+        paths.push(shellQuote(j.path));
+      } catch (err) {
+        toast(`${tr("图片上传失败：")}${err && err.message ? err.message : err}`);
+      }
+    }
+    if (!paths.length || seq !== ptyConnSeq || !ptyTarget || ptyTarget.home !== home ||
+        ptyTarget.project !== project || ptyTarget.name !== name) return;
+    if (ptyReadonly || !ws || ptyWs !== ws) return;  // 上传期间换了连接/只读：不写进新连接
+    ptyWriteText(paths.join(" ") + " ");
+  })();
+}
+function ptyHostKeydown(e, home) {
+  if (!ptyTerm || !ptyTarget || ptyTarget.home !== home || e.isComposing) return;
+  const lower = String(e.key || "").toLowerCase();
+  const copy = lower === "c" && ((e.metaKey && !e.ctrlKey && !e.altKey) || (e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey));
+  if (!copy) return;
+  let sel = "";
+  try { sel = ptyTerm.getSelection() || ""; } catch (x) {}
+  if (!sel) return;
+  e.preventDefault(); e.stopPropagation();
+  const failCopy = () => toast(tr("复制失败，请手动选择"));
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(sel).catch(failCopy);
+    } else {
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (x) {}
+      if (!ok) failCopy();
+    }
+  } catch (x) { failCopy(); }
+  try { ptyTerm.focus(); } catch (x) {}
+}
+function ptyInitHosts() {
+  if (ptyHostsReady) return;
+  ptyHostsReady = true;
+  [false, true].forEach(home => {
+    const host = ptyEls(home).host;
+    if (!host) return;
+    host.addEventListener("paste", e => ptyHostPaste(e, home), true);
+    host.addEventListener("keydown", e => ptyHostKeydown(e, home), true);
+  });
+  ptyInitTheme();
 }
 function showNoToken() {
   document.body.innerHTML = `<div style="padding:48px;font:15px/1.8 -apple-system,sans-serif"><h2>${tr("需要访问 token")}</h2><p>${tr("请点原来带口令的面板链接重新打开；没有链接就在终端运行")} <code>hub web</code>${tr("（会带上本机 token）。")}</p></div>`;
@@ -2985,7 +3500,10 @@ async function toggleQuotaClock() {
 }
 
 function setView(m) {
-  viewMode = m; localStorage.viewMode = m; lastScreen = ""; drawScreen();
+  viewMode = m; storedViewPref = m; try { localStorage.viewMode = m; } catch (e) {}
+  lastScreen = ""; ptyStop(); ptyHideHint(false); ptyFailKey = "";
+  if (m === "term") { screenSeq++; if (ptyInfoCache && ptyInfoCache.state === "unavailable") ptyInfoCache = null; }
+  drawScreen();
 }
 let keysOpen = false, keysAskAuto = false;
 let keysAskExpanded = {};   // 按 项目|会话|这次确认框 记住是否已自动展开过
@@ -3141,7 +3659,10 @@ document.addEventListener("keydown", e => {
   }
 }, true);
 function setHqView(m) {
-  viewMode = m; localStorage.viewMode = m; lastHqScreen = ""; drawHqScreen();
+  viewMode = m; storedViewPref = m; try { localStorage.viewMode = m; } catch (e) {}
+  lastHqScreen = ""; ptyStop(); ptyHideHint(true); ptyFailKey = "";
+  if (m === "term") { hqSeq++; if (ptyInfoCache && ptyInfoCache.state === "unavailable") ptyInfoCache = null; }
+  drawHqScreen();
 }
 // 不在 ResizeObserver 的布局通知期写回 DOM。每个观察器每帧最多更新一次，
 // 执行时重新读取尺寸，避免使用同一帧中间状态的高度。
@@ -3201,6 +3722,7 @@ function resetScreenView() {
   screenSeq++;
   screenTarget = null;
   lastScreen = "";
+  ptyStop(); ptyFailKey = ""; ptyHideHint(false);
   pendingRedraw = false;
   try { const s = getSelection(); if (s) s.removeAllRanges(); } catch (e) {}
   const el = $("screen");
@@ -3214,6 +3736,7 @@ function resetHqView() {
   hqSeq++;
   hqPendingRedraw = false;
   lastHqScreen = "";
+  ptyStop(); ptyFailKey = ""; ptyHideHint(true);
   try { const s = getSelection(); if (s) s.removeAllRanges(); } catch (e) {}
   const raw = $("hqScreen"), conv = $("hqConv");
   if (raw) { raw.textContent = tr("加载中…"); raw.style.display = "block"; }
@@ -3274,8 +3797,11 @@ function hideRawTag(tagId) {
 }
 async function drawScreen() {
   if (!sel) {
+    if (ptyTarget || ptyTerm) ptyStop();
+    ptyHideHint(false);
     const el = $("screen");
     if (el) {
+      el.style.display = "";
       const html = emptyScreenHtml((S.agents || []).length ? tr("左边选一个会话，或新建一个") : tr("这个项目还没有会话"));
       if (html !== lastScreen) { el.innerHTML = html; lastScreen = html; }
     }
@@ -3283,6 +3809,13 @@ async function drawScreen() {
     return;
   }
   const target = sel, projectNow = CUR_PROJECT;
+  const mode = ptyEffectiveMode();
+  if (mode === "term") {
+    syncKeysBar(CUR_PROJECT, S.agents || [], selectedStatusAgent(S.agents, target));
+    ptyEnsureOpen(projectNow, target, false);
+    return;
+  }
+  if (ptyTarget || ptyTerm) ptyStop();
   // 同一会话上一次取屏还没回来时，2 秒轮询不再发起新请求：否则每次 ++screenSeq 都会让慢响应作废，
   // 响应超过 2 秒（机器忙/抓屏慢）时屏幕永远刷不出来。切会话/切项目会 ++screenSeq，不受影响。
   const flightKey = projectNow + "|" + target;
@@ -3301,6 +3834,8 @@ async function drawScreen() {
   let j = null;
   try { j = learned(await r.json()); } catch (e) { return; }
   if (!j) return;
+  // JSON 解析也是异步的：解析完再核对一次目标/视图，切到终端后旧响应不能再改建议、按键栏和 pinned
+  if (mySeq !== screenSeq || target !== sel || projectNow !== CUR_PROJECT || ptyEffectiveMode() === "term") return;
   const t = j.text;
   fillSuggest(j.suggest || "");
   const a = selectedStatusAgent(S.agents, target);
@@ -3314,7 +3849,7 @@ async function drawScreen() {
   // 等确认时上面的确认框已经写着同样的内容，不在底部再重复一遍；看原始屏幕/问卷时整屏都放进去
   const asking = !!(a && a.st === "ask");
   const inMenu = !!(a && a.menu);  // 菜单就在终端屏幕里，整屏照原样显示
-  if (rows.length - cut > 6 || inMenu || (asking && (viewMode !== "chat" || askIsQuestion(CUR_PROJECT, target, a)))) cut = rows.length;
+  if (rows.length - cut > 6 || inMenu || (asking && (mode !== "chat" || askIsQuestion(CUR_PROJECT, target, a)))) cut = rows.length;
   const body = rows.slice(0, cut).join("\n").replace(/\s+$/, ""), pin = asking ? "" : rows.slice(cut).join("\n");
   $("pinned").textContent = pin; $("pinned").style.display = pin ? "block" : "none";
   const el = $("screen");
@@ -3326,9 +3861,9 @@ async function drawScreen() {
   }
   const forceRaw = a && (a.st === "ask" || a.menu);  // 确认框、菜单看原始屏幕
   const isClaudeShell = a && (a.kind === "claude" || a.kind === "ollama");
-  if (viewMode === "chat" && !forceRaw && isClaudeShell) {
+  if (mode === "chat" && !forceRaw && isClaudeShell) {
     const conv = await renderConversation(target, a && a.cwd);
-    if (mySeq !== screenSeq || target !== sel || projectNow !== CUR_PROJECT) return;
+    if (mySeq !== screenSeq || target !== sel || projectNow !== CUR_PROJECT || ptyEffectiveMode() === "term") return;
     if (selectionBlocksRedraw(el, getSelection(), screenDragging)) {
       pendingRedraw = true; $("newHint").style.display = "block"; return;
     }
@@ -3370,7 +3905,7 @@ async function drawScreen() {
   if (selectionBlocksRedraw(el, getSelection(), screenDragging)) {
     pendingRedraw = true; $("newHint").style.display = "block"; return;
   }
-  if (viewMode === "chat" && !String(body || "").trim()) {
+  if (mode === "chat" && !String(body || "").trim()) {
     const never = sessionNeverStarted(a, null);
     const stopped = sessionStoppedUnused(a, null);
     if (never || stopped || (a && a.running === true)) {
@@ -5667,6 +6202,7 @@ async function boot() {
     if (mq.addEventListener) mq.addEventListener("change", syncSidebarWidth);
     else if (mq.addListener) mq.addListener(syncSidebarWidth);
   } catch (e) {}
+  ptyInitHosts();
   addEventListener("hashchange", route);
   route();
   loadSidebar();
@@ -5892,7 +6428,7 @@ function applyChiefLayout(paused) {
   setD("chiefHeadRow", !paused, "flex");
   setD("chiefToWrap", paused, "inline-flex");
   if (paused) {
-    for (const id of ["hqViewKeys", "hqScreen", "hqNewHint", "hqConv", "hqStatusbar", "hqBanner"]) {
+    for (const id of ["hqViewKeys", "hqScreen", "hqNewHint", "hqConv", "hqStatusbar", "hqBanner", "hqTermWrap", "hqTermHint"]) {
       const el = $(id); if (el) el.style.display = "none";
     }
     hideRawTag("hqRawTag");
@@ -6241,7 +6777,10 @@ async function refreshHome() {
 async function drawHqScreen() {
   if (!HOME_VIEW) return;
   pollHqGray();   // 对话视图不取屏幕，灰字单独取，跟着同一个轮询走
-  if (chiefPaused()) { applyChiefLayout(true); return; }
+  if (chiefPaused()) {
+    if (ptyTarget && ptyTarget.home) ptyStop();
+    applyChiefLayout(true); return;
+  }
   if (!HQ_STATE) {  // 状态还没回来：只说正在读取，不能先给“未运行/去项目视图点恢复”这种错误说法
     const raw = $("hqScreen"), conv = $("hqConv"), hint = $("hqNewHint");
     if (raw) { raw.textContent = tr("正在读取…"); raw.style.display = "block"; }
@@ -6257,8 +6796,15 @@ async function drawHqScreen() {
   renderStatus(a, "hqStatusbar", (HQ_STATE && HQ_STATE.usage_thresholds) || null);
   const isShell = a && (a.kind === "claude" || a.kind === "ollama");
   const rawEl = $("hqScreen"), convEl = $("hqConv"), hint = $("hqNewHint");
+  const mode = ptyEffectiveMode();
+  if (mode === "term" && a) {
+    ptyEnsureOpen((META && META.project) || "hq", hqBossName(), true);
+    renderHqBanner();
+    return;
+  }
+  if (ptyTarget || ptyTerm) ptyStop();
   const hold = () => { hqPendingRedraw = true; if (hint) hint.style.display = "block"; };
-  if (viewMode === "chat" && isShell && a.st !== "ask" && !a.menu) {
+  if (mode === "chat" && isShell && a.st !== "ask" && !a.menu) {
     const conv = await renderConversation(hqBossName(), a && a.cwd);
     if (mySeq !== hqSeq || !HOME_VIEW || projectNow !== CUR_PROJECT || chiefPaused()) return;
     if (selectionBlocksRedraw(convEl, getSelection(), hqDragging)) { hold(); return; }
@@ -6295,11 +6841,11 @@ async function drawHqScreen() {
   }
   try {
     const res = await fetchJSON("/api/screen?name=" + encodeURIComponent(hqBossName()));
-    if (mySeq !== hqSeq || !HOME_VIEW || projectNow !== CUR_PROJECT || chiefPaused()) return;
+    if (mySeq !== hqSeq || !HOME_VIEW || projectNow !== CUR_PROJECT || chiefPaused() || ptyEffectiveMode() === "term") return;
     if (!res.ok || !res.data) return;
     const j = res.data;
     if (a && a.st === "ask" && syncAskCacheWithScreen((META && META.project) || "hq", hqBossName(), String(j.text || ""))) renderHqBanner();
-    if (viewMode === "chat" && isShell && a && a.running === true && !String(j.text || "").trim()) {
+    if (mode === "chat" && isShell && a && a.running === true && !String(j.text || "").trim()) {
       if (selectionBlocksRedraw(convEl, getSelection(), hqDragging)) { hold(); return; }
       const html = runningEmptyHtml();
       convEl.style.display = "block"; rawEl.style.display = "none";
@@ -6457,6 +7003,7 @@ document.addEventListener("keydown", e => {
   const arrow = e.key === "ArrowUp" || e.key === "ArrowDown";
   if (e.repeat && !arrow && heldKeys.has(e.key)) { e.preventDefault(); e.stopPropagation(); return; }
   const ae = document.activeElement;
+  if (ae && ae.closest && ae.closest(".term-host")) return;  // 内嵌终端的键盘/输入法交给 xterm 原生处理
   const overlayOpen = !!document.querySelector("dialog[open]") || !!document.querySelector("#drawer.open") ||
     ["vendorPop", "sbMenu", "pathMenu", "agentMenu", "moreMenu", "slashPop"].some(id => { const p = $(id); return p && p.style.display && p.style.display !== "none"; });
   const t = askTarget();

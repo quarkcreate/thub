@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """hub 图形界面：本机网页 http://127.0.0.1:8765
 只监听本机；所有操作都转给 hub 命令或 tmux，和终端里用的是同一批会话。"""
-import fcntl, importlib.util, json, os, re, secrets, shutil, stat, subprocess, sys, tempfile, threading, time, unicodedata, urllib.request
+import atexit, fcntl, importlib.util, json, os, re, secrets, shutil, signal, stat, subprocess, sys, tempfile, threading, time, unicodedata, urllib.request
 from contextlib import contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -29,6 +29,7 @@ hubmodel = _load_module("hubmodel.py", "hubmodel")  # 模型不可用检测
 hubusage = _load_module("hubusage.py", "hubusage")  # 状态条/余额
 hubvendor = _load_module("hubvendor.py", "hubvendor")  # 厂商额度集中栏（只读快照）
 hubplat = _load_module("hubplat.py", "hubplat")  # 跨平台：密钥库/通知/打开/大小写/系统目录
+hubpty = _load_module("hubpty.py", "hubpty")  # v1.5.0 内嵌真终端：PTY + WebSocket（纯标准库）
 
 MULTI = not bool(os.environ.get("HUB_HOME"))  # 设了 HUB_HOME = 旧单项目用法（测试/兼容）
 if MULTI:
@@ -106,6 +107,16 @@ _SESSION_LOCKS = {}
 _SESSION_LOCKS_GUARD = threading.Lock()
 _PROJECT_ACTION_LOCKS = {}
 _PROJECT_ACTION_LOCKS_GUARD = threading.Lock()
+
+# v1.5.0 内嵌真终端：票据/连接/子进程统一由 hubpty 管理，退出时回收全部 master fd 和 attach 子进程
+PTY_MANAGER = hubpty.PtyManager()
+atexit.register(PTY_MANAGER.close_all)
+PTY_STATIC = {
+    "/static/xterm/xterm.js": ("xterm.js", "application/javascript"),
+    "/static/xterm/xterm.css": ("xterm.css", "text/css"),
+    "/static/xterm/addon-fit.js": ("addon-fit.js", "application/javascript"),
+}
+MAX_TICKET_BODY = 16 * 1024
 
 
 def _begin_request_cache():
@@ -3511,6 +3522,78 @@ def panel_page():
     return page.replace("/*EN*/{}/*EN*/", en, 1).replace('/*LANG*/""/*LANG*/', json.dumps(cfg if cfg in ("zh", "en") else ""), 1)
 
 
+def _pty_external_attached(session, panel_pids=None):
+    """是否有外部 tmux client 正在 attach 到这个 session；本面板自己起的 attach 不算外部。"""
+    try:
+        r = tmux("list-clients", "-t", session, "-F", "#{client_pid}")
+    except Exception:
+        return False
+    if getattr(r, "returncode", 1) != 0:
+        return False
+    lines = [x.strip() for x in str(getattr(r, "stdout", "") or "").splitlines() if x.strip()]
+    if not lines:
+        return False
+    own = set(panel_pids if panel_pids is not None else PTY_MANAGER.panel_pids())
+    pids = []
+    for line in lines:
+        tok = line.split()[0]
+        if not tok.isdigit():
+            return len(lines) > PTY_MANAGER.panel_count()
+        pids.append(int(tok))
+    return any(p not in own for p in pids)
+
+
+def _pty_readonly(project, name):
+    """大总管/项目总管暂停时，真终端只读拒写；身份或状态不确定时 fail-closed 拒写。"""
+    try:
+        if not valid_name(name):
+            return True
+        ctx = use_project(project) if (MULTI and project) else nullcontext()
+        with ctx:
+            reg = load(_home() / "agents.json", {"boss": None, "agents": {}})
+            if not isinstance(reg, dict):
+                return True
+            agents = reg.get("agents") or {}
+            boss = reg.get("boss")
+            a = agents.get(name) if isinstance(agents, dict) else None
+            if not boss or not isinstance(a, dict):
+                return True
+            if name != boss:
+                return False
+            if a.get("stopped"):
+                return True
+            if project == "hq" or not MULTI:
+                try:
+                    return bool(chief_ui_info().get("paused"))
+                except Exception:
+                    return True
+            return False
+    except Exception:
+        return True
+
+
+def _pty_window_names():
+    """当前项目 tmux session 里的窗口名；兼容测试直接替换 windows/pane_pids/tmux 的写法。"""
+    try:
+        w = windows()
+        if w:
+            return set(w)
+    except Exception:
+        pass
+    try:
+        r = tmux("list-windows", "-t", _session(), "-F", "#{window_name}")
+        if getattr(r, "returncode", 1) == 0:
+            got = set(str(getattr(r, "stdout", "") or "").split())
+            if got:
+                return got
+    except Exception:
+        pass
+    try:
+        return set(pane_pids().keys())
+    except Exception:
+        return set()
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -3553,8 +3636,30 @@ class H(BaseHTTPRequestHandler):
             # 首页不嵌 token；应由 `hub web` 带 #token=… 打开，前端存入 sessionStorage
             self.reply(panel_page(), "text/html")
             return
+        if u.path in PTY_STATIC:
+            # xterm 资源给 <link>/<script> 用，不带自定义 header；只允许固定三项且仅本机访问
+            fname, ctype = PTY_STATIC[u.path]
+            try:
+                data = (CODEDIR / "static" / "xterm" / fname).read_bytes()
+            except OSError:
+                self.send_error(404); return
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if u.path == "/static/xterm" or u.path.startswith("/static/xterm/"):
+            # 白名单外（含 ../ 穿越、不存在的文件名）一律 404，不落到 token 校验
+            self.send_error(404); return
+        if u.path == "/api/pty":
+            self._handle_pty_ws(q)
+            return
         if not token_ok(self.headers.get("X-UI-Token")):
             self.send_error(403); return
+        if u.path == "/api/pty/info":
+            self.reply_json(hubpty.capabilities()); return
         if u.path == "/api/queued":
             try:
                 proj = pick_project(q)
@@ -3675,14 +3780,24 @@ class H(BaseHTTPRequestHandler):
         if not self.local_only():
             return
         u = urlparse(self.path)
-        if u.path not in ("/api/act", "/api/upload", "/api/upload_file", "/api/label"):
+        if u.path not in ("/api/act", "/api/upload", "/api/upload_file", "/api/label", "/api/pty/ticket"):
             self.send_error(404); return
         if not token_ok(self.headers.get("X-UI-Token")):
             self.send_error(403); return
         origin = self.headers.get("Origin", "")
-        # 必须是本站 Origin（缺失一律拒绝），防跨站/本机其它页面借浏览器发起
-        if not origin or not re.match(r"https?://(127\.0\.0\.1|localhost)(:\d+)?$", origin):
+        # 必须是本站 Origin（缺失一律拒绝），防跨站/本机其它页面借浏览器发起；pty ticket 按契约只强制 token + local_only，若带 Origin 仍须同源且端口是实际监听端口
+        if u.path == "/api/pty/ticket":
+            sp = None
+            try:
+                sp = self.server.server_address[1]
+            except Exception:
+                pass
+            if origin and not hubpty.origin_allowed(origin, self.headers.get("Host", ""), sp):
+                self.send_error(403); return
+        elif not origin or not re.match(r"https?://(127\.0\.0\.1|localhost)(:\d+)?$", origin):
             self.send_error(403); return
+        if u.path == "/api/pty/ticket":
+            return self._handle_pty_ticket(parse_qs(u.query))
         if u.path == "/api/upload":
             return self._handle_upload(parse_qs(u.query))
         if u.path == "/api/upload_file":
@@ -3730,6 +3845,144 @@ class H(BaseHTTPRequestHandler):
         invalidate_sidebar_cache()
         # code 是不随语言变的结果代号；没有代号的动作是空串，前端不能当成功
         self.reply(_dumps({"msg": msg, "ok": ok, "code": getattr(msg, "code", "")}))
+
+    def _handle_pty_ticket(self, q):
+        try:
+            length = int(self.headers.get("Content-Length", "0") or "0")
+        except (TypeError, ValueError):
+            self.reply_json({"error": _t("请求格式不对")}, 400); return
+        if length < 0:
+            self.reply_json({"error": _t("请求格式不对")}, 400); return
+        if length > MAX_TICKET_BODY:
+            self.reply_json({"error": _t("请求格式不对")}, 413); return
+        try:
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            d = json.loads(raw.decode("utf-8"))
+            if not isinstance(d, dict):
+                raise ValueError("body must be object")
+        except (ValueError, UnicodeDecodeError, OSError):
+            self.reply_json({"error": _t("请求格式不对")}, 400); return
+        if not hubpty.capabilities().get("available"):
+            self.reply_json({"error": "unsupported_platform"}, 503); return
+        try:
+            proj = pick_project(q, d)
+            ctx = use_project(proj) if proj else nullcontext()
+            with ctx:
+                name = str(d.get("name") or "")
+                if not valid_name(name) or not known_agent(name):
+                    self.reply_json({"error": _t("没有会话 {}", name)}, 404); return
+                try:
+                    wins = _pty_window_names()
+                except Exception:
+                    wins = set()
+                if name not in wins:
+                    self.reply_json({"error": _t("会话 {} 没有对应的 tmux 窗口", name)}, 404); return
+                session = _session()
+                panel_pids = PTY_MANAGER.panel_pids()
+                reason = PTY_MANAGER.conflict_reason(
+                    proj or "", name, lambda: _pty_external_attached(session, panel_pids))
+                tinfo = PTY_MANAGER.issue_ticket(proj or "", name)
+            payload = dict(tinfo)
+            payload.update({"already_open": bool(reason), "open_reason": reason or ""})
+            self.reply_json(payload)
+        except KeyError:
+            self.reply_json({"error": _t("没有项目 {}", d.get("project") if isinstance(d, dict) else "")}, 404)
+        except (TypeError, ValueError):
+            self.reply_json({"error": _t("请求格式不对")}, 400)
+
+    def _handle_pty_ws(self, q):
+        # 浏览器 WebSocket 不能设置 X-UI-Token；只靠一次性票据 + local_only + Origin + Upgrade/Key 校验
+        origin = self.headers.get("Origin")
+        server_port = None
+        try:
+            if getattr(self.server, "server_address", None):
+                server_port = self.server.server_address[1]
+        except Exception:
+            pass
+        if not hubpty.origin_allowed(origin, self.headers.get("Host", ""), server_port):
+            self.reply_json({"error": "bad origin"}, 403); return
+        ok, why = hubpty.check_handshake_headers(self.headers)
+        if not ok:
+            self.reply_json({"error": why}, 400); return
+        if not hubpty.capabilities().get("available"):
+            self.reply_json({"error": "unsupported_platform"}, 503); return
+        ticket = (q.get("ticket") or [""])[0]
+        tinfo = PTY_MANAGER.consume_ticket(ticket)
+        if not tinfo:
+            self.reply_json({"error": hubpty.TICKET_EXPIRED_MESSAGE}, 403); return
+        project = tinfo.get("project") or ""
+        name = tinfo.get("name") or ""
+        cols = hubpty.clamp_cols((q.get("cols") or ["100"])[0])
+        rows = hubpty.clamp_rows((q.get("rows") or ["30"])[0])
+        takeover = (q.get("takeover") or ["0"])[0] == "1"
+        reservation = None
+        upgraded = False
+        try:
+            ctx = use_project(project) if (MULTI and project) else nullcontext()
+            with ctx:
+                if not valid_name(name) or not known_agent(name):
+                    self.reply_json({"error": _t("没有会话 {}", name)}, 404); return
+                try:
+                    wins = _pty_window_names()
+                except Exception:
+                    wins = set()
+                if name not in wins:
+                    self.reply_json({"error": _t("会话 {} 没有对应的 tmux 窗口", name)}, 404); return
+                session = _session()
+                panel_pids = PTY_MANAGER.panel_pids()
+                conflict = PTY_MANAGER.conflict_reason(
+                    project, name, lambda: _pty_external_attached(session, panel_pids))
+                if takeover:
+                    PTY_MANAGER.close_existing(project, name, notify=True)
+                if not (conflict and not takeover):
+                    reservation = PTY_MANAGER.reserve()
+                    if reservation is None:
+                        self.reply_json({"error": hubpty.TOO_MANY_MESSAGE}, 429); return
+                key = self.headers.get("Sec-WebSocket-Key", "")
+                accept = hubpty.ws_accept_key(key)
+                self.close_connection = True
+                try:
+                    self.connection.sendall((
+                        "HTTP/1.1 101 Switching Protocols\r\n"
+                        "Upgrade: websocket\r\n"
+                        "Connection: Upgrade\r\n"
+                        f"Sec-WebSocket-Accept: {accept}\r\n\r\n"
+                    ).encode("ascii"))
+                except OSError:
+                    return
+                upgraded = True
+                initial = b""
+                try:
+                    self.connection.settimeout(0.01)
+                    initial = self.rfile.read1(65536) or b""
+                except Exception:
+                    initial = b""
+                finally:
+                    try:
+                        self.connection.settimeout(None)
+                    except Exception:
+                        pass
+                readonly = lambda: _pty_readonly(project, name)
+                external = lambda: _pty_external_attached(session, PTY_MANAGER.panel_pids())
+                try:
+                    PTY_MANAGER.open(
+                        self.connection, project, name, session, name, None, cols, rows,
+                        readonly_fn=readonly, external_fn=external, takeover=takeover,
+                        reservation=reservation, initial=initial,
+                        tmux_cmd=TMUX, tmux_run=tmux)
+                except Exception:
+                    try:
+                        self.connection.close()
+                    except OSError:
+                        pass
+        except KeyError:
+            if reservation is not None:
+                PTY_MANAGER.release_reservation(reservation)
+            if not upgraded:
+                self.reply_json({"error": _t("没有项目 {}", project)}, 404)
+        finally:
+            if reservation is not None:
+                PTY_MANAGER.release_reservation(reservation)
 
     def _handle_upload_file(self, q):
         """找不到原文件时的副本上传：?name= 原文件名，正文是原始内容。可以是空文件。"""
@@ -3820,4 +4073,18 @@ if __name__ == "__main__":
     maybe_cleanup_attachments()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     print(_t("hub 界面：http://127.0.0.1:{}", PORT), flush=True)
-    srv.serve_forever()
+    def _pty_stop(signum=None, frame=None):
+        try:
+            PTY_MANAGER.close_all()
+        finally:
+            raise SystemExit(0)
+    for _sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            signal.signal(_sig, _pty_stop)
+        except Exception:
+            pass
+    try:
+        srv.serve_forever()
+    finally:
+        PTY_MANAGER.close_all()
+        srv.server_close()
