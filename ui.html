@@ -4026,14 +4026,24 @@ function renderTermInlineQuota(a) {
     const fam = a.model && /claude|gpt/i.test(a.model) ? "claude" : (a.model && /gemini/i.test(a.model) ? "gemini" : "");
     let pick = wins;
     if (fam) {
-      const match = wins.filter(w => String((w && w.family) || "").toLowerCase().includes(fam));
+      const match = wins.filter(w => String((w && (w.family || w.group || w.name || w.label)) || "").toLowerCase().includes(fam));
       if (match.length) pick = match;
     }
-    for (const w of pick.slice(0, 2)) {
-      if (!w || w.used_pct === null || w.used_pct === undefined || isNaN(Number(w.used_pct))) continue;
-      const u = Math.round(Number(w.used_pct));
+    const order = w => {
+      const s = String((w && (w.label || w.name || w.window)) || "").toLowerCase();
+      return /5\s*h|5\s*小时/.test(s) ? 0 : (/7\s*d|周|week/.test(s) ? 1 : 2);
+    };
+    const sorted = pick.slice().sort((x, y) => order(x) - order(y));
+    for (const w of sorted.slice(0, 2)) {
+      if (!w) continue;
+      const rawU = (w.used_pct !== null && w.used_pct !== undefined && !isNaN(Number(w.used_pct)))
+        ? Number(w.used_pct)
+        : ((w.remaining_pct !== null && w.remaining_pct !== undefined && !isNaN(Number(w.remaining_pct)))
+          ? (100 - Number(w.remaining_pct)) : null);
+      if (rawU === null) continue;
+      const u = Math.max(0, Math.min(100, Math.round(rawU)));
       const cls = u >= 85 ? "qdanger" : (u >= 60 ? "qwarn" : "qok");
-      const rawLbl = String(w.label || "").trim();
+      const rawLbl = String(w.label || w.name || w.window || "").trim();
       const shortLbl = /5\s*h|5\s*小时/i.test(rawLbl) ? "5h" : (/7\s*d|周|week/i.test(rawLbl) ? "7d" : (rawLbl || "W"));
       const rst = w.resets_at ? ` (${escRaw(shortResetClock(w.resets_at))})` : "";
       parts.push(`${escRaw(shortLbl)}: <span class="${cls}">${u}%</span>${rst}`);
@@ -4673,7 +4683,7 @@ function quotaChipTip(k, v) {
   if (wins.length) {
     for (const w of wins) {
       if (!w || w.used_pct === null || w.used_pct === undefined || isNaN(Number(w.used_pct))) continue;
-      const lbl = w.family ? `${w.family} ${w.label || ""}`.trim() : (w.label || "");
+      const lbl = w.family ? `${w.family} ${w.label || w.name || w.window || ""}`.trim() : (w.label || w.name || w.window || "");
       const u = Math.round(Number(w.used_pct));
       const r = Math.max(0, Math.round(100 - u));
       parts.push(lbl ? `${lbl}: ${tr("已用")} ${u}% (${tr("剩余 {}%", r)})` : `${tr("已用")} ${u}% (${tr("剩余 {}%", r)})`);
@@ -4706,6 +4716,7 @@ function renderTermQuotaStrip(bar) {
 function renderSidebarQuotaStrip() {
   const box = $("sbQuota");
   if (!box) return false;
+  if (typeof S !== "undefined" && S && Array.isArray(S.agents)) renderTermInlineQuota(selectedStatusAgent(S.agents, sel));
   if (!renderTermQuotaStrip(box)) { box.style.display = "none"; box.innerHTML = ""; return false; }
   box.style.display = "flex";
   return true;
