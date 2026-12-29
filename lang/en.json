@@ -1560,5 +1560,13 @@
   "即将重置": "Resetting soon",
   "{}天{}小时": "{}d {}h",
   "{}小时{}分": "{}h {}m",
-  "{}分钟": "{}m"
+  "{}分钟": "{}m",
+  "搜索终端": "Search terminal",
+  "上一个": "Previous",
+  "下一个": "Next",
+  "命令面板": "Command palette",
+  "输入命令或会话名…": "Type a command or session…",
+  "没有匹配项": "No matches",
+  "动作": "Actions",
+  "切换视图": "Switch view"
 }

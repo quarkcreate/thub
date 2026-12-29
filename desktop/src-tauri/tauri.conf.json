@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TmuxHub",
+  "version": "1.6.0",
+  "identifier": "local.tmuxhub.ui",
+  "build": {
+    "frontendDist": "http://127.0.0.1:8766/"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "create": false,
+        "title": "TmuxHub",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true,
+        "center": true,
+        "fullscreen": false,
+        "url": "http://127.0.0.1:8766/"
+      }
+    ],
+    "security": {
+      "csp": null,
+      "capabilities": []
+    }
+  },
+  "bundle": {
+    "active": false,
+    "targets": "all"
+  }
+}

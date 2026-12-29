@@ -115,6 +115,9 @@ PTY_STATIC = {
     "/static/xterm/xterm.js": ("xterm.js", "application/javascript"),
     "/static/xterm/xterm.css": ("xterm.css", "text/css"),
     "/static/xterm/addon-fit.js": ("addon-fit.js", "application/javascript"),
+    "/static/xterm/addon-web-links.js": ("addon-web-links.js", "application/javascript"),
+    "/static/xterm/addon-search.js": ("addon-search.js", "application/javascript"),
+    "/static/xterm/addon-webgl.js": ("addon-webgl.js", "application/javascript"),
 }
 MAX_TICKET_BODY = 16 * 1024
 

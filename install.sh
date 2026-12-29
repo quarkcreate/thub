@@ -452,13 +452,17 @@ mkdir -p "$ROOT/templates" "$ROOT/tests" "$ROOT/lang" "$ROOT/static/xterm"
 # 清单缺必需文件就报错退出（不静默跳过，也不先复制一半）
 missing=""
 for f in hub hubi18n.py hubroot.py hubmove.py hubprojects.py hubconfig.py hubmodel.py hubquota.py hubstate.py hubplat.py hubpty.py hooks.py statusline.py hubusage.py hubvendor.py ui.py ui.html \
-         lang/en.json providers.json static/xterm/xterm.js static/xterm/xterm.css static/xterm/addon-fit.js HUB.md HUB.en.md VERSION CHANGELOG.md README.md README.zh-CN.md run_tests.sh install.sh bootstrap.sh; do
+         lang/en.json providers.json static/xterm/xterm.js static/xterm/xterm.css static/xterm/addon-fit.js \
+         static/xterm/addon-web-links.js static/xterm/addon-search.js static/xterm/addon-webgl.js \
+         HUB.md HUB.en.md VERSION CHANGELOG.md README.md README.zh-CN.md run_tests.sh install.sh bootstrap.sh; do
   [ -f "$SRC/$f" ] || missing="$missing $f"
 done
 [ -z "$missing" ] || die "源码目录缺少必需文件：${missing}（源码不完整，请重新获取后再安装）" \
   "Required files are missing from the source directory:${missing} (the source is incomplete; get it again, then install)"
 for f in hub hubi18n.py hubroot.py hubmove.py hubprojects.py hubconfig.py hubmodel.py hubquota.py hubstate.py hubplat.py hubpty.py hooks.py statusline.py hubusage.py hubvendor.py ui.py ui.html \
-         lang/en.json providers.json static/xterm/xterm.js static/xterm/xterm.css static/xterm/addon-fit.js HUB.md HUB.en.md VERSION CHANGELOG.md README.md README.zh-CN.md run_tests.sh install.sh bootstrap.sh; do
+         lang/en.json providers.json static/xterm/xterm.js static/xterm/xterm.css static/xterm/addon-fit.js \
+         static/xterm/addon-web-links.js static/xterm/addon-search.js static/xterm/addon-webgl.js \
+         HUB.md HUB.en.md VERSION CHANGELOG.md README.md README.zh-CN.md run_tests.sh install.sh bootstrap.sh; do
   cp "$SRC/$f" "$ROOT/$f"
 done
 cp "$SRC"/templates/* "$ROOT/templates/" 2>/dev/null || true
