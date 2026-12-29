@@ -4,8 +4,11 @@
 - vendor_state(...) -> "ok" | "warn" | "quota" | "unknown" | "offline"
 - vendor_snapshot(state, now=None) -> {vendor: {state, tone, windows, as_of, source, sessions, ...}}
 """
+import json
+import os
 import re
 import time
+from datetime import datetime
 from pathlib import Path
 
 
@@ -86,6 +89,158 @@ def parse_codex_footer(text):
             index[name] = len(out)
             out.append(w)
     return out
+
+
+CODEX_SESSION_TAIL_BYTES = 512 * 1024
+
+
+def _codex_sessions_dir(sessions_dir=None):
+    if sessions_dir is not None:
+        return Path(sessions_dir).expanduser()
+    for key in ("HUB_CODEX_SESSIONS_DIR", "CODEX_SESSIONS_DIR", "HUB_CODEX_SESSION_DIR",
+                "HUB_CODEX_SESSIONS", "CODEX_SESSIONS_PATH"):
+        val = os.environ.get(key)
+        if val:
+            return Path(val).expanduser()
+    codex_home = os.environ.get("CODEX_HOME")
+    if codex_home:
+        return Path(codex_home).expanduser() / "sessions"
+    return Path(os.path.expanduser("~/.codex/sessions"))
+
+
+def _codex_sessions_overridden():
+    return any(os.environ.get(k) for k in (
+        "HUB_CODEX_SESSIONS_DIR", "CODEX_SESSIONS_DIR", "HUB_CODEX_SESSION_DIR",
+        "HUB_CODEX_SESSIONS", "CODEX_SESSIONS_PATH", "CODEX_HOME"))
+
+
+def _codex_session_files(root):
+    root = Path(root)
+    try:
+        if not root.is_dir():
+            return []
+        rows = []
+        for p in root.rglob("*.jsonl"):
+            try:
+                if p.is_file():
+                    rows.append((p.stat().st_mtime, str(p), p))
+            except OSError:
+                continue
+    except OSError:
+        return []
+    rows.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [(p, mtime) for mtime, _s, p in rows]
+
+
+def _codex_tail_lines(path, limit=CODEX_SESSION_TAIL_BYTES):
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            start = max(0, size - limit)
+            f.seek(start)
+            raw = f.read()
+    except OSError:
+        return []
+    if start > 0:
+        cut = raw.find(b"\n")
+        raw = raw[cut + 1:] if cut >= 0 else b""
+    return raw.decode("utf-8", "replace").splitlines()
+
+
+def _codex_event_ts(value):
+    s = str(value or "").strip()
+    if not s:
+        return None
+    try:
+        if s.endswith(("Z", "z")):
+            s = s[:-1] + "+00:00"
+        return datetime.fromisoformat(s).timestamp()
+    except (ValueError, TypeError):
+        return None
+
+
+def _codex_window_name(minutes, fallback):
+    if minutes is not None:
+        if abs(minutes - 300) < 1:
+            return "5h"
+        if abs(minutes - 10080) < 1:
+            return "7d"
+    return fallback
+
+
+def _codex_window_row(obj, fallback_name):
+    if not isinstance(obj, dict):
+        return None, None
+    used = _num(obj.get("used_percent"))
+    if used is None:
+        used = _num(obj.get("used_pct"))
+    minutes = _num(obj.get("window_minutes"))
+    resets = obj.get("resets_at")
+    if used is None:
+        return None, None
+    if used < 0:
+        used = 0.0
+    if used > 100:
+        used = 100.0
+    name = _codex_window_name(minutes, fallback_name)
+    win = _window(name, used, resets)
+    raw = dict(obj)
+    raw["used_percent"] = used
+    raw["used_pct"] = used
+    raw["window_minutes"] = minutes
+    raw["resets_at"] = resets
+    return win, raw
+
+
+def read_codex_session_quota(sessions_dir=None):
+    """只读解析 codex 会话 jsonl 里最新的 token_count rate_limits。
+
+    按文件 mtime 倒序读尾部，跳过损坏行；找不到任何额度数据返回 None。
+    不发网络请求，也不调用 codex CLI。目录可用参数或环境变量
+    HUB_CODEX_SESSIONS_DIR / CODEX_SESSIONS_DIR / CODEX_HOME 覆盖。
+    """
+    root = _codex_sessions_dir(sessions_dir)
+    for path, mtime in _codex_session_files(root):
+        for line in reversed(_codex_tail_lines(path)):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                ev = json.loads(line)
+            except (ValueError, TypeError, RecursionError):
+                continue
+            if not isinstance(ev, dict) or ev.get("type") != "event_msg":
+                continue
+            payload = ev.get("payload")
+            if not isinstance(payload, dict) or payload.get("type") != "token_count":
+                continue
+            rl = payload.get("rate_limits")
+            if not isinstance(rl, dict):
+                continue
+            primary_win, primary = _codex_window_row(rl.get("primary"), "5h")
+            secondary_win, secondary = _codex_window_row(rl.get("secondary"), "7d")
+            windows = [w for w in (primary_win, secondary_win) if w]
+            if not windows:
+                continue
+            plan_type = rl.get("plan_type")
+            as_of = _codex_event_ts(ev.get("timestamp"))
+            if as_of is None:
+                as_of = mtime
+            out = {
+                "windows": windows,
+                "primary": primary,
+                "secondary": secondary,
+                "plan_type": str(plan_type) if plan_type is not None else "",
+                "as_of": as_of,
+                "mtime": mtime,
+                "session_file": str(path),
+                "source": "session",
+            }
+            if ev.get("timestamp"):
+                out["timestamp"] = ev.get("timestamp")
+            return out
+    return None
 
 
 def _offline_reason(reason):
@@ -262,6 +417,7 @@ def vendor_snapshot(state, now=None):
         reason = ""
         quota_flag = any(a.get("st") == "quota" for a in agents)
         resets_at = None
+        plan_type = ""
         for a in agents:
             if a.get("st") == "quota" and a.get("quota_reset_at"):
                 r = a.get("quota_reset_at")
@@ -315,6 +471,20 @@ def vendor_snapshot(state, now=None):
                     source = _t("底栏")
                     reason = ""
                     break
+            if not windows:
+                sess = read_codex_session_quota()
+                if isinstance(sess, dict) and sess.get("windows"):
+                    sess_ts = _ts(sess.get("as_of"))
+                    # 显式传入更早的 now 时，不把“未来”的默认 HOME 会话数据算进来（单测防串真实数据）
+                    if (now is not None and sess_ts and sess_ts > now + 60
+                            and not _codex_sessions_overridden()):
+                        sess = None
+                if isinstance(sess, dict) and sess.get("windows"):
+                    windows = sess["windows"]
+                    as_of = sess.get("as_of")
+                    plan_type = str(sess.get("plan_type") or "")
+                    source = _t("会话日志")
+                    reason = ""
             if not windows and not quota_flag:
                 reason = _t("查不到（撞额度时才知道）")
         elif vendor == "glm":
@@ -360,9 +530,15 @@ def vendor_snapshot(state, now=None):
                 "name": VENDOR_NAMES.get(vendor, vendor), "stale": stale}
         if bal_view:
             item["balance"] = bal_view
+        if plan_type:
+            item["plan_type"] = plan_type
         if reason and st in ("unknown", "offline"):
             item["reason"] = reason
         if resets_at:
             item["resets_at"] = resets_at
         out[vendor] = item
     return out
+
+
+# 兼容旧/外部叫法：快照构造入口也叫 build_vendor_snapshot
+build_vendor_snapshot = vendor_snapshot

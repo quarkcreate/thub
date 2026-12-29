@@ -18,7 +18,7 @@ HAN = re.compile("[\u4e00-\u9fff]")
 class V153UiTest(unittest.TestCase):
     def test_inline_svg_icons_for_four_vendors_and_fallback(self):
         self.assertIn("function vendorIconSvg(key, size)", HTML)
-        for key, color in (("claude", "#D97757"), ("agy", "linearGradient"), ("codex", "#10A37F"), ("ollama", "circle")):
+        for key in ("claude", "agy", "codex", "ollama"):
             self.assertIn(f'if (k === "{key}")', HTML)
         node = shutil.which("node")
         if not node:
@@ -37,10 +37,13 @@ LANG = "zh";
 const out = {};
 out.icons = {};
 for (const k of ["claude", "agy", "codex", "ollama"]) {
-  const s = vendorIconSvg(k, 16);
-  out.icons[k] = {svg: s.includes("<svg"), cls: s.includes("vsvg-" + k), path: /<(path|circle)/.test(s)};
+  const s = vendorIconSvg(k);
+  out.icons[k] = {svg: s.includes("<svg"), cls: s.includes("vsvg-" + k),
+    w14: s.includes('width="14"') && s.includes('height="14"'), aria: s.includes('aria-hidden="true"'),
+    noHttp: !/https?:|xlink:href|<image/i.test(s), s};
 }
-out.fallback = vendorIconSvg("unknown", 16).includes("vsvg-default");
+out.fallback = vendorIconSvg("unknown").includes("vsvg-default");
+out.default14 = vendorIconSvg("claude").includes('width="14"');
 out.usedMax = vendorUsedPct({windows: [{used_pct: 20}, {used_pct: 99}]});
 out.usedQuota = vendorUsedPct({state: "quota", windows: []});
 out.usedBalance = vendorUsedPct({balance: {available: true, remaining: 25, allowance: 100}});
@@ -62,8 +65,32 @@ console.log(JSON.stringify(out));
             for k in ("claude", "agy", "codex", "ollama"):
                 self.assertTrue(got["icons"][k]["svg"], k)
                 self.assertTrue(got["icons"][k]["cls"], k)
-                self.assertTrue(got["icons"][k]["path"], k)
+                self.assertTrue(got["icons"][k]["w14"], k)
+                self.assertTrue(got["icons"][k]["aria"], k)
+                self.assertTrue(got["icons"][k]["noHttp"], k)
+            # 官方品牌 SVG（@lobehub/icons-static-svg）
+            cl = got["icons"]["claude"]["s"]
+            self.assertIn("M4.709 15.955", cl)
+            self.assertIn('fill="#D97757"', cl)
+            self.assertIn('fill-rule="nonzero"', cl)
+            ag = got["icons"]["agy"]["s"]
+            self.assertIn("M20.616 10.835", ag)
+            self.assertIn("#3186FF", ag)
+            self.assertIn("lobe-icons-gemini-0-_R_0_", ag)
+            self.assertIn("linearGradient", ag)
+            cx = got["icons"]["codex"]["s"]
+            self.assertIn("M9.205 8.658", cx)
+            self.assertIn('fill="currentColor"', cx)
+            self.assertIn('fill-rule="evenodd"', cx)
+            ol = got["icons"]["ollama"]["s"]
+            self.assertIn("M7.905 1.09", ol)
+            self.assertIn('fill="currentColor"', ol)
+            self.assertIn('fill-rule="evenodd"', ol)
+            # 仍保留深色自动变亮和外部请求为零
+            self.assertIn(".vsvg-codex { color: #374151; }", HTML)
+            self.assertIn("@media (prefers-color-scheme: dark) { .vsvg-codex { color: #E5E7EB; } }", HTML)
             self.assertTrue(got["fallback"])
+            self.assertTrue(got["default14"])
             self.assertEqual(got["usedMax"], 99)
             self.assertEqual(got["usedQuota"], 100)
             self.assertEqual(got["usedBalance"], 75)
@@ -90,17 +117,27 @@ console.log(JSON.stringify(out));
 
     def test_thin_bottom_quota_strip_structure(self):
         self.assertIn("function renderTermQuotaStrip(bar)", HTML)
+        self.assertIn("function renderSidebarQuotaStrip()", HTML)
         strip = HTML.split("function renderTermQuotaStrip(bar)", 1)[1].split("function refreshQuotaStrip()", 1)[0]
-        self.assertIn("vendorIconSvg(k, 13)", strip)
+        self.assertIn("vendorIconSvg(k, 14)", strip)
         self.assertIn('class="qstrip"', strip)
         self.assertIn("openQuotaPop()", strip)
         self.assertIn("tr(\"已用\")", strip)
         self.assertIn(">↻</button>", strip)
         self.assertIn("function refreshQuotaStrip()", HTML)
-        # 终端视图底栏压到 ~28px（14px 按键栏 + 14px 额度条）
-        self.assertRegex(HTML, r"body\.view-term #keys\s*\{[^}]*padding:\s*0 10px;")
-        self.assertRegex(HTML, r"body\.view-term #keys button\s*\{[^}]*padding:\s*0 5px;")
-        self.assertRegex(HTML, r"body\.view-term #statusbar\s*\{[^}]*padding:\s*0 10px;")
+        # 额度条固定到左侧栏底部（Orca 左下角），不再在右侧终端下方
+        self.assertRegex(HTML, r'<aside id="sidebar">[\s\S]*?<div id="sbQuota" class="sbquota"[\s\S]*?</aside>')
+        self.assertRegex(HTML, r"#sbQuota\s*\{[^}]*height:\s*28px;[^}]*border-top:\s*1px solid var\(--line\)")
+        self.assertRegex(HTML, r"#sbQuota\s*\{[^}]*flex:\s*none;")
+        vb = HTML.split("function renderVendorBar(vendors)", 1)[1].split("function openVendorPop", 1)[0]
+        self.assertIn("renderSidebarQuotaStrip();", vb)
+        sbq = HTML.split("function renderSidebarQuotaStrip()", 1)[1].split("function refreshQuotaStrip()", 1)[0]
+        self.assertIn('$("sbQuota")', sbq)
+        self.assertIn("box.style.display = \"flex\"", sbq)
+        # 右侧 #keys 工具栏恢复舒适高度（不再压扁切字）
+        self.assertRegex(HTML, r"body\.view-term #keys\s*\{[^}]*min-height:\s*30px;[^}]*padding:\s*3px 10px;[^}]*font-size:\s*12px;[^}]*line-height:\s*1\.35;[^}]*align-items:\s*center;")
+        self.assertRegex(HTML, r"body\.view-term #keys button\s*\{[^}]*min-height:\s*24px;[^}]*padding:\s*2px 8px;[^}]*font-size:\s*12px;[^}]*line-height:\s*1\.35;")
+        self.assertIn("body.view-term #statusbar { display:none !important; }", HTML)
         # 旧 #statusbar / #vendorPop 保留
         self.assertIn('id="statusbar"', HTML)
         self.assertIn('id="vendorPop"', HTML)
@@ -116,12 +153,12 @@ console.log(JSON.stringify(out));
         self.assertIn("function openQuotaDetail(key)", HTML)
         self.assertIn("function closeQuotaPop()", HTML)
         row = HTML.split("function quotaRowHtml(k, v)", 1)[1].split("function quotaDetailHtml", 1)[0]
-        self.assertIn("vendorIconSvg(k, 18)", row)
+        self.assertIn("vendorIconSvg(k, 14)", row)
         self.assertIn("class=\"qbarline\"", row)
         self.assertIn("class=\"qpct\"", row)
         self.assertIn("class=\"qarrow\">›", row)
         detail = HTML.split("function quotaDetailHtml(key, v)", 1)[1].split("function markQuotaRow", 1)[0]
-        self.assertIn("vendorIconSvg(key, 18)", detail)
+        self.assertIn("vendorIconSvg(key, 14)", detail)
         self.assertIn("vendorWindowName(w.name)", detail)
         self.assertIn("quotaUsedTone(u)", detail)
         self.assertIn("vendorCountdownText(w.resets_at", detail)
@@ -141,6 +178,14 @@ console.log(JSON.stringify(out));
         # 点外部 / Esc 关闭
         self.assertRegex(HTML, r'document\.addEventListener\("click", e => \{[\s\S]*?if \(!quotaPopOpen\) return;[\s\S]*?closeQuotaPop\(\);')
         self.assertRegex(HTML, r'document\.addEventListener\("keydown", e => \{[\s\S]*?closeVendorPop\(\);[\s\S]*?if \(quotaPopOpen\) \{ closeQuotaPop\(\); return; \}')
+        # 浮层锚定左下角侧栏额度条，贴左弹出
+        pop = HTML.split("function openQuotaPop(keepKey)", 1)[1].split("function closeQuotaPop()", 1)[0]
+        self.assertIn('document.querySelector("#sbQuota .qstrip")', pop)
+        self.assertIn('$("sbQuota")', pop)
+        self.assertIn("pop.style.left = Math.max(8, Math.min(rect.left", pop)
+        self.assertIn("pop.style.bottom = Math.max(8, (window.innerHeight - rect.top) + 6)", pop)
+        self.assertIn('e.target.closest("#sbQuota .qstrip")', HTML)
+        self.assertIn('document.querySelector("#sbQuota .qstrip")', HTML)
         # 浅/深色走主题变量
         self.assertIn(".qpop { position: fixed; z-index: 66;", HTML)
         self.assertIn("background: var(--panel); border: 1px solid var(--line);", HTML)

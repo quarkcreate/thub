@@ -312,7 +312,7 @@ class EnterStuckReleaseTest(DeliveryBase):
         self.assertTrue(any(r[1] == "failed" for r in res), res)
 
     def test_unrecognized_echo_on_stuck_entry_marks_failed_and_releases_next(self):
-        e1 = self.queue("stuck-cmd")
+        e1 = self.queue("/effort")
         e2 = self.queue("after-error")
         es = self.h.inbox_read("a")
         es[0].update(sent_ts=time.time() - 100, tries=1, enter_retries=1,

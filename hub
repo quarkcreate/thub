@@ -1235,6 +1235,8 @@ def _unrecognized_line(text):
 
 
 def _entry_unrecognized(entry, *screens):
+    if not str(entry.get("text") or "").lstrip().startswith("/"):
+        return ""
     if not (entry.get("input_pending") or entry.get("enter_stuck") or entry.get("sent_ts")
             or int(entry.get("tries") or 0) > 0):
         return ""
