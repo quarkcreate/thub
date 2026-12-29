@@ -1215,6 +1215,7 @@ const PTY_THEME_DARK = {
   brightBlue: "#8dbbff", brightMagenta: "#e4a6ff", brightCyan: "#78e4f0", brightWhite: "#ffffff"
 };
 let ptyConnSeq = 0, ptyWs = null, ptyRo = null, ptyTerm = null, ptyFit = null, ptyDebounceTimer = 0;
+let ptyRetryKey = "", ptyRetryTimer = 0;
 let ptyTarget = null, ptyState = "idle", ptyReadonly = false, ptyFailKey = "", ptyInfoCache = null;
 let ptySentCols = 0, ptySentRows = 0, ptyDarkMq = null, ptyHostsReady = false, ptyConnectTimer = 0;
 let ptyLayoutFitTimer = 0, ptyFontsBound = false;
@@ -1334,6 +1335,7 @@ function ptyCloseTransport() {
 }
 function ptyStop() {
   ptyConnSeq++;
+  clearTimeout(ptyRetryTimer); ptyRetryTimer = 0; ptyRetryKey = "";
   ptyCloseTransport();
   ptyTarget = null; ptyState = "idle";
   ptyHideTerm(false); ptyHideTerm(true);
@@ -1511,7 +1513,7 @@ function ptyOnMessage(seq, home, data) {
     try { m = JSON.parse(data); } catch (e) { return; }
     if (!m || typeof m !== "object") return;
     if (m.type === "ready") {
-      ptyState = "open";
+      ptyState = "open"; ptyRetryKey = "";
       clearTimeout(ptyConnectTimer); ptyConnectTimer = 0;
       const ro = m.readonly === true;
       ptyReadonly = ro;
@@ -1551,6 +1553,21 @@ function ptyOnClose(seq, home, ev) {
   if (ev && Number(ev.code) === 4009) {
     ptyState = "conflict";
     ptyShowNotice(home, "conflict", tr("该会话已在别处打开，点击「接管」后可在此窗口继续操作"), tr("接管"));
+    return;
+  }
+  const target = ptyTarget;
+  const key = target ? target.key : ptyCurrentKey(home);
+  // 已连接过的会话意外断开（如面板重启/短暂抖动）：静音自动重连 1 次（1s 后），失败才降级回原始屏幕
+  if (ptyState === "open" && target && key && ptyRetryKey !== key && viewMode === "term") {
+    ptyRetryKey = key;
+    ptyState = "connecting";
+    const {project, name} = target;
+    clearTimeout(ptyRetryTimer);
+    ptyRetryTimer = setTimeout(() => {
+      ptyRetryTimer = 0;
+      if (seq !== ptyConnSeq || viewMode !== "term") return;
+      ptyStart(ptyConnSeq, project, name, home);
+    }, 1000);
     return;
   }
   ptyFallback(seq, home, tr("终端连接已关闭，已切回原始屏幕"));
