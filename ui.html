@@ -898,9 +898,9 @@
       <h2 id="chiefTitle" style="margin-left:0">与大总管对话（hq）</h2>
       <button id="chiefPauseBtn" onclick="pauseChief()">暂停大总管</button>
     </div>
-    <div id="hqViewKeys"><span>视图：</span><button data-view="chat" aria-pressed="false" onclick="setHqView('chat')" style="display:none">对话</button><button data-view="raw" aria-pressed="false" onclick="setHqView('raw')">原始屏幕</button><button data-view="term" aria-pressed="false" onclick="setHqView('term')">终端</button><button id="hqTermQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button></div>
+    <div id="hqViewKeys"><span>视图：</span><button data-view="chat" aria-pressed="false" onclick="setHqView('chat')" style="display:none">对话</button><button data-view="raw" aria-pressed="false" onclick="setHqView('raw')">纯文本</button><button data-view="term" aria-pressed="false" onclick="setHqView('term')">终端</button><button id="hqTermQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button></div>
     <div id="hqTermHint" class="term-hint" role="status" style="display:none"></div>
-    <div id="hqRawTag" class="raw-tag" style="display:none">原始屏幕</div>
+    <div id="hqRawTag" class="raw-tag" style="display:none">纯文本</div>
     <pre id="hqScreen">（加载中…）</pre>
     <div id="hqConv" style="display:none"></div>
     <div id="hqTermWrap" class="term-wrap" style="display:none">
@@ -938,7 +938,7 @@
   <section id="center">
     <div id="banner"></div>
     <div id="tabs"></div>
-    <div id="rawTag" class="raw-tag" style="display:none">原始屏幕</div>
+    <div id="rawTag" class="raw-tag" style="display:none">纯文本</div>
     <div id="centerBody">
       <div id="mainPane">
         <div id="midScroll">
@@ -979,7 +979,7 @@
         <button onclick="key('tab')" title="Shift+Tab，切换模式">切换模式</button>
       </span>
       <button onclick="key('ctrlc')" title="打断它正在做的事">中断</button>
-      <span>视图：</span><button data-view="chat" aria-pressed="false" onclick="setView('chat')" style="display:none">对话</button><button data-view="raw" aria-pressed="false" onclick="setView('raw')">原始屏幕</button><button data-view="term" aria-pressed="false" onclick="setView('term')">终端</button><button id="termQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button>
+      <span>视图：</span><button data-view="chat" aria-pressed="false" onclick="setView('chat')" style="display:none">对话</button><button data-view="raw" aria-pressed="false" onclick="setView('raw')">纯文本</button><button data-view="term" aria-pressed="false" onclick="setView('term')">终端</button><button id="termQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button>
       <button id="splitBtn" type="button" onclick="toggleSplitPane()" aria-pressed="false" title="分屏对照终端">分屏</button>
       <span id="termInlineQuota" class="term-inline-quota" onclick="openQuotaPop()" style="display:none"></span>
     </div>
