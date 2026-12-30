@@ -584,6 +584,8 @@
   .sbarch { margin: 10px 10px 4px; color: var(--muted); font-size: var(--fs-aux); cursor: pointer; user-select: none; }
   .sbarch:hover { color: var(--text); }
   #sbNew { margin: 8px 9px; }
+  #sbNewAgent { margin: 0 9px 8px; }
+  body.sidebar-collapsed #sbNewAgent { display: none; }
   .sbnosession .sbnewbtn { font-size: var(--fs-aux); }
   body.sidebar-collapsed #sbTitle, body.sidebar-collapsed .sbtext, body.sidebar-collapsed .sbcount,
   body.sidebar-collapsed .sbagents, body.sidebar-collapsed .sbarch, body.sidebar-collapsed #sbArchived,
@@ -1000,8 +1002,8 @@
   <button id="taskSummary" hidden aria-haspopup="dialog" onclick="$('tasks').showModal()">任务板</button>
   <button id="pendingCenterBtn" class="pendbtn" aria-haspopup="dialog" aria-expanded="false" onclick="togglePendingCenter(event)" title="待处理"><span>待处理</span><span id="pendingCenterCount" class="pcbadge" style="display:none"></span></button>
   <button id="wbInspectorBtn" type="button" aria-controls="wbInspector" aria-expanded="false" onclick="toggleWorkbenchInspector()" title="检查器（⌘I）">检查器</button>
-  <button class="primary" onclick="openTask()">＋ 新任务</button>
-  <button onclick="openAgent()">＋ 新会话</button>
+  <button type="button" id="topNewProjectBtn" onclick="openProject()">＋ 新建项目</button>
+  <button type="button" id="topNewAgentBtn" class="primary" onclick="openAgent()">＋ 新会话</button>
   <span class="sp"></span>
   <button id="recoverAllBtn" style="display:none" onclick="act({act:'up'})" title="把登记过的会话全部打开；断电重启后点这个">全部恢复</button>
   <button id="itermHeaderBtn" onclick="openTerminal()" title="在 iTerm2 里用完整终端打开">在 iTerm 打开</button>
@@ -1061,6 +1063,7 @@
     <div id="sbProjects"></div>
     <div id="sbArchived"></div>
     <button id="sbNew" onclick="openProject()"><span class="sbtext">＋ 新建项目</span></button>
+    <button id="sbNewAgent" class="primary" onclick="openAgent()"><span class="sbtext">＋ 新会话</span></button>
   </div>
   <div id="sbQuota" class="sbquota" style="display:none"></div>
 </aside>
