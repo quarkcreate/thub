@@ -234,6 +234,13 @@ pub fn run() {
                 .cloned()
                 .ok_or("tauri.conf.json 缺少 main 窗口配置")?;
             config.url = launch_url(reachable, token.as_deref());
+            // 原生 macOS 菜单栏（TmuxHub/Quit Cmd+Q、Edit Copy/Paste/Cut/SelectAll、Window Minimize/Close）
+            #[cfg(target_os = "macos")]
+            {
+                if let Ok(menu) = tauri::menu::Menu::default(app.handle()) {
+                    let _ = app.set_menu(menu);
+                }
+            }
             // 只放行固定本机面板源（127.0.0.1/localhost:8766）与内置重试页；
             // 不注册任何自定义命令，不暴露 IPC 提权通道。
             WebviewWindowBuilder::from_config(app.handle(), &config)?

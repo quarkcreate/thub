@@ -1573,5 +1573,22 @@
   "省内存模式：已开": "Low-memory mode: On",
   "省内存模式：已关": "Low-memory mode: Off",
   "已开启省内存模式（已关闭 WebGL 并降低滚屏缓冲）": "Low-memory mode enabled (WebGL off, smaller scrollback)",
-  "已关闭省内存模式（已恢复 WebGL 加速）": "Low-memory mode disabled (WebGL acceleration restored)"
+  "已关闭省内存模式（已恢复 WebGL 加速）": "Low-memory mode disabled (WebGL acceleration restored)",
+  "分屏": "Split",
+  "分屏对照终端": "Compare terminals side by side",
+  "拖动调整分屏宽度": "Drag to resize split",
+  "分屏对照": "Split view",
+  "选择副屏会话": "Choose secondary session",
+  "关闭分屏": "Close split",
+  "只读 · 每 2 秒刷新": "Read-only · refreshes every 2s",
+  "没有其他会话可对照": "No other session to compare",
+  "开启桌面通知": "Enable desktop notifications",
+  "桌面通知：已开启": "Desktop notifications: On",
+  "桌面通知：已关闭": "Desktop notifications: Off",
+  "桌面通知：不可用": "Desktop notifications: Unavailable",
+  "已开启桌面通知": "Desktop notifications enabled",
+  "当前环境不支持桌面通知": "Desktop notifications are not supported here",
+  "浏览器已禁用通知，请在浏览器设置中允许": "Notifications are blocked by the browser; allow them in browser settings",
+  "{} 等你确认": "{} needs your confirmation",
+  "点击切换到该会话": "Click to switch to this session"
 }

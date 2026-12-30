@@ -16,6 +16,14 @@ You tell the **Lead** what you want. The Lead splits it into tasks, assigns them
 6. **Stays on your computer**: no tmuxhub account and none of our servers in between. It connects directly to the model providers you choose, and API keys are stored in the system keychain or keyring.
 7. **Free and open source** under the MIT license.
 
+## What's new in v1.5–v1.7
+
+- **Embedded real terminal (`xterm.js` + stdlib PTY + WebSocket)**: zero external iTerm2 windows needed, offline-bundled `xterm.js` + `fit`, `web-links`, `search` (`Cmd+F`), and `webgl` (with automatic fallback & low-memory toggle).
+- **Grouped tmux sessions & conflict takeover**: each tab attaches to its own isolated window; if a session is open elsewhere, the panel prompts you before taking over.
+- **Shortcuts**: `Cmd+K` command palette, `Cmd+F` terminal search, `Cmd+1..9` switch session tabs, `Cmd+\` split side-by-side view, `Shift+Enter` inserts newline.
+- **Quota & polish**: real-time Codex quota from local session `rate_limits`, official vendor brand icons, Orca-style compact bottom-left quota bar with two-level popovers, model reasoning effort selector (`low` / `medium` / `high`).
+- **Low-memory mode & native desktop app**: toggle WebGL off + smaller scrollback from **More ▾**, background polling pauses when hidden, and an optional ~13 MB native **Tauri v2** macOS shell in [`desktop/`](desktop/README.md).
+
 ## Before you start
 
 You need at least one model source: Claude Code (official sign-in), ollama, an API key for DeepSeek, Kimi, Zhipu GLM or Qwen, or the agy or Codex command-line tool. The easiest way is to install and sign in to [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), or to run [ollama](https://ollama.com) on your computer.
@@ -31,13 +39,13 @@ You need at least one model source: Claude Code (official sign-in), ollama, an A
 The command is the same on all three systems:
 
 ```bash
-/bin/sh -c "$(curl -fsSL https://raw.githubusercontent.com/quarkcreate/agenthub/main/bootstrap.sh)"
+/bin/sh -c "$(curl -fsSL https://raw.githubusercontent.com/quarkcreate/tmuxhub/main/bootstrap.sh)"
 ```
 
 If you would rather not run a script straight from the web, download it and read it first:
 
 ```bash
-curl -fsSL -o bootstrap.sh https://raw.githubusercontent.com/quarkcreate/agenthub/main/bootstrap.sh
+curl -fsSL -o bootstrap.sh https://raw.githubusercontent.com/quarkcreate/tmuxhub/main/bootstrap.sh
 less bootstrap.sh
 sh bootstrap.sh
 ```

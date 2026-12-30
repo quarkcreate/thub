@@ -569,6 +569,21 @@
 
   #homeLeft > *, #homeScroll > *, #midScroll > *, #center > * { flex-shrink:0; }
   #screen, #hqScreen, #hqConv { flex:1 1 0px; min-height:0; }
+  /* v1.7.0 双终端分屏对照：主屏 + 可拖动分隔条 + 只读副屏 */
+  #centerBody { flex:1 1 0px; flex-shrink:1; min-height:0; min-width:0; display:flex; flex-direction:row; align-items:stretch; overflow:hidden; }
+  #mainPane { flex:1 1 0px; min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+  #splitResizer { flex:0 0 5px; cursor:col-resize; background:var(--line); opacity:.6; touch-action:none; }
+  #splitResizer:hover, #splitResizer.drag { opacity:1; background:var(--accent); }
+  .split-pane { flex:0 0 50%; min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden;
+                padding:6px 8px 8px; box-sizing:border-box; background:var(--panel); border-left:1px solid var(--line); }
+  .split-head { display:flex; align-items:center; gap:6px; flex:none; padding:0 0 5px; min-width:0; }
+  .split-head select { flex:1 1 auto; min-width:0; padding:2px 6px; font-size:12px; border:1px solid var(--line);
+                       border-radius:6px; background:var(--bg); color:var(--text); }
+  .split-meta { flex:none; font-size:10px; color:var(--muted); white-space:nowrap; }
+  .split-head button { flex:none; padding:1px 6px; font-size:11px; line-height:1.2; }
+  .split-screen { flex:1 1 0px; min-height:0; margin:0; padding:8px 10px; overflow:auto; white-space:pre;
+                  background:var(--bg); border:1px solid var(--line); border-radius:6px; font:12px/1.4 var(--mono); color:var(--text); }
+  #splitBtn.on { background:color-mix(in srgb, var(--accent) 14%, var(--panel)); border-color:var(--accent); color:var(--text); }
   #sessionLine { grid-row:2; grid-column:1; display:flex; align-items:flex-start; min-width:0; border-bottom:1px solid var(--line); }
   #ahead { min-width:0; flex:1; flex-wrap:nowrap; overflow-x:auto; border-bottom:0; }
   #ahead > * { flex:none; white-space:nowrap; }
@@ -712,6 +727,7 @@
       <button role="menuitem" onclick="moreMenuAct('quick')">快速接入</button>
       <button role="menuitem" onclick="moreMenuAct('settings')">设置</button>
       <button role="menuitem" id="lowMemMenuBtn" onclick="moreMenuAct('lowmem')">省内存模式</button>
+      <button role="menuitem" id="notifyMenuBtn" onclick="moreMenuAct('notify')">开启桌面通知</button>
     </div>
   </div>
 </header>
@@ -833,14 +849,27 @@
     <div id="banner"></div>
     <div id="tabs"></div>
     <div id="rawTag" class="raw-tag" style="display:none">原始屏幕</div>
-    <div id="midScroll">
-      <div id="termHint" class="term-hint" role="status" style="display:none"></div>
-      <pre id="screen"><div class="empty">左边选一个会话<div style="margin-top:10px"><button onclick="openAgent()">＋ 新会话</button></div></div></pre>
-      <pre id="pinned" style="display:none"></pre>
-      <div id="termWrap" class="term-wrap" style="display:none">
-        <div id="termNotice" class="term-notice" role="status" style="display:none"><span id="termNoticeText"></span><button id="termTakeover" type="button" class="primary" style="display:none" onclick="ptyTakeoverClick(false)">接管</button></div>
-        <div id="termHost" class="term-host"></div>
+    <div id="centerBody">
+      <div id="mainPane">
+        <div id="midScroll">
+          <div id="termHint" class="term-hint" role="status" style="display:none"></div>
+          <pre id="screen"><div class="empty">左边选一个会话<div style="margin-top:10px"><button onclick="openAgent()">＋ 新会话</button></div></div></pre>
+          <pre id="pinned" style="display:none"></pre>
+          <div id="termWrap" class="term-wrap" style="display:none">
+            <div id="termNotice" class="term-notice" role="status" style="display:none"><span id="termNoticeText"></span><button id="termTakeover" type="button" class="primary" style="display:none" onclick="ptyTakeoverClick(false)">接管</button></div>
+            <div id="termHost" class="term-host"></div>
+          </div>
+        </div>
       </div>
+      <div id="splitResizer" class="split-resizer" style="display:none" role="separator" aria-orientation="vertical" aria-label="拖动调整分屏宽度"></div>
+      <aside id="splitPane" class="split-pane" style="display:none" aria-label="分屏对照">
+        <div class="split-head">
+          <select id="splitSelect" aria-label="选择副屏会话" title="选择副屏会话"></select>
+          <span id="splitMeta" class="split-meta"></span>
+          <button type="button" id="splitCloseBtn" onclick="toggleSplitPane(false)" title="关闭分屏" aria-label="关闭分屏">✕</button>
+        </div>
+        <pre id="splitScreen" class="split-screen"></pre>
+      </aside>
     </div>
     <div id="keys">
       <button id="keysBtn" onclick="toggleKeys()" aria-expanded="false">⌨ 按键</button>
@@ -851,6 +880,7 @@
       </span>
       <button onclick="key('ctrlc')" title="打断它正在做的事">中断</button>
       <span>视图：</span><button onclick="setView('chat')">对话</button><button onclick="setView('raw')">原始屏幕</button><button onclick="setView('term')">终端</button><button id="termQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button>
+      <button id="splitBtn" type="button" onclick="toggleSplitPane()" aria-pressed="false" title="分屏对照终端">分屏</button>
       <span id="termInlineQuota" class="term-inline-quota" onclick="openQuotaPop()" style="display:none"></span>
     </div>
     <button id="newHint" onclick="toBottom()">↓ 有新内容，回到底部</button>
@@ -3768,6 +3798,7 @@ async function refresh() {
   if (!d || !Array.isArray(d.agents)) { netProblem(500); return; }
   S = d;
   setPlatform(S.platform);
+  trackAskTransitions(S.project != null ? S.project : (CUR_PROJECT || ""), S.agents);
   renderStatus(selectedStatusAgent(S.agents, sel));
   renderItermHint(S.iterm_hint);
   updateStorageWarn(S.storage_warning || "");
@@ -3776,6 +3807,7 @@ async function refresh() {
   syncDrafts();
   if ((S.agents.find(x => x.name === sel) || {}).menu) dropSuggest();  // 菜单开着时回车是按给菜单的，框里不留灰字
   drawHead(); drawTabs(); drawBoard(); drawLog();
+  syncSplitPane();
   $("menuHint").style.display = (S.agents.find(x => x.name === sel) || {}).menu ? "block" : "none";
   renderVendorBar(S.vendors);
   updateAttachHints();
@@ -4423,6 +4455,7 @@ let moreMenuOpen = false;
 function openMoreMenu() {
   const menu = $("moreMenu"), btn = $("moreBtn");
   if (!menu || !btn) return;
+  syncNotifyMenuLabel();
   menu.style.display = "block"; moreMenuOpen = true; btn.setAttribute("aria-expanded", "true");
   const first = menu.querySelector("button"); if (first) first.focus();
 }
@@ -4441,6 +4474,7 @@ function moreMenuAct(which) {
   if (which === "quick") openQuick();
   else if (which === "settings") openSettings();
   else if (which === "lowmem") toggleLowMemMode();
+  else if (which === "notify") requestAskNotifyPermission();
 }
 document.addEventListener("click", e => {
   if (!moreMenuOpen) return;
@@ -5333,6 +5367,7 @@ function pick(n) {
   updateAttachHints();
   drawHead();  // 确认横幅马上换成这个会话的，不等下一次刷新
   drawTabs();
+  syncSplitPane();
   if (SIDEBAR) renderSidebar();
 }
 async function key(k) {
@@ -7205,11 +7240,14 @@ async function boot() {
     else if (mq.addListener) mq.addListener(syncSidebarWidth);
   } catch (e) {}
   ptyInitHosts();
+  initSplitPane();
+  syncNotifyMenuLabel();
   addEventListener("hashchange", route);
   route();
   loadSidebar();
   syncLowMemMenuLabel();
   document.addEventListener("visibilitychange", () => {
+    syncNotifyMenuLabel();
     if (!document.hidden) {
       if (HOME_VIEW) { refreshHome(); drawHqScreen(); } else { refresh(); drawScreen(); }
       loadSidebar();
@@ -7221,11 +7259,14 @@ async function boot() {
   }, 2000);
   setInterval(() => { if (!document.hidden) loadSidebar(); }, 2500);
   setInterval(() => { if (!document.hidden) pollKeyRequest(); }, 2000);
+  // v1.7.0 后台通知：仅当页面隐藏且已授权时低频检查 ask 状态转场（不动前台绘制轮询）
+  setInterval(() => { if (document.hidden) pollHiddenAskNotifications(); }, 3000);
 }
 // 切项目/回首页：关掉任务详情抽屉并清掉上一个项目的临时 UI（避免在旧抽屉里跨项目误改同 ID 任务）
 function resetProjectUI() {
   closeDrawer();
   curCard = null;
+  closeSplitPane();
   resetItermHint();
   const tabs = $("tabs"); if (tabs) { tabs.innerHTML = ""; tabs.classList.remove("on"); }
   const ahead = $("ahead"); if (ahead) ahead.innerHTML = "";
@@ -7969,6 +8010,7 @@ async function refreshHqState() {
   const wasUnknown = !HQ_STATE;
   HQ_STATE = res.data;
   setPlatform(HQ_STATE.platform);
+  trackAskTransitions("hq", HQ_STATE && HQ_STATE.agents);
   setDeliverd(HQ_STATE && HQ_STATE.deliverd);
   updateRecoverAll(HQ_STATE && HQ_STATE.agents);
   renderVendorBar(HQ_STATE && HQ_STATE.vendors);
@@ -8560,6 +8602,223 @@ async function startWizard() {
   }
 }
 
+// ---------- v1.7.0 双终端分屏对照（只读 /api/screen 副屏，不碰主终端 WS） ----------
+let splitOn = false, splitTimer = 0, splitName = "", splitSeq = 0, splitFetching = false, splitPct = 50;
+function splitOtherAgents() {
+  if (HOME_VIEW) return [];
+  return sortAgents((S && S.agents) || []).filter(a => a && a.name && a.name !== sel);
+}
+function drawSplitSelect() {
+  const selEl = $("splitSelect"); if (!selEl) return;
+  const list = splitOtherAgents();
+  if (!list.some(a => a.name === splitName)) splitName = list.length ? list[0].name : "";
+  selEl.innerHTML = list.length
+    ? list.map(a => `<option value="${esc(a.name)}">${esc(disp(a))}${a.st === "ask" ? " · " + esc(tr("等你确认")) : ""}</option>`).join("")
+    : `<option value="">${esc(tr("没有其他会话可对照"))}</option>`;
+  selEl.value = splitName;
+}
+function stopSplitTimer() {
+  clearInterval(splitTimer); splitTimer = 0;
+  splitSeq++; splitFetching = false;
+}
+function startSplitTimer() {
+  stopSplitTimer();
+  if (!splitOn || !splitName) return;
+  refreshSplitScreen();
+  splitTimer = setInterval(refreshSplitScreen, 2000);
+}
+async function refreshSplitScreen() {
+  if (!splitOn || !splitName || splitFetching) return;
+  const name = splitName, my = ++splitSeq;
+  splitFetching = true;
+  try {
+    const r = await fetchT("/api/screen?name=" + encodeURIComponent(name));
+    if (!r || !r.ok) {
+      if (my === splitSeq && splitOn && splitName === name) {
+        const meta = $("splitMeta"); if (meta) meta.textContent = tr("读取失败");
+      }
+      return;
+    }
+    let j = null;
+    try { j = learned(await r.json()); } catch (e) {}
+    if (my !== splitSeq || !splitOn || splitName !== name) return;
+    const sc = $("splitScreen");
+    if (sc) {
+      const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
+      sc.textContent = j && typeof j.text === "string" ? j.text : "";
+      if (atBottom) sc.scrollTop = sc.scrollHeight;
+    }
+    const meta = $("splitMeta"); if (meta) meta.textContent = tr("只读 · 每 2 秒刷新");
+  } catch (e) {
+    if (my === splitSeq && splitOn && splitName === name) {
+      const meta = $("splitMeta"); if (meta) meta.textContent = tr("读取失败");
+    }
+  } finally {
+    if (my === splitSeq) splitFetching = false;
+  }
+}
+function syncSplitPane() {
+  if (!splitOn) return;
+  if (HOME_VIEW) { closeSplitPane(); return; }
+  const before = splitName, others = splitOtherAgents();
+  const keep = !!before && others.some(a => a.name === before);
+  splitName = keep ? before : (others[0] ? others[0].name : "");
+  drawSplitSelect();
+  if (!splitName) {
+    stopSplitTimer();
+    const sc = $("splitScreen"); if (sc) sc.textContent = tr("没有其他会话可对照");
+    const meta = $("splitMeta"); if (meta) meta.textContent = "";
+  } else if (!keep) {
+    startSplitTimer();
+  }
+}
+function toggleSplitPane(force) {
+  const want = force === undefined ? !splitOn : !!force;
+  if (!want) { closeSplitPane(); return; }
+  if (HOME_VIEW) return;
+  splitOn = true;
+  document.body.classList.add("split-on");
+  const pane = $("splitPane"); if (pane) { pane.style.display = "flex"; pane.style.flexBasis = (Number(splitPct) || 50) + "%"; }
+  const rz = $("splitResizer"); if (rz) rz.style.display = "block";
+  const btn = $("splitBtn"); if (btn) { btn.setAttribute("aria-pressed", "true"); btn.classList.add("on"); }
+  const others = splitOtherAgents();
+  if (!splitName || !others.some(a => a.name === splitName)) splitName = others.length ? others[0].name : "";
+  drawSplitSelect();
+  if (splitName) startSplitTimer();
+  else {
+    stopSplitTimer();
+    const sc = $("splitScreen"); if (sc) sc.textContent = tr("没有其他会话可对照");
+    const meta = $("splitMeta"); if (meta) meta.textContent = "";
+  }
+}
+function closeSplitPane() {
+  splitOn = false; splitName = "";
+  stopSplitTimer();
+  const pane = $("splitPane"); if (pane) pane.style.display = "none";
+  const rz = $("splitResizer"); if (rz) rz.style.display = "none";
+  const btn = $("splitBtn"); if (btn) { btn.setAttribute("aria-pressed", "false"); btn.classList.remove("on"); }
+  const sc = $("splitScreen"); if (sc) sc.textContent = "";
+  const meta = $("splitMeta"); if (meta) meta.textContent = "";
+}
+function initSplitPane() {
+  const ss = $("splitSelect");
+  if (ss && !ss.dataset.bound) {
+    ss.dataset.bound = "1";
+    ss.onchange = () => {
+      splitName = ss.value || "";
+      const sc = $("splitScreen"); if (sc) sc.textContent = "";
+      const meta = $("splitMeta"); if (meta) meta.textContent = "";
+      if (splitOn && splitName) startSplitTimer(); else stopSplitTimer();
+    };
+  }
+  const rz = $("splitResizer"), pane = $("splitPane"), body = $("centerBody");
+  if (!rz || !pane || !body || rz.dataset.bound) return;
+  rz.dataset.bound = "1";
+  let dragging = false;
+  const setPct = clientX => {
+    const r = body.getBoundingClientRect(); if (!r.width) return;
+    const pct = Math.max(25, Math.min(75, Math.round((r.right - clientX) / r.width * 100)));
+    splitPct = pct;
+    pane.style.flexBasis = pct + "%";
+  };
+  rz.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return;
+    dragging = true; rz.classList.add("drag");
+    e.preventDefault();
+    try { rz.setPointerCapture(e.pointerId); } catch (x) {}
+  });
+  rz.addEventListener("pointermove", e => { if (dragging) setPct(e.clientX); });
+  const end = e => {
+    if (!dragging) return;
+    dragging = false; rz.classList.remove("drag");
+    try { rz.releasePointerCapture(e.pointerId); } catch (x) {}
+  };
+  rz.addEventListener("pointerup", end);
+  rz.addEventListener("pointercancel", end);
+  rz.addEventListener("dblclick", () => { splitPct = 50; pane.style.flexBasis = "50%"; });
+}
+// ---------- v1.7.0 后台原生通知：document.hidden 时非 ask -> ask 转场通知 ----------
+const askNotifyPrev = new Map();
+let hiddenAskBusy = false;
+function notifySupported() { return typeof Notification !== "undefined"; }
+function syncNotifyMenuLabel() {
+  const b = $("notifyMenuBtn"); if (!b) return;
+  if (!notifySupported()) { b.textContent = tr("桌面通知：不可用"); b.disabled = true; return; }
+  b.disabled = false;
+  b.textContent = Notification.permission === "granted" ? tr("桌面通知：已开启")
+    : Notification.permission === "denied" ? tr("桌面通知：已关闭") : tr("开启桌面通知");
+}
+function requestAskNotifyPermission() {
+  if (!notifySupported()) { toast(tr("当前环境不支持桌面通知")); syncNotifyMenuLabel(); return; }
+  if (Notification.permission === "granted") { toast(tr("已开启桌面通知")); syncNotifyMenuLabel(); return; }
+  if (Notification.permission === "denied") {
+    toast(tr("浏览器已禁用通知，请在浏览器设置中允许")); syncNotifyMenuLabel(); return;
+  }
+  try {
+    let doneOnce = false;
+    const done = res => {
+      if (doneOnce) return;
+      doneOnce = true;
+      syncNotifyMenuLabel();
+      if (res === "granted") toast(tr("已开启桌面通知"));
+    };
+    const p = Notification.requestPermission(done);
+    if (p && typeof p.then === "function") p.then(done).catch(() => {});
+  } catch (e) { syncNotifyMenuLabel(); }
+}
+function askNotifyTitle(a) {
+  return tr("{} 等你确认", disp(a) || (a && a.name) || tr("会话"));
+}
+function askNotifyBody(a) {
+  const line = String((a && a.ask_text) || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean)[0] || "";
+  return line.slice(0, 120) || tr("点击切换到该会话");
+}
+function notifyAskAgent(project, a) {
+  if (!notifySupported() || Notification.permission !== "granted" || !document.hidden) return null;
+  try {
+    const n = new Notification(askNotifyTitle(a), {
+      body: askNotifyBody(a),
+      tag: "tmuxhub-ask:" + String(project || "") + ":" + String(a.name || "")
+    });
+    n.onclick = () => {
+      try { n.close(); } catch (e) {}
+      try { window.focus(); } catch (e) {}
+      cmdPaletteGoSession({project, name: a.name});
+    };
+    return n;
+  } catch (e) { return null; }
+}
+function trackAskTransitions(project, agents) {
+  const pn = String(project || "");
+  const prev = askNotifyPrev.get(pn) || new Map();
+  const next = new Map();
+  for (const a of (agents || [])) {
+    if (!a || !a.name) continue;
+    const isAsk = a.st === "ask";
+    const was = prev.get(a.name);
+    next.set(a.name, isAsk);
+    if (was === false && isAsk && document.hidden && notifySupported() && Notification.permission === "granted") {
+      notifyAskAgent(pn, a);
+    }
+  }
+  askNotifyPrev.set(pn, next);
+}
+async function pollHiddenAskNotifications() {
+  if (hiddenAskBusy || !TOKEN || !document.hidden) return;
+  if (!notifySupported() || Notification.permission !== "granted") return;
+  hiddenAskBusy = true;
+  try {
+    const url = HOME_VIEW
+      ? "/api/state?project=" + encodeURIComponent((META && META.project) || "hq") + "&poll_agy_usage=0"
+      : "/api/state?poll_agy_usage=0";
+    const r = await fetchT(url);
+    if (!r || !r.ok) return;
+    let j = null; try { j = await r.json(); } catch (e) {}
+    if (!j || !Array.isArray(j.agents)) return;
+    trackAskTransitions(HOME_VIEW ? "hq" : (j.project != null ? j.project : (CUR_PROJECT || "")), j.agents);
+  } catch (e) {}
+  finally { hiddenAskBusy = false; }
+}
 // ---------- v1.6.0 全局命令面板（Cmd+K / Ctrl+K）+ Cmd+1..9 切标签 ----------
 let cmdPaletteOpen = false, cmdPaletteActive = 0, cmdPaletteMatches = [];
 function cmdPaletteSessionItems() {
@@ -8722,6 +8981,12 @@ document.addEventListener("keydown", e => {
     } else {
       ptySearchOpenBar(ptyTarget ? ptyTarget.home : HOME_VIEW);
     }
+    return;
+  }
+  if (k === "\\" || e.code === "Backslash") {
+    if (otherDialog || cmdPaletteOpen || HOME_VIEW) return;
+    e.preventDefault(); e.stopPropagation();
+    toggleSplitPane();
     return;
   }
   if (/^[1-9]$/.test(k)) {
