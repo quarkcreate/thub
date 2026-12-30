@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """hub 图形界面：本机网页 http://127.0.0.1:8765
 只监听本机；所有操作都转给 hub 命令或 tmux，和终端里用的是同一批会话。"""
-import atexit, fcntl, hashlib, importlib.util, json, os, re, secrets, shutil, signal, stat, subprocess, sys, tempfile, threading, time, unicodedata, urllib.request
+import atexit, errno, fcntl, hashlib, importlib.util, json, os, re, secrets, shutil, signal, stat, subprocess, sys, tempfile, threading, time, unicodedata, urllib.request
 from contextlib import contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -1662,6 +1662,435 @@ def task_diff(tid, offset=0, limit=None, gen=None, snapshot_only=False):
                   "snapshot_missing": True, "snapshot": True, "source": "snapshot",
                   "notice": ""})
     return d
+
+
+# ---------- v2.1.0 B2 可视化验收：行内批注（只读/写入 state/review_comments/<id>.json） ----------
+_REVIEW_COMMENTS_LOCK = threading.RLock()
+
+
+def _review_positive_int(value):
+    if isinstance(value, bool) or value is None:
+        raise ValueError(_t("必须是正整数"))
+    if isinstance(value, int):
+        n = value
+    elif isinstance(value, str):
+        s = value.strip().lstrip("#")
+        if not re.fullmatch(r"[0-9]+", s):
+            raise ValueError(_t("必须是正整数"))
+        n = int(s)
+    else:
+        raise ValueError(_t("必须是正整数"))
+    if n <= 0:
+        raise ValueError(_t("必须是正整数"))
+    return n
+
+
+_REVIEW_O_DIR = getattr(os, "O_DIRECTORY", 0)
+_REVIEW_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_REVIEW_O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
+
+
+def _review_open_state(create=False):
+    """以 O_NOFOLLOW|O_DIRECTORY 打开项目 state 目录；不存在且不创建时返回 None。"""
+    state = _home() / "state"
+    if create:
+        try:
+            st0 = os.lstat(state)
+            if stat.S_ISLNK(st0.st_mode):
+                raise ValueError(_t("批注路径不能是符号链接"))
+        except FileNotFoundError:
+            pass
+        except ValueError:
+            raise
+        try:
+            os.makedirs(state, mode=0o700, exist_ok=True)
+        except OSError as e:
+            raise ValueError(_t("批注路径无效：{}", e))
+    try:
+        return os.open(str(state), os.O_RDONLY | _REVIEW_O_DIR | _REVIEW_O_NOFOLLOW | _REVIEW_O_CLOEXEC)
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        try:
+            st = os.lstat(state)
+            if stat.S_ISLNK(st.st_mode):
+                raise ValueError(_t("批注路径不能是符号链接"))
+        except FileNotFoundError:
+            return None
+        except ValueError:
+            raise
+        except OSError:
+            pass
+        if e.errno == errno.ELOOP:
+            raise ValueError(_t("批注路径不能是符号链接"))
+        raise ValueError(_t("批注路径无效：{}", e))
+
+
+def _review_open_dir_at(parent_fd, name, create=False):
+    """相对 dir_fd 创建/打开子目录，拒绝最终路径是符号链接。"""
+    if create:
+        try:
+            os.mkdir(name, 0o700, dir_fd=parent_fd)
+        except FileExistsError:
+            pass
+        except OSError as e:
+            raise ValueError(_t("批注路径无效：{}", e))
+    try:
+        return os.open(name, os.O_RDONLY | _REVIEW_O_DIR | _REVIEW_O_NOFOLLOW | _REVIEW_O_CLOEXEC,
+                       dir_fd=parent_fd)
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        try:
+            st = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+            if stat.S_ISLNK(st.st_mode):
+                raise ValueError(_t("批注路径不能是符号链接"))
+        except FileNotFoundError:
+            return None
+        except ValueError:
+            raise
+        except OSError:
+            pass
+        if e.errno == errno.ELOOP:
+            raise ValueError(_t("批注路径不能是符号链接"))
+        raise ValueError(_t("批注路径无效：{}", e))
+
+
+@contextmanager
+def _review_comments_guard(task_id, create=False):
+    """批注读写都在 dir_fd 内完成：state/review_comments/.lock + O_NOFOLLOW 逐级打开。"""
+    n = _review_positive_int(task_id)
+    with _REVIEW_COMMENTS_LOCK:
+        state_fd = _review_open_state(create=create)
+        if state_fd is None:
+            yield None
+            return
+        base_fd = None
+        lock_f = None
+        try:
+            base_fd = _review_open_dir_at(state_fd, "review_comments", create=create)
+            if base_fd is None:
+                yield None
+                return
+            try:
+                lock_fd = os.open(".lock", os.O_RDWR | os.O_CREAT | _REVIEW_O_NOFOLLOW | _REVIEW_O_CLOEXEC,
+                                  0o600, dir_fd=base_fd)
+            except OSError as e:
+                try:
+                    st = os.stat(".lock", dir_fd=base_fd, follow_symlinks=False)
+                    if stat.S_ISLNK(st.st_mode):
+                        raise ValueError(_t("批注路径不能是符号链接"))
+                except FileNotFoundError:
+                    pass
+                except ValueError:
+                    raise
+                except OSError:
+                    pass
+                if e.errno == errno.ELOOP:
+                    raise ValueError(_t("批注路径不能是符号链接"))
+                raise ValueError(_t("批注路径无效：{}", e))
+            try:
+                lock_f = os.fdopen(lock_fd, "a+")
+            except Exception:
+                os.close(lock_fd)
+                raise
+            fcntl.flock(lock_f, fcntl.LOCK_EX)
+            yield (base_fd, f"{n}.json")
+        finally:
+            if lock_f is not None:
+                try:
+                    fcntl.flock(lock_f, fcntl.LOCK_UN)
+                finally:
+                    lock_f.close()
+            if base_fd is not None:
+                try:
+                    os.close(base_fd)
+                except OSError:
+                    pass
+            try:
+                os.close(state_fd)
+            except OSError:
+                pass
+
+
+def _review_comments_read_unlocked(handle):
+    if handle is None:
+        return []
+    base_fd, fname = handle
+    try:
+        fd = os.open(fname, os.O_RDONLY | _REVIEW_O_NOFOLLOW | _REVIEW_O_CLOEXEC, dir_fd=base_fd)
+    except FileNotFoundError:
+        return []
+    except OSError as e:
+        try:
+            st = os.stat(fname, dir_fd=base_fd, follow_symlinks=False)
+            if stat.S_ISLNK(st.st_mode):
+                raise RuntimeError(_t("批注路径不能是符号链接"))
+        except FileNotFoundError:
+            return []
+        except RuntimeError:
+            raise
+        except OSError:
+            pass
+        if e.errno == errno.ELOOP:
+            raise RuntimeError(_t("批注路径不能是符号链接"))
+        raise RuntimeError(_t("读取批注失败：{}", e))
+    try:
+        f = os.fdopen(fd, "r", encoding="utf-8")
+    except Exception:
+        os.close(fd)
+        raise
+    try:
+        text = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        raise RuntimeError(_t("读取批注失败：{}", e))
+    finally:
+        f.close()
+    try:
+        data = json.loads(text)
+    except (ValueError, UnicodeDecodeError) as e:
+        raise RuntimeError(_t("读取批注失败：{}", e))
+    if isinstance(data, dict):
+        rows = data.get("comments")
+        if rows is None:
+            rows = []
+    elif isinstance(data, list):
+        rows = data
+    else:
+        raise RuntimeError(_t("读取批注失败：{}", "bad format"))
+    if not isinstance(rows, list):
+        raise RuntimeError(_t("读取批注失败：{}", "bad format"))
+    return [dict(x) for x in rows if isinstance(x, dict)]
+
+
+def _review_comments_write_unlocked(handle, task_id, comments):
+    if handle is None:
+        raise ValueError(_t("批注路径无效"))
+    base_fd, fname = handle
+
+    def dest_is_symlink():
+        try:
+            st = os.stat(fname, dir_fd=base_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return False
+        return stat.S_ISLNK(st.st_mode)
+
+    if dest_is_symlink():
+        raise ValueError(_t("批注路径不能是符号链接"))
+    tmp = f".{fname}.{os.getpid()}.{threading.get_ident()}.{secrets.token_hex(4)}.tmp"
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _REVIEW_O_NOFOLLOW | _REVIEW_O_CLOEXEC,
+                     0o600, dir_fd=base_fd)
+    except OSError as e:
+        raise OSError(_t("写入批注失败：{}", e))
+    replaced = False
+    try:
+        try:
+            f = os.fdopen(fd, "w", encoding="utf-8")
+        except Exception:
+            os.close(fd)
+            raise
+        with f:
+            json.dump({"task_id": int(task_id), "comments": comments, "items": comments},
+                      f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        if dest_is_symlink():
+            raise ValueError(_t("批注路径不能是符号链接"))
+        os.replace(tmp, fname, src_dir_fd=base_fd, dst_dir_fd=base_fd)
+        replaced = True
+    finally:
+        if not replaced:
+            try:
+                os.unlink(tmp, dir_fd=base_fd)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                pass
+
+
+def _review_current_gen(task):
+    try:
+        n = _pc_delivered_round(task)
+    except Exception:
+        n = 0
+    if n > 0:
+        return n
+    snap = (task or {}).get("delivery_snapshot")
+    if isinstance(snap, dict):
+        try:
+            g = int(snap.get("gen") or 0)
+            if g > 0:
+                return g
+        except (TypeError, ValueError):
+            pass
+    return 0
+
+
+def _review_clean_file(value):
+    s = str(value if value is not None else "").strip().replace("\\", "/")
+    if not s or len(s) > 500 or any(ord(ch) < 32 for ch in s):
+        raise ValueError(_t("文件名无效"))
+    if s.startswith("/"):
+        raise ValueError(_t("文件名无效"))
+    parts = [p for p in s.split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        raise ValueError(_t("文件名无效"))
+    return "/".join(parts)
+
+
+def _review_clean_line(value):
+    if isinstance(value, bool) or value is None:
+        raise ValueError(_t("行号必须是正整数"))
+    s = str(value).strip()
+    if not re.fullmatch(r"[0-9]+", s):
+        raise ValueError(_t("行号必须是正整数"))
+    n = int(s)
+    if n <= 0:
+        raise ValueError(_t("行号必须是正整数"))
+    return n
+
+
+def _review_clean_text(value):
+    s = str(value if value is not None else "").strip()
+    if not s:
+        raise ValueError(_t("批注内容不能为空"))
+    if len(s) > 4000:
+        raise ValueError(_t("批注内容太长"))
+    return s
+
+
+def _review_http_status(out, task_value):
+    if out.get("ok"):
+        return 200
+    try:
+        n = _review_positive_int(task_value)
+        return 404 if not _task(str(n)) else 400
+    except Exception:
+        return 400
+
+
+def review_comments_payload(task_id):
+    """读取某个任务的全部轮次批注；旧 gen 的评论标 stale/outdated，仍保留在 history。"""
+    try:
+        n = _review_positive_int(task_id)
+    except ValueError as e:
+        return {"ok": False, "error": str(e), "comments": [], "items": []}
+    t = _task(str(n))
+    if not t:
+        return {"ok": False, "error": _t("没有任务 #{}", n), "comments": [], "items": []}
+    cur = _review_current_gen(t)
+    try:
+        with _review_comments_guard(n, create=False) as handle:
+            comments = _review_comments_read_unlocked(handle)
+            changed = False
+            clean = []
+            for c in comments:
+                cc = dict(c)
+                try:
+                    cgen = _review_positive_int(cc.get("gen"))
+                except ValueError:
+                    cgen = 0
+                stale = bool(cc.get("stale") or cc.get("outdated"))
+                if cur > 0 and cgen != cur:
+                    stale = True
+                if cc.get("stale") is not stale or cc.get("outdated") is not stale:
+                    cc["stale"] = stale
+                    cc["outdated"] = stale
+                    changed = True
+                clean.append(cc)
+            if changed and clean:
+                try:
+                    _review_comments_write_unlocked(handle, n, clean)
+                except (OSError, ValueError):
+                    pass
+    except (ValueError, RuntimeError, OSError) as e:
+        return {"ok": False, "error": str(e), "comments": [], "items": []}
+    active_rows = [c for c in clean if not c.get("stale")]
+    stale_rows = [c for c in clean if c.get("stale")]
+    return {"ok": True, "task_id": n, "current_gen": cur, "gen": cur,
+            "comments": clean, "items": clean,
+            "active": active_rows, "history": stale_rows,
+            "active_count": len(active_rows), "stale_count": len(stale_rows)}
+
+
+def review_comment_add(task_id, file, line, gen=None, text="", side="", author="我"):
+    try:
+        n = _review_positive_int(task_id)
+        t = _task(str(n))
+        if not t:
+            return {"ok": False, "error": _t("没有任务 #{}", n)}
+        fname = _review_clean_file(file)
+        line_no = _review_clean_line(line)
+        body = _review_clean_text(text)
+        cur = _review_current_gen(t)
+        if gen in (None, ""):
+            if cur <= 0:
+                return {"ok": False, "error": _t("缺少快照代次")}
+            gen_i = cur
+        else:
+            gen_i = _review_positive_int(gen)
+        if gen_i > cur:
+            return {"ok": False, "error": _t("批注代次超过当前交付，请刷新")}
+        side_s = str(side or "new").strip().lower()
+        if side_s not in ("new", "old"):
+            side_s = "new"
+        with _review_comments_guard(n, create=True) as handle:
+            comments = _review_comments_read_unlocked(handle)
+            cid = "c" + secrets.token_hex(6)
+            now_iso = _pc_iso(time.time())
+            rec = {"id": cid, "task_id": n, "file": fname, "line": line_no,
+                   "side": side_s, "gen": gen_i, "text": body,
+                   "author": str(author or "我"), "created_at": now_iso,
+                   "created_ts": time.time()}
+            for old in comments:
+                try:
+                    ogen = _review_positive_int(old.get("gen"))
+                except ValueError:
+                    ogen = 0
+                was_stale = bool(old.get("stale") or old.get("outdated"))
+                stale = was_stale or bool(cur > 0 and ogen != cur)
+                old["stale"] = stale
+                old["outdated"] = stale
+            rec["stale"] = bool(gen_i != cur)
+            rec["outdated"] = rec["stale"]
+            comments.append(rec)
+            _review_comments_write_unlocked(handle, n, comments)
+    except (ValueError, RuntimeError, OSError) as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": True, "comment": rec, "task_id": n, "current_gen": cur, "comments": comments}
+
+
+def review_comment_delete(task_id, comment_id):
+    try:
+        n = _review_positive_int(task_id)
+        t = _task(str(n))
+        if not t:
+            return {"ok": False, "error": _t("没有任务 #{}", n)}
+        cid = str(comment_id or "").strip()
+        if not cid:
+            return {"ok": False, "error": _t("没有这条批注")}
+        with _review_comments_guard(n, create=False) as handle:
+            comments = _review_comments_read_unlocked(handle)
+            kept = [c for c in comments if str(c.get("id") or "") != cid]
+            if len(kept) == len(comments):
+                return {"ok": False, "error": _t("没有这条批注")}
+            _review_comments_write_unlocked(handle, n, kept)
+    except (ValueError, RuntimeError, OSError) as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": True, "task_id": n, "deleted": cid, "comments": kept}
+
+
+def review_comments(task_id):
+    return review_comments_payload(task_id)
+
+
+def add_review_comment(task_id, file, line, gen=None, text="", side="", author="我"):
+    return review_comment_add(task_id, file, line, gen, text, side, author)
+
+
+def delete_review_comment(task_id, comment_id):
+    return review_comment_delete(task_id, comment_id)
 
 
 _key_cache = {}
@@ -4602,6 +5031,17 @@ def _action_unlocked(d):
         return _t("已暂不提示")
     if act == "task_output":
         return sh(HUB, "task", "output", str(d["id"]), str(d.get("dir", "")), panel=True)
+    if act in ("review_comment_add", "review_comment_create", "review_comments_add", "add_review_comment"):
+        out = review_comment_add(d.get("task_id", d.get("id")), d.get("file"), d.get("line"),
+                                 d.get("gen"), d.get("text"), d.get("side"))
+        if not out.get("ok"):
+            return _t("出错：{}", out.get("error") or _t("操作失败"))
+        return _t("批注已保存")
+    if act in ("review_comment_delete", "review_comments_delete", "delete_review_comment"):
+        out = review_comment_delete(d.get("task_id", d.get("id")), d.get("comment_id"))
+        if not out.get("ok"):
+            return _t("出错：{}", out.get("error") or _t("操作失败"))
+        return _t("批注已删除")
     if act == "task_review":
         tid = str(d.get("id") or d.get("task_id") or "").lstrip("#")
         verdict = str(d.get("verdict") or "").strip().lower()
@@ -4621,6 +5061,25 @@ def _action_unlocked(d):
             args = [HUB, "task", "review", tid, "--verdict", verdict, "--round", str(rnd_i)]
         else:
             args = [HUB, "task", "review", tid, "--verdict", verdict]
+        if "comment_ids" in d:
+            refresh_err = _t("批注已变更或被删除，请刷新")
+            comment_ids = d.get("comment_ids")
+            if (not isinstance(comment_ids, list) or not comment_ids
+                    or any(not isinstance(x, str) or not x.strip() for x in comment_ids)):
+                return _t("出错：{}", refresh_err)
+            payload = review_comments_payload(tid)
+            if not payload.get("ok"):
+                return _t("出错：{}", payload.get("error") or refresh_err)
+            cur_gen = _review_current_gen(t)
+            eff_round = rnd_i if rnd not in (None, "") else _pc_delivered_round(t)
+            if cur_gen <= 0 or eff_round != cur_gen:
+                return _t("出错：{}", refresh_err)
+            active_ids = {str(c.get("id") or "") for c in payload.get("comments", [])
+                          if isinstance(c, dict) and not c.get("stale") and not c.get("outdated")
+                          and str(c.get("gen")) == str(cur_gen)}
+            req_ids = [x.strip() for x in comment_ids]
+            if len(req_ids) != len(set(req_ids)) or set(req_ids) != active_ids:
+                return _t("出错：{}", refresh_err)
         reason = str(d.get("reason") or "").strip()
         if reason:
             args += ["--reason", reason]
@@ -5077,6 +5536,10 @@ class H(BaseHTTPRequestHandler):
                                                 (q.get("limit") or [""])[0] or None,
                                                 (q.get("gen") or [""])[0] or None,
                                                 snapshot_only=(q.get("snapshot_only") or [""])[0] == "1")))
+                elif u.path in ("/api/review_comments", "/api/review_comment"):
+                    tid = (q.get("id") or q.get("task_id") or [""])[0]
+                    payload = review_comments_payload(tid)
+                    self.reply_json(payload, _review_http_status(payload, tid))
                 elif u.path == "/api/path_info":
                     self.reply(_dumps(path_info((q.get("path") or [""])[0], (q.get("name") or [""])[0])))
                 elif u.path == "/api/find_file":
@@ -5109,7 +5572,8 @@ class H(BaseHTTPRequestHandler):
         if not self.local_only():
             return
         u = urlparse(self.path)
-        if u.path not in ("/api/act", "/api/upload", "/api/upload_file", "/api/label", "/api/pty/ticket"):
+        if u.path not in ("/api/act", "/api/upload", "/api/upload_file", "/api/label", "/api/pty/ticket",
+                          "/api/review_comments", "/api/review_comment"):
             self.send_error(404); return
         if not token_ok(self.headers.get("X-UI-Token")):
             self.send_error(403); return
@@ -5152,6 +5616,29 @@ class H(BaseHTTPRequestHandler):
                 code, payload = 500, {"ok": False, "error": _t("改名失败：{}", e)}
             invalidate_sidebar_cache()
             return self.reply_json(payload, code)
+        if u.path in ("/api/review_comments", "/api/review_comment"):
+            status_code = 400
+            try:
+                if not isinstance(d, dict):
+                    raise ValueError(_t("请求格式不对"))
+                proj = pick_project(parse_qs(u.query), d)
+                with use_project(proj) if proj else nullcontext():
+                    op = str(d.get("op") or d.get("action") or "add").strip().lower()
+                    if op in ("delete", "del", "remove"):
+                        out = review_comment_delete(d.get("task_id", d.get("id")), d.get("comment_id"))
+                    elif op in ("add", "create", "save", "post"):
+                        out = review_comment_add(d.get("task_id", d.get("id")), d.get("file"),
+                                                 d.get("line"), d.get("gen"), d.get("text"), d.get("side"))
+                    else:
+                        out = {"ok": False, "error": _t("未知操作")}
+                    status_code = _review_http_status(out, d.get("task_id", d.get("id")))
+            except KeyError:
+                out = {"ok": False, "error": _t("没有项目")}
+                status_code = 404
+            except Exception as e:
+                out = {"ok": False, "error": str(e)}
+                status_code = 400
+            return self.reply_json(out, status_code)
         ok = True
         try:
             proj = pick_project(None, d)
@@ -5165,7 +5652,11 @@ class H(BaseHTTPRequestHandler):
             if isinstance(msg, dict) and "ok" in msg:
                 ok = bool(msg.get("ok"))
             elif (isinstance(d, dict) and isinstance(msg, str)
-                    and ((d.get("act") in ("add", "inbox_cancel") and msg.startswith("出错："))
+                    and ((d.get("act") in ("add", "inbox_cancel", "task_review", "review_comment_add",
+                                             "review_comment_create", "review_comments_add",
+                                             "add_review_comment", "review_comment_delete",
+                                             "review_comments_delete", "delete_review_comment")
+                          and msg.startswith("出错："))
                          or (d.get("act") in ("config_set", "chief_hint_dismiss")
                              and (msg.startswith("出错：") or "保存设置失败" in msg)))):
                 ok = False

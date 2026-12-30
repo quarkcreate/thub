@@ -298,6 +298,49 @@
   .add { color: var(--idle); } .del { color: var(--quota); }
   .diffrow { font: 12px/1.6 var(--mono); }
   .diffpre { font: 11px/1.4 var(--mono); background: var(--bg); padding: 8px; max-height: 320px; overflow: auto; white-space: pre; }
+  /* v2.1.0 B2 可视化验收：文件树 + 逐行差异 + 行内批注 */
+  .rv-head { font-size: 11px; color: var(--muted); margin-bottom: 4px; word-break: break-all; }
+  .rv-summary { font-size: 12px; margin: 2px 0 6px; }
+  .rv-tree { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: 4px; margin: 4px 0 6px; max-height: 170px; overflow: auto; }
+  .rv-tree-head { font-size: 11px; color: var(--muted); padding: 1px 3px 3px; display: flex; gap: 6px; align-items: center; }
+  .rv-tree-head button { margin-left: auto; font-size: 11px; padding: 1px 6px; }
+  .rv-dir { font: 600 11px/1.5 var(--mono); color: var(--muted); padding: 2px 3px 0 8px; }
+  .rv-file { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; color: var(--text); padding: 2px 4px 2px 12px; border-radius: 4px; font: 11px/1.4 var(--mono); }
+  .rv-file:hover { background: var(--surface-hover); }
+  .rv-file.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+  .rv-fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rv-fstat { flex: none; font-size: 10px; white-space: nowrap; }
+  .rv-lines { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); max-height: 360px; overflow: auto; margin: 4px 0 6px; }
+  .rv-file-block { border-bottom: 1px solid var(--line); }
+  .rv-file-block:last-child { border-bottom: 0; }
+  .rv-file-head { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--muted); font: 11px/1.5 var(--mono); padding: 3px 6px; border-bottom: 1px solid var(--line); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .rv-hunk { font: 11px/1.45 var(--mono); color: var(--muted); background: color-mix(in srgb, var(--accent) 7%, var(--bg)); padding: 1px 6px; white-space: pre; }
+  .rv-line { display: flex; align-items: stretch; min-height: 18px; font: 11.5px/1.45 var(--mono); white-space: pre; }
+  .rv-line.add { background: color-mix(in srgb, var(--idle) 16%, transparent); }
+  .rv-line.del { background: color-mix(in srgb, var(--quota) 14%, transparent); }
+  .rv-ln { flex: 0 0 34px; box-sizing: border-box; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 10px; text-align: right; padding: 0 4px; cursor: pointer; user-select: none; }
+  button.rv-ln:hover:not(:disabled) { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .rv-ln:disabled { cursor: default; opacity: .7; }
+  .rv-sign { flex: 0 0 14px; text-align: center; color: var(--muted); }
+  .rv-line.add .rv-sign { color: var(--idle); }
+  .rv-line.del .rv-sign { color: var(--quota); }
+  .rv-line.add .rv-ln { color: var(--idle); }
+  .rv-line.del .rv-ln { color: var(--quota); }
+  .rv-text { flex: 1; min-width: 0; padding-right: 6px; }
+  .rv-meta { font: 10.5px/1.45 var(--mono); color: var(--muted); padding: 1px 6px; white-space: pre-wrap; word-break: break-all; }
+  .rv-line-comments { background: var(--panel); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 3px 6px 3px 82px; }
+  .rv-comment { font-size: 12px; line-height: 1.4; padding: 3px 0; white-space: pre-wrap; word-break: break-word; }
+  .rv-comment .rv-cmeta { font-size: 10px; color: var(--muted); display: flex; gap: 5px; align-items: center; }
+  .rv-comment .rv-cmeta button { font-size: 10px; padding: 0 5px; margin-left: auto; }
+  .rv-comment.stale, .rv-comment.outdated { opacity: .68; }
+  .rv-form { background: var(--panel); border-top: 1px solid var(--line); padding: 4px 6px 4px 82px; }
+  .rv-form textarea { width: 100%; box-sizing: border-box; min-height: 46px; font: 12px/1.4 var(--sans); padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--text); }
+  .rv-form .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
+  .rv-form button { font-size: 11px; padding: 2px 8px; }
+  .rv-stale-comments { border: 1px dashed var(--line); border-radius: 6px; padding: 4px 8px; margin: 6px 0; background: var(--bg); }
+  .rv-subhead { font-size: 11px; color: var(--muted); font-weight: 600; margin: 2px 0 4px; }
+  .rv-error { margin: 4px 0; }
+  .rv-badge-stale { font-size: 10px; border: 1px solid var(--off); border-radius: 4px; padding: 0 4px; color: var(--muted); }
   .askbox { font: 12px/1.45 var(--mono); background: var(--bg); padding: 8px; border-radius: 8px; max-height: min(25vh, 300px); overflow: auto;
             white-space: pre-wrap; margin: 6px 0; }
   /* #238 codex/agy 原始屏幕：等宽、不折叠、可滚动看全部行；按钮在原始屏幕下面 */
@@ -1350,7 +1393,8 @@ let PLATFORM = "mac", PLATFORM_APPLIED = false;  // #256 平台名来自 /api/pr
 let HQ_STATE = null;
 let screenSeq = 0, screenTarget = null, hqSeq = 0, screenFlight = null, stateSeq = 0, diffSeq = 0, quickSeq = 0, hqStateSeq = 0;
 let diffMore = null, drawerSnapshotOnly = false, drawerRound = null, drawerGen = null;
-let drawerProject = "", drawerEpoch = 0, projectEpoch = 0;
+let drawerProject = "", drawerEpoch = 0, projectEpoch = 0, drawerInstance = 0;
+let rvDiff = null, rvComments = [], rvCommentsCurrentGen = null, rvSelectedFile = "", rvPendingLine = null, rvDraft = "", rvFormErr = "", rvCommentsSeq = 0, rvCommentBusy = false;
 let pcReviewDrafts = {}, drawerReviewDrafts = {};
 let pendingRequestSeq = 0, pendingRequestError = "", pcComposingEl = null;
 let pendingRedraw = false, hqPendingRedraw = false, lastHqScreen = "";
@@ -6877,7 +6921,9 @@ function openCard(id, opts = {}) {
   curCard = t;
   drawerProject = wantProject;
   drawerEpoch = projectEpoch;
-  drawerSnapshotOnly = !!opts.snapshotOnly;
+  drawerInstance++;
+  const completed = t.status === "完成" || t.status === "Done" || !!t.done_ts || !!t.delivery_snapshot;
+  drawerSnapshotOnly = (opts.snapshotOnly !== undefined) ? !!opts.snapshotOnly : completed;
   drawerRound = (opts.round !== undefined && opts.round !== null && opts.round !== "") ? Number(opts.round) : null;
   if (opts.gen !== undefined && opts.gen !== null && opts.gen !== "") drawerGen = Number(opts.gen);
   else if (drawerRound !== null && !isNaN(drawerRound)) drawerGen = drawerRound;
@@ -6897,6 +6943,8 @@ function openCard(id, opts = {}) {
   $("cOutList").textContent = (t.output_dirs && t.output_dirs.length)
     ? `${tr("已登记：")}${t.output_dirs.join(tr("、"))}` : tr("（未登记产出目录）");
   const rb = $("reviewBox"); if (rb) rb.innerHTML = "";
+  rvDiff = null; rvComments = []; rvCommentsCurrentGen = null; rvSelectedFile = "";
+  rvPendingLine = null; rvDraft = ""; rvFormErr = ""; rvCommentsSeq++; rvCommentBusy = false;
   renderReviewBox(t, opts);
   $("drawer").classList.add("open");
   loadDiff(t.id);
@@ -6932,11 +6980,12 @@ function renderReviewBox(t, opts = {}) {
   if (t.status === "完成" || t.status === "Done") {
     const draft = drawerReviewDrafts[dkey] || "";
     h += `<label>${tr("验收说明（可选）")}</label><textarea id="cReviewReason" data-round="${esc(String(rnd))}" rows="2" placeholder="${esc(tr("返工原因"))}" oninput="drawerRememberReviewDraft(this.value,this.dataset.round)">${escRaw(draft)}</textarea>`;
-    h += `<div class="row" style="justify-content:flex-start"><button type="button" class="primary" onclick="cardReview('accept')">${tr("通过")}</button><button type="button" class="warn" onclick="cardReview('rework')">${tr("返工")}</button></div>`;
+    h += `<div class="row" style="justify-content:flex-start"><button type="button" class="primary" onclick="cardReview('accept')">${tr("通过")}</button><button type="button" class="warn" onclick="cardReview('rework')">${tr("返工")}</button><button type="button" class="warn" id="reworkWithCommentsBtn" onclick="reworkWithComments()" style="display:none">${tr("带批注返工")}</button></div>`;
   }
   box.innerHTML = h;
+  rvUpdateReworkButton();
 }
-async function cardReview(verdict) {
+async function cardReview(verdict, reasonOverride, extra) {
   if (!curCard) return;
   const id = curCard.id;
   const project = drawerProject;
@@ -6945,10 +6994,13 @@ async function cardReview(verdict) {
   const round = (drawerRound !== null && !isNaN(drawerRound)) ? drawerRound : pcTaskCurrentRound(curCard);
   const dkey = drawerDraftKey(curCard, round);
   const reasonEl = $("cReviewReason");
-  const reason = reasonEl ? String(reasonEl.value || "").trim() : String(drawerReviewDrafts[dkey] || "").trim();
+  const reason = reasonOverride != null ? String(reasonOverride).trim()
+    : (reasonEl ? String(reasonEl.value || "").trim() : String(drawerReviewDrafts[dkey] || "").trim());
   const btns = document.querySelectorAll("#reviewBox button");
   btns.forEach(b => { b.disabled = true; });
-  const r = await actRes({act: "task_review", project, id, round, verdict, reason}, {toast: false, skipRefresh: true});
+  const payload = {act: "task_review", project, id, round, verdict, reason};
+  if (extra && Object.prototype.hasOwnProperty.call(extra, "comment_ids")) payload.comment_ids = extra.comment_ids;
+  const r = await actRes(payload, {toast: false, skipRefresh: true});
   if (r && r.msg) toast(r.msg);
   const actionOk = !!(r && r.httpOk && r.ok);
   if (actionOk) delete drawerReviewDrafts[dkey];
@@ -6983,7 +7035,9 @@ async function cardOut() {
   if (t) { curCard = t; $("cOutList").textContent = t.output_dirs && t.output_dirs.length ? `${tr("已登记：")}${t.output_dirs.join(tr("、"))}` : tr("（未登记产出目录）"); }
 }
 function closeDrawer() {
-  diffSeq++; diffMore = null; curCard = null;
+  diffSeq++; diffMore = null; curCard = null; drawerInstance++;
+  rvDiff = null; rvComments = []; rvCommentsCurrentGen = null; rvSelectedFile = "";
+  rvPendingLine = null; rvDraft = ""; rvCommentsSeq++; rvCommentBusy = false;
   drawerSnapshotOnly = false; drawerRound = null; drawerGen = null;
   drawerProject = ""; drawerEpoch = 0;
   $("drawer").classList.remove("open");
@@ -7010,6 +7064,399 @@ function diffTruncLabel(d) {
   const off = Number(d.diff_offset || 0), shown = off + String(d.diff || "").length;
   return tr("已截断（显示 {}–{} / 共 {} 字符）", off + 1, shown, d.diff_total_chars || 0);
 }
+function rvCanComment() {
+  return !!(rvDiff && rvDiff.snapshotOnly && rvDiff.gen && !rvDiff.error);
+}
+function rvDrawerSnapshot() {
+  const gen = (rvDiff && rvDiff.gen != null) ? rvDiff.gen : drawerGen;
+  return {project: drawerProject, epoch: drawerEpoch, instance: drawerInstance,
+          taskId: curCard ? curCard.id : null,
+          gen: (gen === undefined || gen === null || gen === "") ? null : gen};
+}
+function rvSnapshotCurrent(ctx) {
+  if (!ctx) return false;
+  if (!drawerProjectValid(ctx.project, ctx.epoch)) return false;
+  if (drawerInstance !== ctx.instance) return false;
+  if (!curCard || String(curCard.id) !== String(ctx.taskId)) return false;
+  if (!rvDiff || rvDiff.error || !rvDiff.snapshotOnly) return false;
+  if (String(rvDiff.id == null ? "" : rvDiff.id) !== String(ctx.taskId)) return false;
+  if (rvDiff.gen == null || String(rvDiff.gen) !== String(ctx.gen)) return false;
+  return true;
+}
+function rvStripAb(p) {
+  let s = String(p || "").trim();
+  if (s.startsWith('"') && s.endsWith('"')) {
+    try { s = JSON.parse(s); } catch (e) { s = s.slice(1, -1); }
+  }
+  if (s === "/dev/null") return "/dev/null";
+  if (s.startsWith("a/") || s.startsWith("b/")) return s.slice(2);
+  return s;
+}
+function rvMetaFileMap(metaFiles, untracked) {
+  const map = new Map();
+  for (const mf of (metaFiles || [])) {
+    if (!mf || !mf.path) continue;
+    const p = String(mf.path);
+    map.set(p, Object.assign({}, mf, {path: p}));
+  }
+  for (const u of (untracked || [])) {
+    const p = String(u || "");
+    if (p && !map.has(p)) map.set(p, {path: p, untracked: true});
+  }
+  return map;
+}
+function rvParseDiff(raw, metaMap, untracked) {
+  const ordered = [], byPath = new Map();
+  function ensure(path, oldPath) {
+    let key = String(path || oldPath || "__diff__");
+    if (!key || key === "/dev/null") key = "__diff__";
+    if (!byPath.has(key)) {
+      const m = (metaMap && metaMap.get(key)) || {};
+      const f = {path: key, oldPath: oldPath || "", lines: [], meta: m,
+        added: 0, deleted: 0, untracked: !!m.untracked};
+      byPath.set(key, f); ordered.push(f);
+    }
+    const f = byPath.get(key);
+    if (oldPath && oldPath !== "/dev/null" && !f.oldPath) f.oldPath = oldPath;
+    return f;
+  }
+  const rows = String(raw || "").split(/\r?\n/);
+  let cur = null, oldLn = 0, newLn = 0, inHunk = false;
+  for (let i = 0; i < rows.length; i++) {
+    const line = rows[i];
+    if (line.startsWith("diff --git ")) {
+      const rest = line.slice(11);
+      let p1 = "", p2 = "";
+      const mq = rest.match(/^"a\/(.+)" "b\/(.+)"$/);
+      const m = mq ? null : rest.match(/^a\/(.+?) b\/(.+)$/);
+      if (mq) { p1 = rvStripAb("a/" + mq[1]); p2 = rvStripAb("b/" + mq[2]); }
+      else if (m) { p1 = rvStripAb("a/" + m[1]); p2 = rvStripAb("b/" + m[2]); }
+      cur = ensure(p2 || p1, p1); oldLn = newLn = 0; inHunk = false;
+      continue;
+    }
+    if (line.startsWith("--- ") && !inHunk) {
+      if (!cur) cur = ensure("", "");
+      const p = rvStripAb(line.slice(4));
+      if (p && p !== "/dev/null") cur.oldPath = p;
+      continue;
+    }
+    if (line.startsWith("+++ ") && !inHunk) {
+      if (!cur) cur = ensure("", "");
+      const p = rvStripAb(line.slice(4));
+      if (p && p !== "/dev/null") {
+        cur.path = p;
+        if (!byPath.has(p)) byPath.set(p, cur);
+      }
+      continue;
+    }
+    if (line.startsWith("@@ ")) {
+      const m = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+      if (!cur) cur = ensure((metaMap && metaMap.size ? [...metaMap.keys()][0] : "diff"), "");
+      oldLn = m ? Number(m[1]) : 0; newLn = m ? Number(m[2]) : 0; inHunk = true;
+      cur.lines.push({type: "hunk", text: line, content: line, old: null, new: null});
+      continue;
+    }
+    if (!cur) {
+      if (line === "" && i === rows.length - 1) continue;
+      const first = (metaMap && metaMap.size) ? [...metaMap.keys()][0] : "diff";
+      cur = ensure(first, "");
+      if (!inHunk) { oldLn = 1; newLn = 1; }
+    }
+    if (!inHunk && (line.startsWith("index ") || line.startsWith("new file mode") ||
+        line.startsWith("deleted file mode") || line.startsWith("old mode") ||
+        line.startsWith("new mode") || line.startsWith("similarity index") ||
+        line.startsWith("rename from") || line.startsWith("rename to") ||
+        line.startsWith("Binary files") || line.startsWith("GIT binary patch"))) {
+      cur.lines.push({type: "meta", text: line, content: line, old: null, new: null});
+      continue;
+    }
+    if (line.startsWith("+")) {
+      cur.lines.push({type: "add", text: line, content: line.slice(1), old: null, new: newLn++});
+      continue;
+    }
+    if (line.startsWith("-")) {
+      cur.lines.push({type: "del", text: line, content: line.slice(1), old: oldLn++, new: null});
+      continue;
+    }
+    if (line.startsWith("\\ No newline")) {
+      cur.lines.push({type: "meta", text: line, content: line, old: null, new: null});
+      continue;
+    }
+    if (inHunk && (line.startsWith(" ") || line === "")) {
+      if (line === "" && i === rows.length - 1) continue;
+      cur.lines.push({type: "ctx", text: line, content: line.slice(1), old: oldLn++, new: newLn++});
+      continue;
+    }
+    if (line !== "") cur.lines.push({type: "meta", text: line, content: line, old: null, new: null});
+  }
+  const files = ordered.slice();
+  for (const [path, m] of (metaMap || new Map())) {
+    if (!byPath.has(path)) {
+      files.push({path, oldPath: "", lines: [], meta: m,
+        added: Number(m.added || 0), deleted: Number(m.deleted || 0), untracked: !!m.untracked});
+    }
+  }
+  for (const f of files) {
+    let add = 0, del = 0;
+    for (const ln of f.lines) { if (ln.type === "add") add++; else if (ln.type === "del") del++; }
+    const m = f.meta || {};
+    f.added = (m.added !== undefined && m.added !== null) ? Number(m.added || 0) : add;
+    f.deleted = (m.deleted !== undefined && m.deleted !== null) ? Number(m.deleted || 0) : del;
+  }
+  return files;
+}
+function rvTreeHtml(files, selected) {
+  const root = {dirs: new Map(), files: []};
+  for (const f of files || []) {
+    const parts = String(f.path || "").split("/").filter(Boolean);
+    let node = root;
+    for (let i = 0; i < parts.length - 1; i++) {
+      if (!node.dirs.has(parts[i])) node.dirs.set(parts[i], {dirs: new Map(), files: []});
+      node = node.dirs.get(parts[i]);
+    }
+    node.files.push(f);
+  }
+  function walk(node, depth) {
+    let out = "";
+    const dirs = [...node.dirs.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    for (const [name, child] of dirs) {
+      out += `<div class="rv-dir" style="padding-left:${6 + depth * 10}px">${escRaw(name)}/</div>` + walk(child, depth + 1);
+    }
+    const fs = node.files.slice().sort((a, b) => String(a.path).localeCompare(String(b.path)));
+    for (const f of fs) {
+      const sel = selected && String(selected) === String(f.path) ? " sel" : "";
+      out += `<button type="button" class="rv-file${sel}" data-file="${escRaw(f.path)}" onclick="rvSelectFile(this.dataset.file)" style="padding-left:${12 + depth * 10}px">` +
+        `<span class="rv-fname">${escRaw(f.path)}</span><span class="rv-fstat"><span class="add">+${Number(f.added || 0)}</span> <span class="del">-${Number(f.deleted || 0)}</span></span></button>`;
+    }
+    return out;
+  }
+  const allBtn = selected ? `<button type="button" onclick="rvShowAllFiles()">${tr("全部文件")}</button>` : "";
+  return `<div class="rv-tree-head">${esc(tr("文件"))} (${(files || []).length})${allBtn}</div>` +
+    ((files || []).length ? walk(root, 0) : `<div class="hint">${esc(tr("（没有改动文件）"))}</div>`);
+}
+function rvIsStaleComment(c) {
+  if (!c) return true;
+  if (c.stale === true || c.outdated === true) return true;
+  const gen = (rvDiff && !rvDiff.error && rvDiff.gen != null) ? rvDiff.gen : rvCommentsCurrentGen;
+  return !!(gen != null && c.gen != null && String(c.gen) !== String(gen));
+}
+function rvActiveComments() {
+  return (rvComments || []).filter(c => c && !rvIsStaleComment(c));
+}
+function rvCommentHtml(c, stale) {
+  const isStale = stale || rvIsStaleComment(c);
+  const deleteBtn = isStale ? "" :
+    `<button type="button" data-cid="${escRaw(c.id || "")}" onclick="rvDeleteComment(this.dataset.cid)">${tr("删除")}</button>`;
+  const badge = isStale ? `<span class="rv-badge-stale">${esc(tr("已失效"))}</span>` : "";
+  const meta = [String(c.file || "") + ":" + String(c.line == null ? "" : c.line) +
+    (c.side === "old" ? " " + tr("旧行") : ""), c.author ? String(c.author) : "", c.created_at ? String(c.created_at) : ""].filter(Boolean).join(" · ");
+  return `<div class="rv-comment${isStale ? " stale outdated" : ""}" data-comment-id="${escRaw(c.id || "")}"${isStale ? ' data-stale="1" data-outdated="1"' : ""}>
+    <div class="rv-cmeta"><span>${escRaw(meta)}</span>${badge}${deleteBtn}</div>
+    <div class="rv-ctext">${escRaw(c.text || "")}</div>
+  </div>`;
+}
+function rvPendingMatches(file, ln, p) {
+  if (!p || String(p.file) !== String(file)) return false;
+  if (p.side === "old") return ln.old != null && Number(p.line) === Number(ln.old);
+  if (p.side === "new") return ln.new != null && Number(p.line) === Number(ln.new);
+  return (ln.old != null && Number(p.line) === Number(ln.old)) ||
+         (ln.new != null && Number(p.line) === Number(ln.new));
+}
+function rvFileBlockHtml(f, comments, canComment) {
+  const active = (comments || []).filter(c => !rvIsStaleComment(c));
+  let h = `<div class="rv-file-block" data-file="${escRaw(f.path)}"><div class="rv-file-head">${escRaw(f.path)} <span class="add">+${Number(f.added || 0)}</span> <span class="del">-${Number(f.deleted || 0)}</span>${f.untracked ? " · " + esc(tr("新增")) : ""}</div>`;
+  if (!f.lines || !f.lines.length) {
+    const bin = f.meta && (f.meta.binary || f.meta.skipped);
+    h += `<div class="hint" style="padding:4px 6px">${esc(bin ? tr("二进制或大文件，不在快照中展开") : tr("没有可显示的文本差异"))}</div></div>`;
+    return h;
+  }
+  const lnBtn = (file, num, side) => {
+    if (num == null) return `<span class="rv-ln ${side}"></span>`;
+    if (!canComment) return `<button type="button" class="rv-ln ${side}" disabled title="${esc(tr("本轮没有可用快照，不能添加批注"))}">${num}</button>`;
+    return `<button type="button" class="rv-ln ${side}" data-file="${escRaw(file)}" data-line="${num}" data-side="${side}" onclick="rvClickLine(this.dataset.file,this.dataset.line,this.dataset.side)" title="${esc(tr("点击添加行内批注"))}">${num}</button>`;
+  };
+  for (const ln of f.lines) {
+    if (ln.type === "hunk") { h += `<div class="rv-hunk">${escRaw(ln.text)}</div>`; continue; }
+    if (ln.type === "meta") { h += `<div class="rv-meta">${escRaw(ln.content)}</div>`; continue; }
+    const rowComments = active.filter(c => {
+      if (String(c.file || "") !== String(f.path)) return false;
+      if (ln.old != null && Number(c.line) === Number(ln.old)) return true;
+      if (ln.new != null && Number(c.line) === Number(ln.new)) return true;
+      return false;
+    });
+    const sign = ln.type === "add" ? "+" : (ln.type === "del" ? "-" : " ");
+    h += `<div class="rv-line ${ln.type}" data-file="${escRaw(f.path)}">` +
+      lnBtn(f.path, ln.old, "old") + lnBtn(f.path, ln.new, "new") +
+      `<span class="rv-sign">${sign}</span><span class="rv-text">${escRaw(ln.content || "")}</span></div>`;
+    if (rowComments.length) h += `<div class="rv-line-comments">` + rowComments.map(c => rvCommentHtml(c, false)).join("") + `</div>`;
+    if (rvPendingLine && rvPendingMatches(f.path, ln, rvPendingLine)) {
+      h += `<div class="rv-form" data-file="${escRaw(f.path)}" data-line="${escRaw(String(rvPendingLine.line))}" data-side="${escRaw(rvPendingLine.side || "new")}">
+        <textarea id="rvCommentText" rows="2" placeholder="${esc(tr("写下行内批注…"))}" oninput="rvDraft=this.value">${escRaw(rvDraft)}</textarea>
+        <div class="row"><button type="button" onclick="rvCancelComment()">${tr("取消")}</button><button type="button" class="primary" onclick="rvSaveComment()">${tr("保存批注")}</button></div>
+        <div class="field-err" id="rvCommentErr" role="alert">${esc(rvFormErr || "")}</div>
+      </div>`;
+    }
+  }
+  h += `</div>`;
+  return h;
+}
+function rvStaleCommentsHtml() {
+  const stale = (rvComments || []).filter(c => rvIsStaleComment(c));
+  if (!stale.length) return "";
+  return `<div id="diffStaleComments" class="rv-stale-comments"><div class="rv-subhead">${esc(tr("旧轮次批注"))} (${stale.length})</div>` +
+    stale.map(c => `<div class="rv-comment stale outdated" data-comment-id="${escRaw(c.id || "")}" data-stale="1" data-outdated="1">
+      <div class="rv-cmeta"><span>${escRaw(String(c.file || "") + ":" + String(c.line == null ? "" : c.line) + " · " + tr("第 {} 轮", c.gen == null ? "?" : c.gen))}</span><span class="rv-badge-stale">${esc(tr("已失效"))}</span></div>
+      <div class="rv-ctext">${escRaw(c.text || "")}</div>
+    </div>`).join("") + `</div>`;
+}
+function rvUpdateReworkButton() {
+  const btn = $("reworkWithCommentsBtn"); if (!btn) return;
+  const active = rvActiveComments();
+  btn.style.display = active.length ? "" : "none";
+  btn.disabled = !active.length || rvCommentBusy;
+  btn.title = active.length ? tr("带批注返工") + " (" + active.length + ")" : "";
+}
+function rvSelectFile(file) {
+  rvSelectedFile = String(file || "");
+  rvPendingLine = null; rvDraft = ""; rvFormErr = "";
+  renderDiffReview();
+}
+function rvShowAllFiles() {
+  rvSelectedFile = "";
+  rvPendingLine = null; rvDraft = ""; rvFormErr = "";
+  renderDiffReview();
+}
+function rvClickLine(file, line, side) {
+  if (!rvCanComment()) { toast(tr("本轮没有可用快照，不能添加批注")); return; }
+  const p = {file: String(file || ""), line: Number(line), side: String(side || "new")};
+  if (rvPendingLine && rvPendingLine.file === p.file && Number(rvPendingLine.line) === p.line &&
+      String(rvPendingLine.side || "new") === p.side) {
+    rvPendingLine = null; rvDraft = ""; rvFormErr = "";
+  } else {
+    rvPendingLine = p; rvDraft = ""; rvFormErr = "";
+  }
+  renderDiffReview();
+}
+function rvCancelComment() {
+  rvPendingLine = null; rvDraft = ""; rvFormErr = "";
+  renderDiffReview();
+}
+async function rvSaveComment() {
+  if (rvCommentBusy || !rvCanComment() || !rvPendingLine || !curCard) return;
+  const ctx = rvDrawerSnapshot();
+  if (!rvSnapshotCurrent(ctx)) { toast(tr("对象已失效，请刷新")); return; }
+  const ta = $("rvCommentText");
+  const text = ta ? String(ta.value || "").trim() : String(rvDraft || "").trim();
+  if (!text) { rvFormErr = tr("请先填写批注内容"); const er = $("rvCommentErr"); if (er) er.textContent = rvFormErr; return; }
+  const p = rvPendingLine;
+  rvCommentBusy = true; rvFormErr = ""; rvUpdateReworkButton();
+  try {
+    const r = await actRes({act: "review_comment_add", project: ctx.project, id: ctx.taskId,
+      task_id: ctx.taskId, file: p.file, line: p.line, side: p.side, gen: ctx.gen, text},
+      {toast: false, skipRefresh: true});
+    if (!rvSnapshotCurrent(ctx)) return;
+    if (!r || !r.httpOk || !r.ok) {
+      rvFormErr = (r && r.msg) || tr("批注保存失败");
+      toast(rvFormErr);
+      return;
+    }
+    if (r.msg) toast(r.msg);
+    rvPendingLine = null; rvDraft = ""; rvFormErr = "";
+    await loadReviewComments(ctx.taskId, ctx.project, ctx.epoch);
+  } finally {
+    if (rvSnapshotCurrent(ctx)) {
+      rvCommentBusy = false;
+      renderDiffReview();
+    }
+  }
+}
+async function rvDeleteComment(cid) {
+  if (!cid || rvCommentBusy || !curCard) return;
+  const ctx = rvDrawerSnapshot();
+  if (!rvSnapshotCurrent(ctx)) { toast(tr("对象已失效，请刷新")); return; }
+  rvCommentBusy = true; rvUpdateReworkButton();
+  try {
+    const r = await actRes({act: "review_comment_delete", project: ctx.project, id: ctx.taskId,
+      task_id: ctx.taskId, comment_id: cid, gen: ctx.gen}, {toast: false, skipRefresh: true});
+    if (!rvSnapshotCurrent(ctx)) return;
+    if (!r || !r.httpOk || !r.ok) { toast((r && r.msg) || tr("批注删除失败")); return; }
+    if (r.msg) toast(r.msg);
+    await loadReviewComments(ctx.taskId, ctx.project, ctx.epoch);
+  } finally {
+    if (rvSnapshotCurrent(ctx)) {
+      rvCommentBusy = false;
+      renderDiffReview();
+    }
+  }
+}
+async function reworkWithComments() {
+  if (!curCard) return;
+  const project = drawerProject, epoch = drawerEpoch;
+  if (!drawerProjectValid(project, epoch)) { toast(tr("对象已失效，请刷新")); return; }
+  const active = rvActiveComments();
+  if (!active.length) { toast(tr("没有当前轮次批注")); return; }
+  const commentIds = active.map(c => String(c.id || "")).filter(Boolean);
+  if (commentIds.length !== active.length) { toast(tr("批注已变更或被删除，请刷新")); return; }
+  const typedEl = $("cReviewReason");
+  const typed = typedEl ? String(typedEl.value || "").trim() : "";
+  const rows = active.map(c => `- ${String(c.file || "")}:${String(c.line == null ? "" : c.line)}${c.side === "old" ? " (" + tr("旧行") + ")" : ""}: ${String(c.text || "").replace(/\s*\n\s*/g, " ").trim()}`);
+  const reason = [typed, tr("按以下行内批注返工：") + "\n" + rows.join("\n")].filter(Boolean).join("\n");
+  await cardReview("rework", reason, {comment_ids: commentIds});
+}
+function renderDiffReview() {
+  const box = $("diffBox"); if (!box) return;
+  if (!rvDiff) { box.innerHTML = tr("加载中…"); rvUpdateReworkButton(); return; }
+  const d = rvDiff;
+  if (d.error) {
+    let h = `<div class="field-err rv-error" role="alert">${esc(L(d.error))}</div>`;
+    if (d.notice) h += `<div class="hint">${esc(L(d.notice))}</div>`;
+    h += rvStaleCommentsHtml();
+    box.innerHTML = h;
+    rvUpdateReworkButton();
+    return;
+  }
+  const metaMap = rvMetaFileMap(d.files, d.untracked);
+  const files = rvParseDiff(d.rawDiff, metaMap, d.untracked);
+  const selected = rvSelectedFile && files.some(f => String(f.path) === String(rvSelectedFile)) ? rvSelectedFile : "";
+  if (rvSelectedFile && !selected) rvSelectedFile = "";
+  const showFiles = selected ? files.filter(f => String(f.path) === String(selected)) : files;
+  const canComment = rvCanComment();
+  let h = `<div class="rv-head">${escRaw(d.cwd || "")}${d.startHead ? " @" + escRaw(String(d.startHead).slice(0, 8)) : ""} · ${esc(d.snapshot ? tr("完成快照") + (d.snapshot_ts ? " · " + d.snapshot_ts : "") : tr("当前目录（实时）"))}</div>`;
+  if (d.notice) h += `<div id="diffNotice" class="hint">${esc(L(d.notice))}</div>`;
+  let added = 0, deleted = 0;
+  for (const f of files) { added += Number(f.added || 0); deleted += Number(f.deleted || 0); }
+  h += `<div class="rv-summary">${tr("共 {} 个文件：", files.length)}<span class="add">+${added}</span> <span class="del">-${deleted}</span></div>`;
+  h += `<div id="diffTree" class="rv-tree">${rvTreeHtml(files, selected)}</div>`;
+  if (!showFiles.length) h += `<div class="hint">${esc(tr("没有差异内容"))}</div>`;
+  else h += `<div id="diffLines" class="rv-lines">` + showFiles.map(f => rvFileBlockHtml(f, rvComments, canComment)).join("") + `</div>`;
+  h += rvStaleCommentsHtml();
+  const trunc = d.truncated || d.hasMore ? (d.truncated ? esc(diffTruncLabel(d)) : "") : "";
+  h += `<div id="diffMoreInfo" class="hint">${trunc}</div>`;
+  if (d.hasMore) h += `<button id="diffMore" onclick="loadMoreDiff()">${esc(tr("继续查看剩余差异"))}</button>`;
+  box.innerHTML = h;
+  if (rvPendingLine) { const ta = $("rvCommentText"); if (ta) { try { ta.focus(); } catch (e) {} } }
+  rvUpdateReworkButton();
+}
+async function loadReviewComments(taskId, project, epoch) {
+  const mySeq = ++rvCommentsSeq;
+  const inst = drawerInstance;
+  let res = null;
+  try { res = await fetchJSON("/api/review_comments?id=" + encodeURIComponent(taskId)); } catch (e) {}
+  if (mySeq !== rvCommentsSeq || drawerInstance !== inst || !drawerProjectValid(project, epoch) ||
+      !curCard || String(curCard.id) !== String(taskId)) return;
+  if (res && res.ok && res.data) {
+    const rows = Array.isArray(res.data.comments) ? res.data.comments
+      : (Array.isArray(res.data.items) ? res.data.items : []);
+    rvCommentsCurrentGen = res.data.current_gen != null ? Number(res.data.current_gen) : null;
+    rvComments = rows.filter(x => x && typeof x === "object").map(c => {
+      const x = Object.assign({}, c);
+      x.stale = !!(c.stale === true || c.outdated === true);
+      x.outdated = x.stale;
+      return x;
+    });
+  }
+  if (rvDiff) renderDiffReview(); else rvUpdateReworkButton();
+}
 async function loadMoreDiff() {
   const m = diffMore;
   if (!m || m.busy || !m.hasMore) return;
@@ -7032,14 +7479,20 @@ async function loadMoreDiff() {
       toast(L(d.error || tr("快照文件已更新，请重新加载差异")));
       return;
     }
-    const pre = $("diffPre");
-    if (pre) pre.textContent += d.diff || "";
-    m.nextOffset = d.next_offset;
-    m.hasMore = !!d.has_more;
-    if (d.snapshot_gen !== undefined && d.snapshot_gen !== null) m.gen = d.snapshot_gen;
-    if (btn) btn.style.display = m.hasMore ? "" : "none";
-    const info = $("diffMoreInfo");
-    if (info) info.textContent = d.notice || diffTruncLabel(d);
+    if (rvDiff && String(rvDiff.id) === String(m.id) && String(rvDiff.project) === String(m.project) &&
+        rvDiff.epoch === m.epoch) {
+      rvDiff.rawDiff = String(rvDiff.rawDiff || "") + String(d.diff || "");
+      rvDiff.hasMore = !!d.has_more;
+      rvDiff.nextOffset = d.next_offset;
+      rvDiff.truncated = !!d.truncated;
+      rvDiff.diff_truncated = !!d.diff_truncated;
+      rvDiff.diff_total_chars = Number(d.diff_total_chars || rvDiff.diff_total_chars || 0);
+      if (d.snapshot_gen !== undefined && d.snapshot_gen !== null) rvDiff.gen = d.snapshot_gen;
+      m.nextOffset = d.next_offset;
+      m.hasMore = !!d.has_more;
+      if (d.snapshot_gen !== undefined && d.snapshot_gen !== null) m.gen = d.snapshot_gen;
+      renderDiffReview();
+    }
   } catch (e) {
     m.busy = false;
     toast(tr("读取失败"));
@@ -7050,6 +7503,7 @@ async function loadDiff(id) {
   const project = drawerProject, epoch = drawerEpoch, snapOnly = drawerSnapshotOnly;
   const gen = (drawerGen === null || drawerGen === undefined || isNaN(drawerGen)) ? "" : String(drawerGen);
   diffMore = null;
+  rvDiff = null;
   $("diffBox").innerHTML = tr("加载中…");
   let url = "/api/task_diff?id=" + encodeURIComponent(id);
   if (snapOnly) url += "&snapshot_only=1&gen=" + encodeURIComponent(gen);
@@ -7058,24 +7512,26 @@ async function loadDiff(id) {
   if (mySeq !== diffSeq || !drawerProjectValid(project, epoch) || !curCard || String(curCard.id) !== String(id)) return;
   if (!res.ok || !res.data) { $("diffBox").textContent = tr("读取失败"); return; }
   const d = res.data;
-  if (d.error) { $("diffBox").textContent = L(d.error) + (d.notice ? "\n" + L(d.notice) : ""); return; }
-  const tot = diffTotals(d.files);
-  const source = d.snapshot ? tr("完成快照") + (d.snapshot_ts ? " · " + d.snapshot_ts : "") : tr("当前目录（实时）");
-  let h = `<div>${esc(d.cwd || "")}${d.start_head ? " @" + esc(String(d.start_head).slice(0, 8)) : ""} · ${esc(source)}</div>`;
-  if (d.notice) h += `<div id="diffNotice" class="hint">${esc(d.notice)}</div>`;
-  h += `<div>${tr("共 {} 个文件：", tot.count)}<span class="add">+${tot.added}</span> <span class="del">-${tot.deleted}</span></div>`;
-  h += (d.files || []).map(f => `<div class="diffrow">${esc(f.path)} <span class="add">+${f.added}</span> <span class="del">-${f.deleted}</span></div>`).join("");
-  if ((d.untracked || []).length) h += `<div class="hint">${tr("新增未跟踪：")}${d.untracked.map(escRaw).join(tr("、"))}</div>`;
-  const sum = d.truncated ? tr("展开已截断 diff") : tr("展开完整 diff");
-  const more = d.has_more
-    ? `<div id="diffMoreInfo" class="hint"></div><button id="diffMore" onclick="loadMoreDiff()">${esc(tr("继续查看剩余差异"))}</button>`
-    : `<div id="diffMoreInfo" class="hint"></div>`;
-  h += `<details id="diffDetails" open><summary>${esc(sum)}</summary><pre id="diffPre" class="diffpre">${esc(d.diff || tr("（没有已跟踪文件的改动）"))}</pre>${more}</details>`;
-  $("diffBox").innerHTML = h;
+  const liveFallback = snapOnly && (d.snapshot === false || d.source === "current" || d.live === true || d.snapshot_missing === true);
+  const fallbackErr = liveFallback && !d.error ? tr("本轮没有保存交付快照，不能显示当前目录代替") : "";
+  rvDiff = {id: String(id), project, epoch, gen: d.snapshot_gen !== undefined && d.snapshot_gen !== null
+      ? Number(d.snapshot_gen) : (snapOnly ? Number(drawerGen) : null),
+    snapshotOnly: snapOnly, snapshot: !!d.snapshot, snapshot_ts: d.snapshot_ts || "",
+    source: d.source || "", cwd: d.cwd || "", startHead: d.start_head || "",
+    notice: d.notice || "", error: d.error || fallbackErr,
+    files: Array.isArray(d.files) ? d.files : [], untracked: Array.isArray(d.untracked) ? d.untracked : [],
+    rawDiff: String(d.diff || ""), truncated: !!d.truncated, diff_truncated: !!d.diff_truncated,
+    diff_total_chars: Number(d.diff_total_chars || 0), diff_offset: Number(d.diff_offset || 0),
+    hasMore: !!d.has_more, nextOffset: d.next_offset};
+  rvSelectedFile = ""; rvPendingLine = null; rvDraft = ""; rvFormErr = "";
   diffMore = {seq: mySeq, id: String(id), nextOffset: d.next_offset, hasMore: !!d.has_more,
                busy: false, source: d.source || "", snapshot: !!d.snapshot,
                gen: d.snapshot_gen !== undefined && d.snapshot_gen !== null ? d.snapshot_gen : (snapOnly ? drawerGen : null),
                snapshotOnly: snapOnly, project, epoch};
+  renderDiffReview();
+  await loadReviewComments(id, project, epoch);
+  if (mySeq !== diffSeq || !drawerProjectValid(project, epoch) || !curCard || String(curCard.id) !== String(id)) return;
+  renderDiffReview();
 }
 async function openFile(p) {
   const owner = curCard ? curCard.owner || "" : "";
