@@ -10481,23 +10481,151 @@ let splitOn = false, splitTimer = 0, splitName = "", splitSeq = 0, splitFetching
 let splitProject = "", splitSending = false;
 let splitMode = "text", splitModeNote = "";
 const SPLIT_DRAFTS = new Map();
-function splitDraftKey(project, name) { return String(project || "") + "|" + String(name || ""); }
-function splitDraftGet(project, name) { return SPLIT_DRAFTS.get(splitDraftKey(project, name)) || ""; }
-function splitDraftSet(project, name, text) {
-  const k = splitDraftKey(project, name);
-  if (text) SPLIT_DRAFTS.set(k, String(text)); else SPLIT_DRAFTS.delete(k);
+
+// C5-step2：分屏控制边界的工厂封装。目标选择/失效占位/草稿/文本轮询/可写门禁集中在这里；
+// 全局函数仅作保持内联事件与旧测试兼容的薄封装，不在这里绑定任何 DOM 监听。
+function createSplitModule() {
+  function draftKey(project, name) { return String(project || "") + "|" + String(name || ""); }
+  function draftGet(project, name) { return SPLIT_DRAFTS.get(draftKey(project, name)) || ""; }
+  function draftSet(project, name, text) {
+    const k = draftKey(project, name);
+    if (text) SPLIT_DRAFTS.set(k, String(text)); else SPLIT_DRAFTS.delete(k);
+  }
+  function currentProject() { return splitProject || CUR_PROJECT || (S && S.project) || ""; }
+  function saveDraft() {
+    const inp = $("splitInput");
+    if (!inp || !splitName) return;
+    draftSet(currentProject(), splitName, inp.value);
+  }
+  function loadDraft() {
+    const inp = $("splitInput"); if (!inp) return;
+    inp.value = splitName ? draftGet(currentProject(), splitName) : "";
+    if (inp.fitHeight) inp.fitHeight();
+  }
+  function otherAgents() {
+    if (HOME_VIEW) return [];
+    return sortAgents((S && S.agents) || []).filter(a => a && a.name && a.name !== sel);
+  }
+  function targetAgent(name) {
+    return ((S && S.agents) || []).find(a => a && a.name === name) || null;
+  }
+  function isUsableTarget(a) {
+    return !!(a && !a.stopped && a.st !== "off");
+  }
+  function validTarget() {
+    if (!splitOn || HOME_VIEW || !splitName) return null;
+    const list = otherAgents();
+    const a = list.find(x => x && x.name === splitName);
+    if (!isUsableTarget(a)) return null;
+    return a;
+  }
+  function targetValid(project, name) {
+    if (!splitOn || HOME_VIEW || splitMode !== "term") return false;
+    if (String(splitName || "") !== String(name || "")) return false;
+    if (String(currentProject() || "") !== String(project || "")) return false;
+    const cur = String(CUR_PROJECT || (S && S.project) || "");
+    if (cur && cur !== String(project || "")) return false;
+    return isUsableTarget(targetAgent(name));
+  }
+  function termTargetInvalid(name) {
+    if (splitMode !== "term") return false;
+    const a = targetAgent(name);
+    return !name || !a || a.stopped === true || a.st === "off";
+  }
+  function planSync() {
+    const before = splitName;
+    const others = otherAgents();
+    const keep = !!before && others.some(a => a.name === before);
+    const beforeKnown = !!before && !!targetAgent(before);
+    // 目标会话被移除时保留失效占位，不自动改选其它会话（C），需用户手选
+    const missingPlaceholder = !!before && !keep && !beforeKnown;
+    return { before, others, keep, beforeKnown, missingPlaceholder,
+             nextName: (!keep && !missingPlaceholder) ? (others[0] ? others[0].name : "") : before };
+  }
+  function drawSelect(keepMissing) {
+    const selEl = $("splitSelect"); if (!selEl) return;
+    const list = otherAgents();
+    const hasCur = list.some(a => a.name === splitName);
+    if (!keepMissing && !hasCur) setSplitName(list.length ? list[0].name : "");
+    selEl.innerHTML = list.length
+      ? list.map(a => `<option value="${esc(a.name)}">${esc(disp(a))}${a.st === "ask" ? " · " + esc(tr("等你确认")) : ""}</option>`).join("")
+      : `<option value="">${esc(tr("没有其他会话可对照"))}</option>`;
+    if (keepMissing && splitName && !hasCur) {
+      selEl.innerHTML = `<option value="${esc(splitName)}">${esc(splitName)}</option>` + selEl.innerHTML;
+    }
+    selEl.value = splitName;
+  }
+  function stopTimer() {
+    clearInterval(splitTimer); splitTimer = 0;
+    splitSeq++; splitFetching = false;
+  }
+  function startTimer() {
+    stopTimer();
+    if (!splitOn || !splitName || splitMode === "term") return;
+    refreshSplitScreen();
+    splitTimer = setInterval(refreshSplitScreen, 2000);
+  }
+  async function refreshScreen() {
+    if (!splitOn || !splitName || splitFetching || splitMode === "term") return;
+    const name = splitName, my = ++splitSeq;
+    splitFetching = true;
+    try {
+      const r = await fetchT("/api/screen?name=" + encodeURIComponent(name));
+      if (!r || !r.ok) {
+        if (my === splitSeq && splitOn && splitName === name && splitMode !== "term") {
+          const meta = $("splitMeta"); if (meta) meta.textContent = tr("读取失败");
+        }
+        return;
+      }
+      let j = null;
+      try { j = learned(await r.json()); } catch (e) {}
+      if (my !== splitSeq || !splitOn || splitName !== name || splitMode === "term") return;
+      const sc = $("splitScreen");
+      if (sc) {
+        const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
+        sc.textContent = j && typeof j.text === "string" ? j.text : "";
+        if (atBottom) sc.scrollTop = sc.scrollHeight;
+      }
+      const meta = $("splitMeta"); if (meta) meta.textContent = splitModeNote || tr("只读 · 每 2 秒刷新");
+    } catch (e) {
+      if (my === splitSeq && splitOn && splitName === name && splitMode !== "term") {
+        const meta = $("splitMeta"); if (meta) meta.textContent = tr("读取失败");
+      }
+    } finally {
+      if (my === splitSeq) splitFetching = false;
+    }
+  }
+  function canWrite(ws) {
+    if (typeof sptyReady === "undefined" || typeof sptyState === "undefined" ||
+        typeof sptyWs === "undefined" || typeof sptyReadonly === "undefined") return false;
+    const open = (typeof WebSocket !== "undefined" && typeof WebSocket.OPEN === "number") ? WebSocket.OPEN : 1;
+    return !!(sptyReady && sptyState === "open" && sptyWs && sptyWs.readyState === open &&
+              !sptyReadonly && (!ws || sptyWs === ws));
+  }
+  function pasteContextOk(seq, ws, project, name) {
+    if (typeof sptySeq === "undefined" || typeof sptyTarget === "undefined") return false;
+    if (seq !== sptySeq || !sptyTarget || sptyTarget.project !== project || sptyTarget.name !== name) return false;
+    if (String(currentProject() || "") !== String(project || "")) return false;
+    const cur = String(CUR_PROJECT || (S && S.project) || "");
+    if (cur && cur !== String(project || "")) return false;
+    if (!targetValid(project, name)) return false;
+    return canWrite(ws);
+  }
+  function parseModePref(raw) { return raw === "term" ? "term" : "text"; }
+  function normalizeMode(mode) { return mode === "term" ? "term" : "text"; }
+  function modePref(raw) { return parseModePref(raw); }
+  return { drafts: SPLIT_DRAFTS, draftKey, draftGet, draftSet, saveDraft, loadDraft, currentProject,
+           otherAgents, targetAgent, isUsableTarget, validTarget, targetValid, termTargetInvalid,
+           planSync, drawSelect, stopTimer, startTimer, refreshScreen, canWrite, pasteContextOk,
+           parseModePref, normalizeMode, modePref };
 }
-function splitCurrentProject() { return splitProject || CUR_PROJECT || (S && S.project) || ""; }
-function saveSplitDraft() {
-  const inp = $("splitInput");
-  if (!inp || !splitName) return;
-  splitDraftSet(splitCurrentProject(), splitName, inp.value);
-}
-function loadSplitDraft() {
-  const inp = $("splitInput"); if (!inp) return;
-  inp.value = splitName ? splitDraftGet(splitCurrentProject(), splitName) : "";
-  if (inp.fitHeight) inp.fitHeight();
-}
+const SPLIT_MOD = createSplitModule();
+function splitDraftKey(project, name) { return SPLIT_MOD.draftKey(project, name); }
+function splitDraftGet(project, name) { return SPLIT_MOD.draftGet(project, name); }
+function splitDraftSet(project, name, text) { return SPLIT_MOD.draftSet(project, name, text); }
+function splitCurrentProject() { return SPLIT_MOD.currentProject(); }
+function saveSplitDraft() { return SPLIT_MOD.saveDraft(); }
+function loadSplitDraft() { return SPLIT_MOD.loadDraft(); }
 function setSplitName(next) {
   const name = String(next || "");
   if (name === splitName) return;
@@ -10511,84 +10639,25 @@ function setSplitName(next) {
     splitReconnectTermAfterTargetChange();
   }
 }
-function splitOtherAgents() {
-  if (HOME_VIEW) return [];
-  return sortAgents((S && S.agents) || []).filter(a => a && a.name && a.name !== sel);
-}
-function drawSplitSelect(keepMissing) {
-  const selEl = $("splitSelect"); if (!selEl) return;
-  const list = splitOtherAgents();
-  const hasCur = list.some(a => a.name === splitName);
-  if (!keepMissing && !hasCur) setSplitName(list.length ? list[0].name : "");
-  selEl.innerHTML = list.length
-    ? list.map(a => `<option value="${esc(a.name)}">${esc(disp(a))}${a.st === "ask" ? " · " + esc(tr("等你确认")) : ""}</option>`).join("")
-    : `<option value="">${esc(tr("没有其他会话可对照"))}</option>`;
-  if (keepMissing && splitName && !hasCur) {
-    selEl.innerHTML = `<option value="${esc(splitName)}">${esc(splitName)}</option>` + selEl.innerHTML;
-  }
-  selEl.value = splitName;
-}
-function stopSplitTimer() {
-  clearInterval(splitTimer); splitTimer = 0;
-  splitSeq++; splitFetching = false;
-}
-function startSplitTimer() {
-  stopSplitTimer();
-  if (!splitOn || !splitName || splitMode === "term") return;
-  refreshSplitScreen();
-  splitTimer = setInterval(refreshSplitScreen, 2000);
-}
-async function refreshSplitScreen() {
-  if (!splitOn || !splitName || splitFetching || splitMode === "term") return;
-  const name = splitName, my = ++splitSeq;
-  splitFetching = true;
-  try {
-    const r = await fetchT("/api/screen?name=" + encodeURIComponent(name));
-    if (!r || !r.ok) {
-      if (my === splitSeq && splitOn && splitName === name && splitMode !== "term") {
-        const meta = $("splitMeta"); if (meta) meta.textContent = tr("读取失败");
-      }
-      return;
-    }
-    let j = null;
-    try { j = learned(await r.json()); } catch (e) {}
-    if (my !== splitSeq || !splitOn || splitName !== name || splitMode === "term") return;
-    const sc = $("splitScreen");
-    if (sc) {
-      const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
-      sc.textContent = j && typeof j.text === "string" ? j.text : "";
-      if (atBottom) sc.scrollTop = sc.scrollHeight;
-    }
-    const meta = $("splitMeta"); if (meta) meta.textContent = splitModeNote || tr("只读 · 每 2 秒刷新");
-  } catch (e) {
-    if (my === splitSeq && splitOn && splitName === name && splitMode !== "term") {
-      const meta = $("splitMeta"); if (meta) meta.textContent = tr("读取失败");
-    }
-  } finally {
-    if (my === splitSeq) splitFetching = false;
-  }
-}
+function splitOtherAgents() { return SPLIT_MOD.otherAgents(); }
+function drawSplitSelect(keepMissing) { return SPLIT_MOD.drawSelect(keepMissing); }
+function stopSplitTimer() { return SPLIT_MOD.stopTimer(); }
+function startSplitTimer() { return SPLIT_MOD.startTimer(); }
+async function refreshSplitScreen() { return SPLIT_MOD.refreshScreen(); }
 function syncSplitPane() {
   if (!splitOn) return;
   if (HOME_VIEW) { closeSplitPane(); return; }
   if (!splitProject) splitProject = splitCurrentProject();
   const before = splitName;
-  if (splitMode === "term") {
-    const curAgent = ((S && S.agents) || []).find(a => a && a.name === before);
-    if (!before || !curAgent || curAgent.stopped === true || curAgent.st === "off") {
-      // 已连目标失效：立即销毁旧 WS/xterm 并回退文本；保留原目标，绝不自动改连其它会话
-      splitFallbackToText(tr("终端连接已关闭，已切回文本模式"));
-      drawSplitSelect(true);
-      return;
-    }
+  if (SPLIT_MOD.termTargetInvalid(before)) {
+    // 已连目标失效：立即销毁旧 WS/xterm 并回退文本；保留原目标，绝不自动改连其它会话
+    splitFallbackToText(tr("终端连接已关闭，已切回文本模式"));
+    drawSplitSelect(true);
+    return;
   }
-  const others = splitOtherAgents();
-  const keep = !!before && others.some(a => a.name === before);
-  const beforeKnown = !!before && ((S && S.agents) || []).some(a => a && a.name === before);
-  // 目标会话被移除时保留失效占位，不自动改选其它会话（C），需用户手选
-  const missingPlaceholder = !!before && !keep && !beforeKnown;
-  if (!keep && !missingPlaceholder) setSplitName(others[0] ? others[0].name : "");
-  drawSplitSelect(missingPlaceholder);
+  const plan = SPLIT_MOD.planSync();
+  if (!plan.keep && !plan.missingPlaceholder) setSplitName(plan.nextName);
+  drawSplitSelect(plan.missingPlaceholder);
   if (!splitName) {
     stopSplitTimer();
     if (splitMode === "term" && typeof splitFallbackToText === "function") splitFallbackToText(tr("没有其他会话可对照"));
@@ -10602,7 +10671,7 @@ function syncSplitPane() {
         splitFallbackToText(tr("终端暂不可用，已切回文本模式"));
       }
     }
-  } else if (!keep && !missingPlaceholder) {
+  } else if (!plan.keep && !plan.missingPlaceholder) {
     startSplitTimer();
   }
 }
@@ -10861,29 +10930,14 @@ let sptyDebounce = 0, sptyLayoutFitTimer = 0, sptyConnectTimer = 0;
 let sptyTarget = null, sptyState = "idle", sptyReadonly = false, sptyReady = false;
 let sptySentCols = 0, sptySentRows = 0, sptyHostHandlers = [], sptyInfoCache = null;
 function splitModePref() {
-  try { return localStorage.getItem(SPLIT_MODE_KEY) === "term" ? "term" : "text"; }
+  try { return SPLIT_MOD.parseModePref(localStorage.getItem(SPLIT_MODE_KEY)); }
   catch (e) { return "text"; }
 }
 function saveSplitModePref(mode) {
-  try { localStorage.setItem(SPLIT_MODE_KEY, mode === "term" ? "term" : "text"); } catch (e) {}
+  try { localStorage.setItem(SPLIT_MODE_KEY, SPLIT_MOD.normalizeMode(mode)); } catch (e) {}
 }
-function splitValidTarget() {
-  if (!splitOn || HOME_VIEW || !splitName) return null;
-  const list = splitOtherAgents();
-  const a = list.find(x => x && x.name === splitName);
-  if (!a || a.stopped || a.st === "off") return null;
-  return a;
-}
-function sptyTargetValid(project, name) {
-  if (!splitOn || HOME_VIEW || splitMode !== "term") return false;
-  if (String(splitName || "") !== String(name || "")) return false;
-  if (String(splitCurrentProject() || "") !== String(project || "")) return false;
-  const cur = String(CUR_PROJECT || (S && S.project) || "");
-  if (cur && cur !== String(project || "")) return false;
-  const a = ((S && S.agents) || []).find(x => x && x.name === name);
-  if (!a || a.stopped || a.st === "off") return false;
-  return true;
-}
+function splitValidTarget() { return SPLIT_MOD.validTarget(); }
+function sptyTargetValid(project, name) { return SPLIT_MOD.targetValid(project, name); }
 function splitSetMeta(text) {
   const meta = $("splitMeta"); if (meta) meta.textContent = String(text || "");
 }
@@ -10993,19 +11047,8 @@ function sptyDispose() {
   sptyTarget = null; sptyState = "idle"; sptyReadonly = false; sptyReady = false;
   sptySentCols = 0; sptySentRows = 0;
 }
-function sptyCanWrite(ws) {
-  const open = (typeof WebSocket !== "undefined" && typeof WebSocket.OPEN === "number") ? WebSocket.OPEN : 1;
-  return !!(sptyReady && sptyState === "open" && sptyWs && sptyWs.readyState === open &&
-            !sptyReadonly && (!ws || sptyWs === ws));
-}
-function sptyPasteContextOk(seq, ws, project, name) {
-  if (seq !== sptySeq || !sptyTarget || sptyTarget.project !== project || sptyTarget.name !== name) return false;
-  if (String(splitCurrentProject() || "") !== String(project || "")) return false;
-  const cur = String(CUR_PROJECT || (S && S.project) || "");
-  if (cur && cur !== String(project || "")) return false;
-  if (!sptyTargetValid(project, name)) return false;
-  return sptyCanWrite(ws);
-}
+function sptyCanWrite(ws) { return SPLIT_MOD.canWrite(ws); }
+function sptyPasteContextOk(seq, ws, project, name) { return SPLIT_MOD.pasteContextOk(seq, ws, project, name); }
 function sptyWriteText(text) {
   if (!text || !sptyCanWrite()) return false;
   try { sptyWs.send(new TextEncoder().encode(String(text))); return true; } catch (e) { return false; }

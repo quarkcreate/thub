@@ -33,6 +33,8 @@ hubi18n.configured = lambda: hubconfig.load().get("lang") or ""
 hubmodel = _load_module("hubmodel.py", "hubmodel")  # 模型不可用检测（与 ui.py 共用）
 hubplat = _load_module("hubplat.py", "hubplat")  # 跨平台：密钥库/通知/打开/大小写/系统目录
 hubtask = _load_module("hubtask.py", "hubtask")  # C5-step1 纯任务轮次/验收/旧结论冻结策略（无 IO）
+hubdeliver = _load_module("hubdeliver.py", "hubdeliver")  # C5-step5a 纯消息投递决策（无 IO）
+hubapprove = _load_module("hubapprove.py", "hubapprove")  # C5-step3+4 纯审批/页脚/抓屏辅助（无 IO）
 hubpty = _load_module("hubpty.py", "hubpty")  # 内嵌终端后端：读取 typing-<session>.ts 做输入避让
 
 # systemd/nohup 后台服务带着这两个变量运行 hub up。读一次就从环境里删掉：不然它拉起的 tmux 会整个继承，
@@ -795,36 +797,15 @@ def reconcile_current():
 
 
 def decide(entry, status, now, found, confirm_sec=30.0, max_tries=3):
-    """单条排队消息这一轮该做什么：send / delivered / failed / wait / skip。"""
-    if entry.get("status") != "queued":
-        return "skip"
-    sent = entry.get("sent_ts")
-    if not sent:
-        # 从未发送过：绝不可能“已送达”，即使屏幕上恰好已有相同文本
-        return "send" if status == "idle" else "wait"
-    if found:
-        return "delivered"
-    if entry.get("input_pending") or entry.get("enter_stuck"):
-        return "wait"  # 回车后仍留在输入框：不记送达，也不再粘一遍
-    try:
-        since = max(float(sent), float(entry.get("sending_recovered_at") or 0))
-    except (TypeError, ValueError):
-        since = float(sent or 0)
-    if now - since < confirm_sec:
-        return "wait"
-    if entry.get("tries", 0) >= max_tries:
-        return "failed"
-    return "send" if status == "idle" else "wait"
+    return hubdeliver.decide(entry, status, now, found, confirm_sec, max_tries)
 
 
 def _marker(entry):
-    return "#" + entry["id"][:6]  # 送达确认用唯一短码，避免重复文本误判
+    return hubdeliver.marker(entry)
 
 
 def _direct_slash_message(entry):
-    text = str(entry.get("text") or "")
-    return (_is_user_message(entry) and "\n" not in text and "\r" not in text
-            and re.fullmatch(r"/[A-Za-z][A-Za-z0-9:_.-]*(?:\s.*)?", text) is not None)
+    return hubdeliver.direct_slash_message(entry, _is_user_message)
 
 
 def _from_shown(entry):
@@ -929,252 +910,74 @@ _SGR_RE = re.compile(r"\x1b\[([0-9;:]*)m")
 
 
 def _strip_ansi(s):
-    return _ANSI_RE.sub("", str(s or ""))
+    return hubapprove.strip_ansi(s)
 
 
 def _apply_sgr(style, seq):
-    parts = seq.split(";") if seq else ["0"]
-    vals = []
-    for p in parts:
-        try:
-            vals.append(int(p) if p != "" else 0)
-        except ValueError:
-            vals.append(0)
-    i = 0
-    while i < len(vals):
-        v = vals[i]
-        if v == 0:
-            style["dim"] = False
-            style["fg"] = None
-        elif v == 2:
-            style["dim"] = True
-        elif v == 22:
-            style["dim"] = False
-        elif v == 39:
-            style["fg"] = None
-        elif (30 <= v <= 37) or (90 <= v <= 97):
-            style["fg"] = ("std", v)
-        elif v == 38:
-            if i + 2 < len(vals) and vals[i + 1] == 5:
-                style["fg"] = ("256", vals[i + 2])
-                i += 2
-            elif i + 4 < len(vals) and vals[i + 1] == 2:
-                style["fg"] = ("rgb", vals[i + 2], vals[i + 3], vals[i + 4])
-                i += 4
-        elif v == 48:  # 背景色跳过参数
-            if i + 1 < len(vals):
-                if vals[i + 1] == 5 and i + 2 < len(vals):
-                    i += 2
-                elif vals[i + 1] == 2 and i + 4 < len(vals):
-                    i += 4
-                else:
-                    i += 1
-        i += 1
+    return hubapprove.apply_sgr(style, seq)
 
 
 def _parse_ansi_lines(screen):
-    """把带 ANSI 的屏幕解析为逐行 [(char, (dim, fg))]；颜色状态跨行延续。"""
-    lines, cur = [], []
-    style = {"dim": False, "fg": None}
-    s = str(screen or "")
-    i, n = 0, len(s)
-    while i < n:
-        if s[i] == "\x1b":
-            m = _SGR_RE.match(s, i)
-            if m:
-                _apply_sgr(style, m.group(1))
-                i = m.end()
-                continue
-            m2 = _ANSI_RE.match(s, i)
-            if m2:
-                i = m2.end()
-                continue
-            i += 1
-            continue
-        if s[i] == "\n":
-            lines.append(cur); cur = []
-            i += 1
-            continue
-        if s[i] == "\r":
-            i += 1
-            continue
-        cur.append((s[i], (style["dim"], style["fg"])))
-        i += 1
-    lines.append(cur)
-    return lines
+    return hubapprove.parse_ansi_lines(screen)
 
 
 def _is_box_rule_line(line):
-    s = (line or "").strip()
-    if not s:
-        return False
-    if _BOX_RULE_RE.match(s):
-        return True
-    if re.match(r"^[─━╌╍═\-]{3,}.*[─━╌╍═\-]$", s):
-        return len(re.findall(r"[─━╌╍═\-]", s)) >= 10
-    return False
+    return hubapprove.is_box_rule_line(line)
 
 
 def _is_bottom_status_line(line):
-    s = (line or "").strip()
-    if not s:
-        return True
-    if _is_box_rule_line(line):
-        return True
-    try:
-        return bool(hubstate._after_prompt_ok(line))
-    except AttributeError:
-        return False
+    return hubapprove.is_bottom_status_line(line, lambda l: hubstate._after_prompt_ok(l))
 
 
 def _find_input_region(plain_lines):
-    """只认屏幕最底部的活动输入框；返回 (prompt_idx, end_idx) 或 None。"""
-    span = hubstate.composer_span(plain_lines)
-    if span:
-        return span  # 正文多长、里面有没有横线都不影响
-    n = len(plain_lines)
-    # 1) 上下有横线框住的活动输入框（Claude / codex / ollama 真实界面）
-    for i in range(n - 1, -1, -1):
-        line = plain_lines[i]
-        m = _BOX_PROMPT_RE.match(line)
-        if not m or re.match(r"^\s*(?:❯|›|>)\s*\d+\.", line):
-            continue
-        k = i - 1
-        while k >= 0 and not plain_lines[k].strip():
-            k -= 1
-        if k < 0 or not _is_box_rule_line(plain_lines[k]):
-            continue
-        br = None
-        for j in range(i + 1, min(n, i + 1 + 30)):
-            if _is_box_rule_line(plain_lines[j]):
-                br = j
-                break
-        if br is None:
-            continue
-        after = [l for l in plain_lines[br + 1:] if l.strip()]
-        if len(after) > 12:
-            continue
-        return i, br
-    # 2) 无框线兜底：只认 ❯/› 且必须在底部状态行附近；> 开头历史引用一律不算
-    for i in range(n - 1, -1, -1):
-        line = plain_lines[i]
-        m = _BOX_PROMPT_RE.match(line)
-        if not m or re.match(r"^\s*(?:❯|›|>)\s*\d+\.", line):
-            continue
-        if line.lstrip().startswith(">"):
-            continue
-        j = i + 1
-        while j < n:
-            nxt = plain_lines[j]
-            if _is_box_rule_line(nxt) or _BOX_PROMPT_RE.match(nxt):
-                break
-            try:
-                stop = hubstate._after_prompt_ok(nxt)
-            except AttributeError:
-                stop = not nxt.strip()
-            if stop:
-                break
-            j += 1
-        if not all((not l.strip()) or _is_bottom_status_line(l) for l in plain_lines[j:]):
-            continue
-        if len([l for l in plain_lines[i:] if l.strip()]) > 12:
-            continue
-        return i, j
-    return None
+    return hubapprove.find_input_region(
+        plain_lines,
+        composer_span=lambda lines: hubstate.composer_span(lines),
+        after_prompt_ok=lambda line: hubstate._after_prompt_ok(line))
 
 
 def _marker_outside_input(screen, entry):
-    """短码出现在输入框以外（已进会话记录）才算送出；还停在框里的不算。认不出输入框返回 None。"""
-    plain = _strip_ansi(screen).splitlines()
-    area = _find_input_region(plain)
-    return None if area is None else _marker(entry) in "\n".join(plain[:area[0]] + plain[area[1]:])
+    return hubdeliver.marker_outside_input(screen, entry, _strip_ansi, _find_input_region)
 
 
 def _screen_input_details(screen):
-    """提取输入框：文本 + 每个字符的 (dim, fg) 样式；提示符本身不包含在 chars 中。"""
-    parsed = _parse_ansi_lines(screen)
-    plain_lines = ["".join(ch for ch, _st in line) for line in parsed]
-    region = _find_input_region(plain_lines)
-    if not region:
-        return None
-    i, end = region
-    line = plain_lines[i]
-    m = _BOX_PROMPT_RE.match(line)
-    if not m:
-        return None
-    parts = [m.group(1).strip()]
-    start = m.start(1) if m.start(1) >= 0 else len(parsed[i])
-    chars = list(parsed[i][start:])
-    for j in range(i + 1, end):
-        nxt = plain_lines[j]
-        if nxt.strip():
-            parts.append(nxt.strip())
-            chars.extend(parsed[j])
-    return {"text": " ".join(p for p in parts if p).strip(), "chars": chars}
+    return hubapprove.screen_input_details(screen, _find_input_region)
 
 
 def _screen_input_text(screen):
-    """提取当前输入框文本（含换行折叠占位符；忽略编号选项框；自动去掉 ANSI）。"""
-    d = _screen_input_details(screen)
-    return None if d is None else d["text"]
+    return hubapprove.screen_input_text(screen, _find_input_region)
 
 
 def _style_is_gray_hint(style):
-    """输入框字符是灰色/暗色提示（SGR 2、90、256 灰阶 232-250、相近偏暗 RGB）。"""
-    dim, fg = style
-    if dim:
-        return True
-    if not fg:
-        return False  # 默认前景 = 正常文字
-    kind = fg[0]
-    if kind == "std":
-        return fg[1] == 90
-    if kind == "256":
-        return 232 <= fg[1] <= 250
-    if kind == "rgb":
-        r, g, b = fg[1], fg[2], fg[3]
-        mx, mn = max(r, g, b), min(r, g, b)
-        return (mx - mn <= 24) and mx <= 200
-    return False
+    return hubapprove.style_is_gray_hint(style)
 
 
 def _screen_input_visible_chars(screen):
-    d = _screen_input_details(screen)
-    if d is None:
-        return None
-    return [(ch, st) for ch, st in d["chars"] if not ch.isspace()]
+    return hubapprove.screen_input_visible_chars(screen, _find_input_region)
 
 
 def _screen_input_is_empty(screen):
-    vis = _screen_input_visible_chars(screen)
-    if vis is None:
-        return False
-    return not vis or all(_style_is_gray_hint(st) for _ch, st in vis)
+    return hubapprove.screen_input_is_empty(screen, _find_input_region)
 
 
 def _screen_input_has_content(screen):
-    vis = _screen_input_visible_chars(screen)
-    if vis is None:
-        return False
-    return bool(vis) and not all(_style_is_gray_hint(st) for _ch, st in vis)
+    return hubapprove.screen_input_has_content(screen, _find_input_region)
 
 
 def _screen_has_blocking_dialog(screen):
-    if not screen:
-        return False
-    plain = _strip_ansi(screen)
-    if (hubstate.has_active_dialog(plain) or hubstate.question_dialog(plain)
-            or hubstate.unread_dialog(plain)):
-        return True
-    if hubstate.has_session_input(plain):
-        return False
-    return bool(hubstate.has_active_prompt_hint(plain))
+    return hubapprove.screen_has_blocking_dialog(
+        screen,
+        lambda plain: hubstate.has_active_dialog(plain),
+        lambda plain: hubstate.question_dialog(plain),
+        lambda plain: hubstate.unread_dialog(plain),
+        lambda plain: hubstate.has_session_input(plain),
+        lambda plain: hubstate.has_active_prompt_hint(plain))
 
 
 def _screen_ready_prompt(screen, kind=None):
-    if not screen or _screen_has_blocking_dialog(screen) or hubstate.has_busy_status(_strip_ansi(screen)):
-        return False
-    return _screen_input_is_empty(screen)
+    return hubapprove.screen_ready_prompt(
+        screen, _screen_has_blocking_dialog,
+        lambda s: hubstate.has_busy_status(s), _screen_input_is_empty)
 
 
 def _launch_ready_for_input(to, a, now=None):
@@ -1188,13 +991,11 @@ def _launch_ready_for_input(to, a, now=None):
 
 
 def _norm_box_text(s):
-    """比对输入框文本时去掉全部空白和 ANSI（中文折行后不能因空格认不出）。"""
-    return re.sub(r"\s+", "", _strip_ansi(s))
+    return hubapprove.norm_box_text(s)
 
 
 def _placeholder_line_count(c):
-    m = re.search(r"\+\s*(\d+)\s*(?:lines?|行)", c, re.I)
-    return int(m.group(1)) if m else None
+    return hubapprove.placeholder_line_count(c)
 
 
 _BOX_ABOVE_RE = re.compile(r"^[↑⌃]\s*\d+\s+more lines?\b\s*", re.I)  # agy：框里放不下时第一行写“↑ 5 more lines”
@@ -1228,12 +1029,7 @@ UNRECOGNIZED_CMD_RE = re.compile(r"Unrecognized command", re.I)
 
 
 def _unrecognized_line(text):
-    clean = _strip_ansi(text or "")
-    m = UNRECOGNIZED_CMD_RE.search(clean)
-    if not m:
-        return ""
-    line = clean[m.start():].splitlines()[0].strip()
-    return line[:200] or "Unrecognized command"
+    return hubapprove.unrecognized_line(text)
 
 
 def _entry_unrecognized(entry, *screens):
@@ -7317,56 +7113,13 @@ _LOCAL_API = re.compile(
 
 
 def _mask_local_urls(text):
-    """把本机 URL/紧跟在 127.0.0.1|localhost 后的 /api 片段从路径判断里去掉。"""
-    s = _LOCAL_URL.sub(" ", text or "")
-    return _LOCAL_API.sub(" ", s)
+    return hubapprove.mask_local_urls(text)
 
 
 def _paths_in(text, prefixes=()):
-    """提取路径：支持引号包裹、已登记 cwd 前缀（含空格），最后兜底无空格绝对/家目录路径。"""
-    s = _mask_local_urls(text or "")
-    out = []
-
-    def add(p):
-        p = (p or "").strip().rstrip(" .。，；;、")
-        # 确认框里的中文说明（如“/命令替换需人工确认”）不是路径；不存在的含中文候选跳过
-        if (any(ord(ch) > 127 for ch in p) and p.count("/") <= 1
-                and not Path(os.path.expanduser(p)).exists()):
-            return
-        if p and "/" in p and p not in out:
-            out.append(p)
-
-    for q in re.findall(r"[\"'`]([^\"'`\n]{1,})[\"'`]", s):
-        if q.startswith(("/", "~/", "./", "../")):
-            add(q)
-        else:
-            # 引号里包着命令参数时，里面嵌着的绝对路径/家目录路径也不能漏看
-            for p in re.findall(r"(?:~|/)[^\s'\"`，。；、)）]+", q):
-                add(p)
-        s = s.replace(q, " ")
-    for pre in prefixes:
-        if not pre:
-            continue
-        pre = str(pre).rstrip("/")
-        i = s.find(pre)
-        while i >= 0:
-            rest = s[i:]
-            # 有扩展名时截到扩展名，避免把路径后面的一句中文也吞进来
-            fm = re.match(r"^(.+?\.[A-Za-z0-9]{1,10})(?=\s|$|[，。；、)）\"'<>])", rest)
-            if fm:
-                cand = fm.group(1)
-            else:
-                m = re.search(r"[\n，。；;、)）\"'<>]", rest)
-                cand = rest[:m.start()] if m else rest
-            cand = cand.strip().rstrip(" .。")
-            if not cand:
-                break
-            add(cand)
-            s = s.replace(cand, " ")  # 已按前缀提取，别让兜底正则再拆碎
-            i = s.find(pre)
-    for p in re.findall(r"(?:~|/)[^\s'\"`，。；、)）]+", s):
-        add(p)
-    return out
+    return hubapprove.paths_in(
+        text, prefixes,
+        exists=lambda p: Path(os.path.expanduser(p)).exists())
 
 
 _ASK_FOOTER_PIECES = (
@@ -7397,21 +7150,13 @@ _ASK_FOOTER_LINE = re.compile(
 
 
 def _strip_ask_footer(text):
-    """只从文本末尾向上剥离连续的纯 UI 页脚行；遇到第一条非页脚行立刻停止。
-    仅用于路径提取，安全规则与返回原文仍用完整 text。"""
-    lines = str(text or "").splitlines()
-    while lines and _ASK_FOOTER_LINE.fullmatch(lines[-1]):
-        lines.pop()
-    return "\n".join(lines)
+    return hubapprove.strip_ask_footer(text)
 
 
 def _under(p, prefix):
-    try:
-        pp = Path(os.path.expanduser(p)).resolve()
-        pf = Path(os.path.expanduser(prefix)).resolve()
-        return pp == pf or pf in pp.parents
-    except OSError:
-        return False
+    return hubapprove.under(
+        p, prefix,
+        resolve=lambda x: Path(os.path.expanduser(x)).resolve())
 
 
 SENSITIVE_PARTS = {".ssh", ".gnupg", ".aws", ".kube"}
