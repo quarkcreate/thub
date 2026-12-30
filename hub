@@ -32,6 +32,7 @@ _o = hubi18n.out  # 写给会话、备注和系统通知：按安装语言定稿
 hubi18n.configured = lambda: hubconfig.load().get("lang") or ""
 hubmodel = _load_module("hubmodel.py", "hubmodel")  # 模型不可用检测（与 ui.py 共用）
 hubplat = _load_module("hubplat.py", "hubplat")  # 跨平台：密钥库/通知/打开/大小写/系统目录
+hubtask = _load_module("hubtask.py", "hubtask")  # C5-step1 纯任务轮次/验收/旧结论冻结策略（无 IO）
 hubpty = _load_module("hubpty.py", "hubpty")  # 内嵌终端后端：读取 typing-<session>.ts 做输入避让
 
 # systemd/nohup 后台服务带着这两个变量运行 hub up。读一次就从环境里删掉：不然它拉起的 tmux 会整个继承，
@@ -6928,46 +6929,20 @@ _ACCEPTED_EN = re.compile(r"\S+ \S+ ([^\s:]+): (?:\1 )?ACCEPTED\b(?!\s*\?)")
 
 
 def _task_round(t):
-    """当前交付轮次：优先结构化 delivery_round/snapshot_gen，旧任务回退到已有 review 轮次或 1。"""
-    for key in ("delivery_round", "round", "snapshot_gen"):
-        try:
-            n = int(t.get(key))
-            if n > 0:
-                return n
-        except (TypeError, ValueError):
-            pass
-    vals = []
-    for r in t.get("reviews") or []:
-        if isinstance(r, dict):
-            for key in ("round", "gen"):
-                try:
-                    n = int(r.get(key))
-                    if n > 0:
-                        vals.append(n)
-                except (TypeError, ValueError):
-                    pass
-    return max(vals) if vals else 1
+    return hubtask.task_round(t)
 
 
 def _delivered_round(t):
-    """已实际交付的轮次上限；未交付返回 0，旧任务有 done_ts 视为第 1 轮。"""
-    for key in ("delivery_round", "snapshot_gen"):
-        try:
-            n = int(t.get(key))
-            if n > 0:
-                return n
-        except (TypeError, ValueError):
-            pass
-    return 1 if t.get("done_ts") else 0
+    return hubtask.delivered_round(t)
 
 
 def _current_project_key():
-    return str(PROJECT or "")
+    return hubtask.project_key(PROJECT)
 
 
 def _current_project_boss():
     try:
-        return str(reg().get("boss") or "")
+        return hubtask.boss_name(reg())
     except Exception:
         return ""
 
@@ -6977,179 +6952,70 @@ def _chief_boss_name():
         return ""
     try:
         r = load(projects.project_dir("hq") / "agents.json", {"boss": None, "agents": {}})
-        return str(r.get("boss") or "")
+        return hubtask.boss_name(r)
     except Exception:
         return ""
 
 
 def _reviewer_role_for(name, caller_project, task_project, project_boss=None):
-    """按 project + 身份判定验收角色：boss（本项目）/ chief（hq 大总管）/ user（人类）。"""
-    name = str(name or "").strip()
-    cp, tp = str(caller_project or ""), str(task_project or "")
-    if not name:
-        return ""
-    if name in (hubstate.USER, hubstate.TERMINAL):
-        return "user"
-    if cp == "hq":
-        chief = _chief_boss_name()
-        if chief and name == chief:
-            return "chief"
-    if cp == tp:
-        boss_name = str(project_boss if project_boss is not None else _current_project_boss())
-        if boss_name and name == boss_name:
-            return "boss"
-    return ""
+    return hubtask.reviewer_role_for(
+        name, caller_project, task_project, project_boss,
+        current_boss_fn=_current_project_boss, chief_fn=_chief_boss_name,
+        user=hubstate.USER, terminal=hubstate.TERMINAL)
 
 
 def _reviewer_allowed(t, reviewer, boss=None, caller_project=None, task_project=None,
                       reviewer_project=None):
-    """兼容旧 review（无固化角色）：按本项目 boss/用户/大总管，且自审按 (project,name) 判断。"""
-    reviewer = str(reviewer or "").strip()
-    owner = str(t.get("owner") or "").strip()
-    if not reviewer:
-        return False
-    cp = str(caller_project if caller_project is not None else _current_project_key())
-    tp = str(task_project if task_project is not None else _current_project_key())
-    rp = str(reviewer_project if reviewer_project is not None else cp)
-    if owner and (rp, reviewer) == (tp, owner):
-        return False
-    if reviewer in (hubstate.USER, hubstate.TERMINAL):
-        return True
-    if cp == tp:
-        boss_name = str(boss if boss is not None else _current_project_boss())
-        if boss_name and reviewer == boss_name:
-            return True
-    chief = _chief_boss_name()
-    if chief and reviewer == chief and (caller_project is None or cp == "hq"):
-        return True
-    return False
+    return hubtask.reviewer_allowed(
+        t, reviewer, boss, caller_project, task_project, reviewer_project,
+        project_key_fn=_current_project_key, current_boss_fn=_current_project_boss,
+        chief_fn=_chief_boss_name, user=hubstate.USER, terminal=hubstate.TERMINAL)
 
 
 def _review_authorized_record(t, r, boss=None, project=None):
-    """校验一条结构化 review：优先认写入时固化的 reviewer_project/reviewer_role。"""
-    if not isinstance(r, dict):
-        return False
-    reviewer = str(r.get("reviewer") or "").strip()
-    owner = str(t.get("owner") or "").strip()
-    tp = str(project if project is not None else _current_project_key())
-    reviewer_project = str(r.get("reviewer_project") or "")
-    if not reviewer or (owner and (reviewer_project, reviewer) == (tp, owner)):
-        return False
-    role = str(r.get("reviewer_role") or "").strip().lower()
-    if role:
-        if role == "user":
-            return True
-        if role == "boss":
-            return reviewer_project == tp
-        if role == "chief":
-            return reviewer_project == "hq"
-        return False
-    has_rp = "reviewer_project" in r
-    cp = reviewer_project if has_rp else tp
-    return _reviewer_allowed(t, reviewer, boss, caller_project=cp, task_project=tp,
-                             reviewer_project=reviewer_project if has_rp else None)
+    return hubtask.review_authorized_record(
+        t, r, boss, project,
+        project_key_fn=_current_project_key, current_boss_fn=_current_project_boss,
+        chief_fn=_chief_boss_name, user=hubstate.USER, terminal=hubstate.TERMINAL)
 
 
 def _review_round(r):
-    for key in ("round", "gen"):
-        try:
-            n = int(r.get(key))
-            if n > 0:
-                return n
-        except (TypeError, ValueError):
-            pass
-    return 1
+    return hubtask.review_round(r)
 
 
 def _max_review_round(t):
-    vals = []
-    for r in t.get("reviews") or []:
-        if isinstance(r, dict):
-            vals.append(_review_round(r))
-    return max(vals) if vals else 0
+    return hubtask.max_review_round(t)
 
 
 def _latest_review(t):
-    """当前交付轮次的最新结构化验收记录；旧轮次结论不影响新一轮。"""
-    rnd = _task_round(t)
-    cur = [r for r in (t.get("reviews") or [])
-           if isinstance(r, dict) and _review_round(r) == rnd]
-    return cur[-1] if cur else None
+    return hubtask.latest_review(t)
 
 
 def _accepted(t, boss, project=None):
-    """结构化任务只看当前轮次 reviews 的最新结论；旧任务无 reviews 字段时保留历史备注兼容。"""
-    if "reviews" in t:
-        r = _latest_review(t)
-        if r:
-            if str(r.get("verdict") or "").lower() != "accept":
-                return False
-            return _review_authorized_record(t, r, boss, project)
-        legacy = t.get("legacy")
-        if isinstance(legacy, dict) and int(legacy.get("round") or 1) == _task_round(t):
-            return bool(legacy.get("accepted"))
-        return False
-    owner = t.get("owner")
-    for n in t.get("notes") or []:
-        if not ("验收通过" in n or _ACCEPTED_EN.match(n)):
-            continue
-        m = re.match(r"\S+ \S+ ([^\s:]+): ", n)
-        if not (m and m.group(1) == owner and owner != boss):
-            return True
-    return False
+    return hubtask.accepted(
+        t, boss, project,
+        project_key_fn=_current_project_key, current_boss_fn=_current_project_boss,
+        chief_fn=_chief_boss_name, user=hubstate.USER, terminal=hubstate.TERMINAL)
 
 
 def _needs_accept(t, boss, since, project=None):
-    """完成、没验收、且在现任总管上任后完成的才催；完成时间不明的照样催。
-    结构化任务当前轮次已退回（rework）不催，新一轮 done 后重新需要验收。"""
-    if t.get("status") != "完成" or _accepted(t, boss, project):
-        return False
-    tp = str(project if project is not None else _current_project_key())
-    if "reviews" in t:
-        r = _latest_review(t)
-        if r:
-            if (str(r.get("verdict") or "").lower() == "rework"
-                    and _review_authorized_record(t, r, boss, project)):
-                return False
-            done = _parse_ts(t.get("done_ts")) or max((_parse_ts(n) for n in t.get("notes") or []), default=0)
-            return not done or done >= since
-        legacy = t.get("legacy")
-        if isinstance(legacy, dict) and int(legacy.get("round") or 1) == _task_round(t):
-            return bool(legacy.get("needs_accept"))
-        done = _parse_ts(t.get("done_ts")) or max((_parse_ts(n) for n in t.get("notes") or []), default=0)
-        return not done or done >= since
-    done = _parse_ts(t.get("done_ts")) or max((_parse_ts(n) for n in t.get("notes") or []), default=0)
-    owner = t.get("owner")
-    for n in t.get("notes") or []:
-        m = re.match(r"\S+ \S+ ([^\s:]+): (?:(?:\S+ )?返工|(?:\1 )?REWORK)[：:]", n)
-        if m and (m.group(1) != owner or owner == boss) and _parse_ts(n) >= _parse_ts(t.get("done_ts")):
-            return False
-    return not done or done >= since
+    return hubtask.needs_accept(
+        t, boss, since, project, parse_ts=_parse_ts,
+        project_key_fn=_current_project_key, current_boss_fn=_current_project_boss,
+        chief_fn=_chief_boss_name, user=hubstate.USER, terminal=hubstate.TERMINAL)
 
 
 def _freeze_legacy_acceptance(t):
-    """旧任务（无 reviews）新增备注前，把旧验收结论冻结到 legacy 并切换为结构化空列表。"""
-    if "reviews" in t:
-        return
-    boss = _current_project_boss()
-    try:
-        since = float(reg().get("boss_since") or (time.time() - ACCEPT_FALLBACK_SEC))
-    except Exception:
-        since = time.time() - ACCEPT_FALLBACK_SEC
-    accepted = bool(_accepted(t, boss))
-    needs = bool(_needs_accept(t, boss, since))
-    t["legacy"] = {"round": _task_round(t), "accepted": accepted,
-                   "needs_accept": needs, "frozen_ts": NOW()}
-    t["reviews"] = []
+    return hubtask.freeze_legacy_acceptance(
+        t, current_boss_fn=_current_project_boss,
+        boss_since_fn=lambda: reg().get("boss_since"),
+        now_fn=time.time, stamp_fn=NOW, parse_ts=_parse_ts,
+        project_key_fn=_current_project_key, chief_fn=_chief_boss_name,
+        user=hubstate.USER, terminal=hubstate.TERMINAL)
 
 
 def _stale(t, stale_min, now):
-    if t.get("status") != "进行中":
-        return False
-    stamps = [_parse_ts(n) for n in (t.get("notes") or [])]
-    stamps = [s for s in stamps if s]
-    last = max(stamps) if stamps else _parse_ts(t.get("created"))
-    return bool(last) and now - last > stale_min * 60
+    return hubtask.stale(t, stale_min, now, parse_ts=_parse_ts)
 
 
 def _screen_ask_info(name):
