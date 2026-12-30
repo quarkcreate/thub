@@ -224,7 +224,7 @@ console.log(JSON.stringify(emptyScreenHtml("这个项目还没有会话")));
         self.assertIn("background: transparent", header_btn)
         self.assertIn("border-color: color-mix", header_btn)
         self.assertIn("background: var(--surface-hover)", _block("header button:not(.primary):hover"))
-        self.assertIn("padding:10px 12px", _block("#termWrap, #hqTermWrap"))
+        self.assertRegex(CSS, r"#termWrap,\s*#hqTermWrap\s*\{[^}]*padding:\s*10px 12px")
         # 标题微负字距
         for sel in ("header h1", "h2", "dialog h2", "dialog h3", "#drawer h3"):
             self.assertIn("letter-spacing: var(--tracking-title)", _block(sel), sel)

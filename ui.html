@@ -180,8 +180,7 @@
   /* 中间屏幕 */
   #center { display: flex; flex-direction: column; position: relative; overflow: hidden; }
 
-  #ahead { display: flex; align-items: center; gap: 8px; padding: 3px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; flex: none; }
-  #ahead .t { font-weight: 600; font-size: var(--fs-body); }
+  #ahead { display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-bottom: 0; flex-wrap: nowrap; flex: 0 0 auto; flex-shrink: 0; min-width: 0; justify-content: flex-end; }
   .smark { font-size: var(--fs-micro); color: var(--quota); white-space: nowrap; flex: none; margin-left: 4px; font-variant-numeric: tabular-nums; }
   .menuhint { flex: none; padding: 2px 14px 0; font-size: var(--fs-micro); color: var(--muted); }
   #banner { display: none; padding: 8px 14px; background: color-mix(in srgb, var(--ask) 15%, var(--panel)); border-bottom: 1px solid var(--line); flex: none; }
@@ -566,8 +565,8 @@
   .sbmenu-pop button { display: block; width: 100%; text-align: left; margin: 3px 0; }
   #pathMenu { max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; }
   #pathMenu .path { max-height: 4.2em; overflow: auto; }
-  #tabs { display: none; gap: 4px; padding: 3px 10px; overflow-x: auto; white-space: nowrap; border-bottom: 1px solid var(--line);
-          flex: 0 0 auto; scrollbar-width: thin; }
+  #tabs { display: none; gap: 4px; padding: 3px 10px; overflow-x: auto; overflow-y: hidden; white-space: nowrap; border-bottom: 0;
+          flex: 1; min-width: 0; scroll-behavior: smooth; scrollbar-width: thin; }
   #tabs.on { display: flex; }
   .tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; max-width: 210px; padding: 2px 8px;
          border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted);
@@ -732,9 +731,15 @@
   .split-input-row textarea:focus { outline:none; border-color:var(--accent); }
   .split-input-row button { flex:none; padding:5px 10px; font-size:12px; }
   #splitBtn.on { background:color-mix(in srgb, var(--accent) 14%, var(--panel)); border-color:var(--accent); color:var(--text); }
-  #sessionLine { grid-row:2; grid-column:1; display:flex; align-items:flex-start; min-width:0; border-bottom:1px solid var(--line); }
-  #ahead { min-width:0; flex:1; flex-wrap:nowrap; overflow-x:auto; border-bottom:0; }
+  #sessionLine { grid-row:2; grid-column:1; display:flex; align-items:center; gap:4px; min-width:0; border-bottom:1px solid var(--line); }
+  #ahead { min-width:0; flex:0 0 auto; flex-shrink:0; flex-wrap:nowrap; overflow:visible; border-bottom:0; }
   #ahead > * { flex:none; white-space:nowrap; }
+  #ahead button { padding:1px 8px; font-size:var(--fs-aux); line-height:1.35; }
+  #ahead .sbdot { margin-left:2px; }
+  .ahead-model { display:inline-flex; align-items:center; gap:4px; max-width:220px; min-width:0; white-space:nowrap; border:0; background:var(--surface-1); color:var(--text); }
+  .ahead-model:hover { background:var(--surface-hover); border-color:transparent; }
+  .ahead-model .ahead-kind, .ahead-model .ahead-caret { color:var(--muted); flex:none; }
+  .ahead-model .ahead-mname { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #taskSummary { flex:0 1 auto; max-width:min(24vw,340px); padding:4px 6px; }
   .queued-box { max-height:120px; overflow-y:auto; }
   #queuedBox { max-width:45%; min-width:0; margin:4px 8px; }
@@ -766,7 +771,8 @@
   /* 内嵌真终端（xterm.js）：占满会话区，断开/不可用时降级到原始抓屏 */
   .term-wrap { display:none; flex-direction:column; flex:1 1 0px; min-height:120px; min-width:0; overflow:hidden;
                background:var(--card-bg); border:1px solid var(--card-line); border-radius:var(--radius-card); box-shadow:var(--card-shadow); }
-  #termWrap, #hqTermWrap { flex:1 1 0px; min-height:120px; padding:10px 12px; }
+  #termWrap, #hqTermWrap { flex:1 1 0px; min-height:120px; padding:6px 8px 8px; }
+  #termWrap, #hqTermWrap { padding: 10px 12px; }
   .term-host { flex:1 1 auto; min-height:0; min-width:0; width:100%; padding:0; overflow:hidden; background:var(--panel); position:relative; }
   .term-host .xterm { height:100%; width:100%; }
   .term-host .xterm-viewport { background:transparent !important; }
@@ -1147,12 +1153,12 @@
     <span id="itermHintErr" class="field-err" role="alert"></span>
   </div>
   <div id="sessionLine">
+    <div id="tabs"></div>
     <div id="ahead"></div>
     <div id="queuedBox" class="queued-box" style="display:none"></div>
   </div>
   <section id="center">
     <div id="banner"></div>
-    <div id="tabs"></div>
     <div id="rawTag" class="raw-tag" style="display:none">文本</div>
     <div id="centerBody">
       <div id="mainPane">
@@ -4817,11 +4823,10 @@ function drawHead() {
     clock.dataset.name = a.name;
   }
   const effort = agentEffort(a);
-  $("ahead").innerHTML = `<span class="sbdot ${agentDot(a)}"></span><span class="t" title="${esc(dispTip(a) || a.name)}">${esc(disp(a))}</span>
-    <span class="tag">${esc(a.kind)}</span><span class="tag">${esc(a.model)}</span>
+  const modelTip = [tr("切换模型"), effortTooltip(a), a.role].filter(Boolean).join(" · ");
+  $("ahead").innerHTML = `<span class="sbdot ${agentDot(a)}"></span>
+    <button type="button" class="ahead-model" data-name="${esc(a.name)}" onclick="openModel(this.dataset.name)" title="${esc(modelTip)}" aria-label="${esc(tr("切换模型"))}"><span class="ahead-kind">${esc(a.kind)}</span> · <span class="ahead-mname">${esc(a.model)}</span><span class="ahead-caret" aria-hidden="true">▾</span></button>
     ${effort ? `<span class="tag" title="${esc(effortTooltip(a))}">${esc(tr("思考强度"))} ${esc(effortLabel(effort))}</span>` : ""}
-    <span class="hint">${esc(a.role)}</span><span style="flex:1"></span>
-    <button data-name="${esc(a.name)}" onclick="openModel(this.dataset.name)">${tr("切换模型")}</button>
     ${a.name === "setup-helper" ? `<button data-act="stop" data-name="${esc(a.name)}" onclick="actNamed(this)">${tr("关闭助手")}</button>
       <button onclick="act({act:'role',name:'setup-helper',role:'普通成员'})">${tr("转为普通成员")}</button>` : ""}
     ${a.st === "off" ? `<button class="primary" data-act="up" data-name="${esc(a.name)}" onclick="actNamed(this)">${tr("恢复")}</button>`
