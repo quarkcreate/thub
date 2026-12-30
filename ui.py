@@ -4883,6 +4883,8 @@ def _action_unlocked(d):
         return out
     if act == "boss":
         return sh(HUB, "boss", n, panel=True)
+    if act == "session_delete":
+        return session_delete(d)
     if act == "stop":
         return sh(HUB, "stop", n, timeout=20, panel=True)
     if act == "quota-auto-resume":
@@ -5761,6 +5763,45 @@ _PROJECT_ACTION_EXEMPT = {
 }
 
 
+def session_delete(d):
+    """删除当前项目里的会话：严格校验项目归属，先 stop 关 tmux 窗口，再 rm 移除登记并归档。"""
+    if not isinstance(d, dict):
+        return _t("出错：{}", _t("请求格式不对"))
+    name = str(d.get("name") or d.get("agent") or "").strip()
+    if not valid_name(name):
+        return _t("出错：{}", _t("会话名不合法"))
+    cur_proj = str(_project() or "")
+    req_proj = d.get("project")
+    if MULTI:
+        proj = str(req_proj if req_proj not in (None, "") else cur_proj)
+        if not proj or not valid_name(proj):
+            return _t("出错：{}", _t("没有项目 {}", proj))
+        try:
+            reg_projects = projects.load().get("projects") or {}
+        except Exception:
+            return _t("出错：{}", _t("项目归属不一致"))
+        if proj not in reg_projects or str(cur_proj) != proj:
+            return _t("出错：{}", _t("项目归属不一致"))
+        try:
+            if Path(projects.project_dir(proj)).resolve() != Path(_home()).resolve():
+                return _t("出错：{}", _t("项目归属不一致"))
+        except OSError:
+            return _t("出错：{}", _t("项目归属不一致"))
+    try:
+        reg = load(_home() / "agents.json", {"boss": None, "agents": {}})
+    except Exception:
+        reg = {}
+    agents = reg.get("agents") if isinstance(reg, dict) else None
+    if not isinstance(agents, dict) or name not in agents:
+        return _t("出错：没有会话 {}", name)
+    stop_out = sh(HUB, "stop", name, timeout=20, panel=True)
+    if re.match(r"^(?:出错：|Error:)", str(stop_out or "").strip()):
+        return stop_out
+    rm_out = sh(HUB, "rm", name, timeout=30, panel=True)
+    parts = [str(x or "").strip() for x in (stop_out, rm_out) if str(x or "").strip()]
+    return "\n".join(parts) or _t("已删除会话 {}", name)
+
+
 def action(d):
     act = d.get("act") if isinstance(d, dict) else None
     try:
@@ -6184,7 +6225,7 @@ class H(BaseHTTPRequestHandler):
             if isinstance(msg, dict) and "ok" in msg:
                 ok = bool(msg.get("ok"))
             elif (isinstance(d, dict) and isinstance(msg, str)
-                    and ((d.get("act") in ("add", "inbox_cancel", "task_review", "review_comment_add",
+                    and ((d.get("act") in ("add", "inbox_cancel", "task_review", "session_delete", "review_comment_add",
                                              "review_comment_create", "review_comments_add",
                                              "add_review_comment", "review_comment_delete",
                                              "review_comments_delete", "delete_review_comment")

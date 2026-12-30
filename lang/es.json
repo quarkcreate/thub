@@ -1776,5 +1776,14 @@
   "调度状态切换失败：{}": "Error al cambiar el estado del planificador: {}",
   "项目不存在或名称非法": "El proyecto no existe o el nombre no es válido",
   "规则 ID": "ID de regla",
-  "缺少规则 ID": "Falta el ID de regla"
+  "缺少规则 ID": "Falta el ID de regla",
+  "复制会话 ID": "Copiar ID de sesión",
+  "删除会话：显示名「{}」 · 会话 ID「{}」？": "¿Eliminar sesión: nombre visible «{}» · ID de sesión «{}»?",
+  "再次确认：删除显示名「{}」（会话 ID「{}」）？将先停止会话，再移除登记并归档相关消息，不可恢复。": "Confirmar de nuevo: ¿eliminar el nombre visible «{}» (ID de sesión «{}»)? Primero se detendrá la sesión, luego se quitará del registro y se archivarán los mensajes relacionados; no se puede deshacer.",
+  "会话名不合法": "Nombre de sesión no válido",
+  "项目归属不一致": "La pertenencia al proyecto no coincide",
+  "已删除会话 {}": "Sesión {} eliminada",
+  "已移除 {}（已关闭会话窗口）": "{} eliminado (ventana de sesión cerrada)",
+  "显示名「{}」匹配多个会话：{}；请改用底层名字或 项目/名字": "El nombre visible «{}» coincide con varias sesiones: {}; usa el nombre subyacente o proyecto/nombre",
+  "用法: hub rm [--stop|--close] <名字>": "Uso: hub rm [--stop|--close] <nombre>"
 }

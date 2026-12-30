@@ -1,5 +1,10 @@
 # 更新记录 / Changelog
 
+## 2.6.1（2026-12-30）
+- **会话栏右键菜单（无 `×` 防误触）**：右键打开 `#agentMenu` 支持「改名 / 复制会话 ID（底层名）/ 停止 / 删除」；删除采用双次确认（显示显示名与底层 ID），`POST /api/act` `session_delete` 严格校验项目归属并执行 `stop + rm` 彻底关闭并移除（含归档）。
+- **`hub send` 唯一显示名匹配**：精确底层 ID / `boss` / `项目/name` 优先，未命中时仅在本项目 `label` 唯一匹配时自动路由；重名拒绝并列出底层 ID（支持 `项目/label`）。
+- **`hub rm --stop/--close`**：先校验会话存在再关闭 tmux 窗口并移除登记归档。
+
 ## 2.6.0（2026-12-30）
 - **四引擎按需轻接入 UI/API（零新常驻轮询）**：
   - `ui.py` 新增 `GET /api/engines/status`、`GET /api/task_deps`（`hubdeps` DAG 与环检测）、`GET /api/task_ci`（显式点击查 PR/CI、脱敏报错）、`POST /api/act` `sched_toggle`（strict bool + `flock` `0600`）及 `workspace_mode` / `depends_on` 透传。

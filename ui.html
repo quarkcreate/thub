@@ -1012,8 +1012,11 @@
   <button type="button" role="menuitem" id="pathMenuReveal" onclick="pathMenuDo('reveal_path')"></button>
   <button type="button" role="menuitem" id="pathMenuCopy" onclick="pathMenuCopyPath()"></button>
 </div>
-<div id="agentMenu" class="sbmenu-pop" style="display:none">
-  <button onclick="openLabelFromMenu()">改名</button>
+<div id="agentMenu" class="sbmenu-pop" style="display:none" role="menu">
+  <button type="button" id="agentMenuRename" role="menuitem" onclick="openLabelFromMenu()">改名</button>
+  <button type="button" id="agentMenuCopyId" role="menuitem" onclick="copyAgentIdFromMenu()">复制会话 ID</button>
+  <button type="button" id="agentMenuStop" role="menuitem" onclick="stopAgentFromMenu()">停止</button>
+  <button type="button" id="agentMenuDelete" role="menuitem" onclick="deleteAgentFromMenu()">删除</button>
 </div>
 <dialog id="dLabel">
   <h3>会话显示名</h3>
@@ -5956,10 +5959,11 @@ function drawTabs() {
     b.oncontextmenu = e => { e.preventDefault(); openAgentMenu(e.clientX, e.clientY, b.dataset.name); };
   });
 }
-let agentMenuTarget = null, labelTarget = null;
+let agentMenuTarget = null, agentMenuProject = "", labelTarget = null;
 function openAgentMenu(x, y, name) {
   closeProjectMenu();   // 两个浮动菜单互斥
   agentMenuTarget = name;
+  agentMenuProject = currentProjectName();
   const m = $("agentMenu"); if (!m) return;
   m.style.display = "block";
   const w = m.offsetWidth || 120, h = m.offsetHeight || 40;
@@ -5970,6 +5974,42 @@ function closeAgentMenu() { const m = $("agentMenu"); if (m) m.style.display = "
 function openLabelFromMenu() {
   const n = agentMenuTarget; closeAgentMenu();
   if (n) openLabel(n);
+}
+function copyAgentIdFromMenu() {
+  const n = agentMenuTarget;
+  closeAgentMenu();
+  if (n) ptyCopyText(String(n), null);
+}
+async function stopAgentFromMenu() {
+  const n = agentMenuTarget, project = agentMenuProject || currentProjectName();
+  closeAgentMenu();
+  if (!n) return;
+  if (!confirm(tr("停止 {}？对话已存盘，之后点恢复可接上", n))) return;
+  if (currentProjectName() !== project || (stateProject() && stateProject() !== project)) { toast(tr("对象已失效，请刷新")); return; }
+  const r = await actRes({act: "stop", project, name: n}, {toast: false, skipRefresh: true});
+  if (r && r.msg) toast(r.msg);
+  if (r && r.httpOk) { refresh(); loadPending(); loadSidebar(); }
+}
+async function deleteAgentFromMenu() {
+  const n = agentMenuTarget, project = agentMenuProject || currentProjectName();
+  const a = (S && Array.isArray(S.agents)) ? S.agents.find(x => x && x.name === n) : null;
+  closeAgentMenu();
+  if (!n || !a) { toast(tr("对象已失效，请刷新")); return; }
+  if (currentProjectName() !== project || (stateProject() && stateProject() !== project)) { toast(tr("对象已失效，请刷新")); return; }
+  const shown = a.label || n;
+  if (!confirm(tr("删除会话：显示名「{}」 · 会话 ID「{}」？", shown, n))) return;
+  if (!confirm(tr("再次确认：删除显示名「{}」（会话 ID「{}」）？将先停止会话，再移除登记并归档相关消息，不可恢复。", shown, n))) return;
+  const r = await actRes({act: "session_delete", project, name: n}, {toast: false, skipRefresh: true});
+  if (r && r.msg) toast(r.msg);
+  if (!r || !r.httpOk || !r.ok) return;
+  if (sel === n) {
+    sel = null;
+    try { localStorage.removeItem("sel"); } catch (e) {}
+    if (typeof ptyStop === "function" && typeof ptyTarget !== "undefined" && ptyTarget && ptyTarget.name === n && !ptyTarget.home) ptyStop();
+  }
+  await refresh();
+  loadPending();
+  loadSidebar();
 }
 function openLabel(name) {
   const a = (S.agents || []).find(x => x.name === name); if (!a) return;

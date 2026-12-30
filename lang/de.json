@@ -1776,5 +1776,14 @@
   "调度状态切换失败：{}": "Scheduler-Status konnte nicht umgeschaltet werden: {}",
   "项目不存在或名称非法": "Projekt existiert nicht oder der Name ist ungültig",
   "规则 ID": "Regel-ID",
-  "缺少规则 ID": "Regel-ID fehlt"
+  "缺少规则 ID": "Regel-ID fehlt",
+  "复制会话 ID": "Sitzungs-ID kopieren",
+  "删除会话：显示名「{}」 · 会话 ID「{}」？": "Sitzung löschen: Anzeigename „{}“ · Sitzungs-ID „{}“?",
+  "再次确认：删除显示名「{}」（会话 ID「{}」）？将先停止会话，再移除登记并归档相关消息，不可恢复。": "Erneut bestätigen: Anzeigename „{}“ (Sitzungs-ID „{}“) löschen? Die Sitzung wird zuerst gestoppt, dann aus der Registrierung entfernt und zugehörige Nachrichten archiviert; nicht umkehrbar.",
+  "会话名不合法": "Ungültiger Sitzungsname",
+  "项目归属不一致": "Projektzuordnung stimmt nicht überein",
+  "已删除会话 {}": "Sitzung {} gelöscht",
+  "已移除 {}（已关闭会话窗口）": "{} entfernt (Sitzungsfenster geschlossen)",
+  "显示名「{}」匹配多个会话：{}；请改用底层名字或 项目/名字": "Anzeigename „{}“ passt zu mehreren Sitzungen: {}; bitte den zugrunde liegenden Namen oder Projekt/Name verwenden",
+  "用法: hub rm [--stop|--close] <名字>": "Verwendung: hub rm [--stop|--close] <Name>"
 }

@@ -4605,17 +4605,35 @@ def _outbox_removed_other_projects(name, inbox_dir):
 
 def cmd_rm(args):
     _reject_helper_config()
+    usage = _t("用法: hub rm [--stop|--close] <名字>")
     if not args:
-        raise SystemExit(_t("用法: hub rm <名字>"))
-    name = args[0]
+        raise SystemExit(usage)
+    close = False
+    name = None
+    for a in args:
+        if a in ("--stop", "--close"):
+            close = True
+        elif a.startswith("--"):
+            raise SystemExit(usage)
+        elif name is not None:
+            raise SystemExit(usage)
+        else:
+            name = a
+    if name is None:
+        raise SystemExit(usage)
     archived = 0
     outbox_cleared = 0
+    closed = False
     with _deliver_paused(), locked():
         r = reg()
         if not valid_name(name) or name not in r["agents"]:
             raise SystemExit(_t("没有会话 {}", name))
         if name == r.get("boss"):
             _guard_paused_chief(r, None)
+        if close:
+            # 先停/关 tmux 窗口，再移除登记并归档收件箱/额度/待发消息
+            tmux("kill-window", "-t", f"{SESSION}:{name}")
+            closed = True
         archived = archive_removed_inbox(name)
         archive_removed_quota(name)
         inbox_dir = INBOX
@@ -4637,7 +4655,10 @@ def cmd_rm(args):
         save(AGENTS, r)
     # 要拿别的项目的锁：先放掉自己的，免得两个项目同时删会话时互相等
     outbox_cleared += _outbox_removed_other_projects(name, inbox_dir)
-    print(_t("已移除 {}（会话记录仍在各 CLI 里，窗口请手动关）", name))
+    if closed:
+        print(_t("已移除 {}（已关闭会话窗口）", name))
+    else:
+        print(_t("已移除 {}（会话记录仍在各 CLI 里，窗口请手动关）", name))
     if archived:
         print(_t("有 {} 条没送达的消息已存档", archived))
     if outbox_cleared:
@@ -5366,29 +5387,53 @@ def _print_chief_paused_transfer():
     print(CHIEF_PAUSED_AUTH_HINT)
 
 
+def _resolve_send_recipient(r, who):
+    """收件人解析：精确底层 name / boss 优先，未命中时按本项目 agents.label 精确匹配。
+
+    唯一 label 命中 -> 路由到该底层 name；多个会话同 label 时拒绝并列出底层 ID；绝不跨项目猜测。
+    """
+    if who == "boss":
+        return r["boss"]
+    agents = r.get("agents") or {}
+    if who in agents:
+        return who
+    if not who:
+        return who
+    matches = sorted(
+        n for n, a in agents.items()
+        if isinstance(a, dict) and str(a.get("label") or "").strip() == who
+    )
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) >= 2:
+        raise SystemExit(_t("显示名「{}」匹配多个会话：{}；请改用底层名字或 项目/名字",
+                            who, ", ".join(matches)))
+    return who
+
+
 def cmd_send(args):
     if len(args) < 2:
         raise SystemExit(_t("用法: hub send <名字|boss|项目/名字> <消息>"))
     target, msg = args[0].removesuffix(OUTBOX_MARK).removesuffix(hubi18n.RELAYED_EN), " ".join(args[1:])  # 照抄来源回复也能送到
     sender = current_sender()
-    if "/" in target:  # 跨项目寻址：<项目>/<名字|boss>
+    if "/" in target:  # 跨项目寻址：<项目>/<名字|boss|label>
         pname, who = target.split("/", 1)
         if pname not in projects.load()["projects"]:
             raise SystemExit(_t("没有项目 {}", pname))
         with use_project(pname):
-            to = reg()["boss"] if who == "boss" else who
+            to = _resolve_send_recipient(reg(), who)
             running = to in pane_pids() and cli_running(to)
         e = deliver_or_outbox(pname, to, msg, typed=True)
         if e and e.get("_route") == "user":
             _print_chief_paused_transfer()
         elif e and e.get("_route") == "outbox":
-            print(_t("{}: 已排队（{}），由投递器代发，不用再补发", target, e['id']))
+            print(_t("{}: 已排队（{}），由投递器代发，不用再补发", to, e['id']))
         elif running or _tmux_blocked():
-            print(_t("{}: 已排队（{}），对方空闲时送达", target, e['id']))
+            print(_t("{}: 已排队（{}），对方空闲时送达", to, e['id']))
         else:
-            print(_t("{}: 对方还没启动，消息已排队；在面板点[启动]或 hub -p {} up {}。", target, pname, to))
+            print(_t("{}: 对方还没启动，消息已排队；在面板点[启动]或 hub -p {} up {}。", to, pname, to))
         return
-    to = reg()["boss"] if target == "boss" else target
+    to = _resolve_send_recipient(reg(), target)
     running = to in pane_pids() and cli_running(to)
     e = deliver_or_outbox(PROJECT, to, msg, typed=True)
     if e and e.get("_route") == "user":

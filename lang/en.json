@@ -1776,5 +1776,14 @@
   "调度状态切换失败：{}": "Failed to toggle scheduler state: {}",
   "项目不存在或名称非法": "Project does not exist or the name is invalid",
   "规则 ID": "Rule ID",
-  "缺少规则 ID": "Missing rule ID"
+  "缺少规则 ID": "Missing rule ID",
+  "复制会话 ID": "Copy session ID",
+  "删除会话：显示名「{}」 · 会话 ID「{}」？": "Delete session: display name “{}” · session ID “{}”?",
+  "再次确认：删除显示名「{}」（会话 ID「{}」）？将先停止会话，再移除登记并归档相关消息，不可恢复。": "Confirm again: delete display name “{}” (session ID “{}”)? The session will be stopped first, then removed from the registry and related messages archived; this cannot be undone.",
+  "会话名不合法": "Invalid session name",
+  "项目归属不一致": "Project ownership mismatch",
+  "已删除会话 {}": "Deleted session {}",
+  "已移除 {}（已关闭会话窗口）": "Removed {} (session window closed)",
+  "显示名「{}」匹配多个会话：{}；请改用底层名字或 项目/名字": "Display name “{}” matches multiple sessions: {}; use the underlying name or project/name instead",
+  "用法: hub rm [--stop|--close] <名字>": "Usage: hub rm [--stop|--close] <name>"
 }
