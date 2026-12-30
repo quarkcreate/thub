@@ -889,7 +889,7 @@
         <button onclick="key('tab')" title="Shift+Tab，切换模式">切换模式</button>
       </span>
       <button onclick="key('ctrlc')" title="打断它正在做的事">中断</button>
-      <span>视图：</span><button onclick="setView('chat')">对话</button><button onclick="setView('raw')">原始屏幕</button><button onclick="setView('term')">终端</button><button id="termQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button>
+      <span>视图：</span><button onclick="setView('chat')" style="display:none">对话</button><button onclick="setView('raw')">原始屏幕</button><button onclick="setView('term')">终端</button><button id="termQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button>
       <button id="splitBtn" type="button" onclick="toggleSplitPane()" aria-pressed="false" title="分屏对照终端">分屏</button>
       <span id="termInlineQuota" class="term-inline-quota" onclick="openQuotaPop()" style="display:none"></span>
     </div>
@@ -944,7 +944,9 @@
   <details id="aMore">
     <summary>更多选项</summary>
     <label>角色说明（告诉它擅长做什么）</label><input id="aRole" placeholder="比如：写初稿、做资料检索">
-    <label>工作目录</label><input id="aCwd">
+    <label>工作目录</label>
+    <div class="browserow"><input id="aCwd">
+      <button type="button" onclick="openBrowse($('aCwd').value.trim(), 'aCwd')">浏览…</button></div>
     <div class="field-err" id="aCwdErr" role="alert"></div>
     <div class="hint" id="aCwdNeedHint" style="display:none">这个项目还没有登记工作目录，请先填一个文件夹。</div>
     <button type="button" id="aCwdMkdirBtn" style="display:none;margin:0 0 8px" onclick="addAgent(true)">创建这个目录并继续</button>
@@ -996,7 +998,7 @@
   <div class="field-err" id="wizNameErr" role="alert"></div>
   <label>工作目录（项目文件放这里；不存在会自动创建）</label>
   <div class="browserow"><input id="wizWorkdir" autocomplete="off" placeholder="~/hub-projects/名字" oninput="wizWorkdirEdited()">
-    <button type="button" onclick="openBrowse('', 'wizWorkdir')">浏览…</button></div>
+    <button type="button" onclick="openBrowse($('wizWorkdir').value.trim(), 'wizWorkdir')">浏览…</button></div>
   <div class="field-err" id="wizWorkdirErr" role="alert"></div>
   <div id="wizProvWrap">
     <label>总管模型厂商</label>
@@ -1068,7 +1070,7 @@
   <label>项目名（英文/拼音，不要空格）</label><input id="pName" placeholder="比如 alpha" oninput="pNameChanged()">
   <label>工作目录（必填；项目文件放这里，不能是家目录根或 tmuxhub 数据目录）</label>
   <div class="browserow"><input id="pWorkdir" placeholder="/Users/你/Projects/名字（支持空格）" oninput="projWorkdirEdited()">
-    <button type="button" onclick="openBrowse()">浏览…</button></div>
+    <button type="button" onclick="openBrowse($('pWorkdir').value.trim(), 'pWorkdir')">浏览…</button></div>
   <label>模型厂商</label><select id="pBossProv"></select>
   <details id="pMore">
     <summary>更多选项</summary>
@@ -6429,7 +6431,13 @@ function currentProjectWorkdir() {
     if (SIDEBAR.hq && SIDEBAR.hq.name === name) row = SIDEBAR.hq;
     if (!row || !row.workdir) row = (SIDEBAR.projects || []).find(p => p && p.name === name) || row;
   }
-  return (row && row.workdir) || "";
+  const direct = (row && row.workdir) || "";
+  if (direct) return direct;
+  if (!HOME_VIEW && S && Array.isArray(S.agents)) {
+    const firstCwd = S.agents.find(a => a && a.cwd);
+    if (firstCwd) return firstCwd.cwd;
+  }
+  return "";
 }
 function agentProjectList() { return agentProjectChoices(SIDEBAR, META); }
 // 查重只看要建进去的那个项目；名单来自侧栏每个项目自带的 names（S.agents 是上一个看过的项目，不能用）
@@ -8368,9 +8376,42 @@ function chooseBrowse() {
       projWorkdirTouched = true;
       const pmk = $("pMkdirBtn"); if (pmk) pmk.style.display = "none";
     }
+    try { el.dispatchEvent(new Event("input", {bubbles: true})); } catch (e) {}
   }
   dBrowse.close();
 }
+function bindWorkdirDrop(id) {
+  const el = $(id);
+  if (!el || el.dataset.wdDropBound) return;
+  el.dataset.wdDropBound = "1";
+  const box = (el.closest && el.closest(".browserow")) || el;
+  const clear = () => box.classList.remove("attachdrop");
+  box.addEventListener("dragover", e => {
+    if (dropInternal) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    box.classList.add("attachdrop");
+  });
+  box.addEventListener("dragleave", e => {
+    if (e.target === box || !box.contains(e.relatedTarget)) clear();
+  });
+  box.addEventListener("drop", e => {
+    clear();
+    if (dropInternal) return;
+    e.preventDefault(); e.stopPropagation();
+    const dt = e.dataTransfer;
+    if (!dt) return;
+    const paths = dropFilePaths(dt.getData("text/uri-list"), dt.getData("text/plain"));
+    if (paths.length) {
+      el.value = paths[0];
+      try { el.dispatchEvent(new Event("input", {bubbles: true})); } catch (err) {}
+      el.focus();
+      return;
+    }
+    openBrowse(el.value.trim(), id);
+  });
+}
+["aCwd", "pWorkdir", "wizWorkdir"].forEach(bindWorkdirDrop);
 // hub up 开了窗口就说“新建会话”，命令找不到或启动后马上退出它不知道：和向导一样再看几秒，确认活着才说已启动
 async function checkProjectStarted(name, r) {
   if (r.ok) {
