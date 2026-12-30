@@ -47,10 +47,10 @@
   body { margin: 0; font: var(--fs-body)/1.5 var(--font-body); background: var(--bg); color: var(--text);
          height: 100vh; display: grid; grid-template-rows: auto auto 1fr; --sidebar-w: 276px;
          grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
-  header { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: nowrap; }
-  header h1 { font-size: var(--fs-title); margin: 0 12px 0 0; white-space: nowrap; flex: none; letter-spacing: var(--tracking-title); }
+  header { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 6px; padding: 6px 13px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: nowrap; }
+  header h1 { font-size: var(--fs-title); line-height: 1.2; margin: 0 12px 0 0; white-space: nowrap; flex: none; letter-spacing: var(--tracking-title); }
   header .sp { flex: 1 1 auto; min-width: 0; }
-  header button { white-space: nowrap; flex: none; }
+  header button { white-space: nowrap; flex: none; padding: 4px 9px; min-height: 0; font-size: 12.5px; line-height: 1.35; display: inline-flex; align-items: center; justify-content: center; }
   header button:not(.primary) { background: transparent; border-color: color-mix(in srgb, var(--line) 75%, transparent); color: var(--text); }
   header button:not(.primary):hover { background: var(--surface-hover); border-color: var(--line); }
   #crumb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
@@ -610,7 +610,7 @@
   .pendcard .prisk.high { color: var(--quota); border: 1px solid var(--quota); }
   .pendcard .psum { font-size: var(--fs-aux); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 3px 0; }
   .pendcard pre { white-space: pre-wrap; font: 12px/1.4 var(--mono); margin: 4px 0; max-height: 38vh; overflow: auto; }
-  @media (max-width: 899px) { header { gap: 6px; padding: 8px 10px; } }
+  @media (max-width: 899px) { header { gap: 6px; padding: 6px 8px; } }
   /* 中栏窄又开着确认框：按键和状态条各排一行、可横向滚动，给下面的屏幕留地方（确认框高度不减，至少能看 10 行） */
   @media (max-width: 1100px) and (max-height: 950px) {
     #center:has(#banner .askbox) #keys { flex-wrap: nowrap; overflow-x: auto; }

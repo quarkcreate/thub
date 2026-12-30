@@ -130,6 +130,19 @@ console.log(JSON.stringify({running, stopped}));
         self.assertNotIn('data-act="stop"', stopped)
         self.assertNotIn(">工人<", stopped)
 
+    def test_top_header_compressed_for_terminal_height(self):
+        header = _block("header")
+        for decl in ("display: flex", "align-items: center", "padding: 6px 13px"):
+            self.assertIn(decl, header, decl)
+        self.assertIn("line-height: 1.2", _block("header h1"))
+        btn = _block("header button")
+        for decl in ("padding: 4px 9px", "min-height: 0", "font-size: 12.5px", "line-height: 1.35",
+                     "display: inline-flex", "align-items: center", "justify-content: center"):
+            self.assertIn(decl, btn, decl)
+        # 次要按钮仍保持降噪样式，窄屏 header 也紧凑
+        self.assertIn("background: transparent", _block("header button:not(.primary)"))
+        self.assertIn("padding: 6px 8px", CSS[CSS.index("@media (max-width: 899px)"):])
+
     def test_style_budget_guard_for_header_merge(self):
         self.assertEqual(CSS.count("{"), CSS.count("}"))
         self.assertLessEqual(len(CSS.encode("utf-8")), 88 * 1024, "内联样式超预算")
