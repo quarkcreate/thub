@@ -16,7 +16,7 @@
     --radius-card: 12px; --radius-control: 8px; --radius-badge: 6px; --tracking-title: -0.015em;
     --accent: #2f6fde; --busy: #2f6fde; --idle: #2e9d5b; --ask: #d9822b; --quota: #c0392b; --off: #b5b4ad;
     /* 固定状态色语义：品牌色只用于主操作；状态色只表达含义，不随主题更换 */
-    --state-ok: var(--idle); --state-warn: var(--ask); --state-danger: var(--quota); --state-info: var(--busy); --state-off: var(--off);
+    --state-ok: var(--idle); --state-warn: var(--ask); --state-danger: var(--quota); --state-info: var(--busy); --state-bg: #0891b2; --state-off: var(--off);
     /* 柔和背景层次：减少嵌套边框，用底色和留白区分区域 */
     --surface-1: color-mix(in srgb, var(--text) 3%, var(--panel));
     --surface-2: color-mix(in srgb, var(--text) 6%, var(--panel));
@@ -161,7 +161,6 @@
   main { display: grid; grid-template-columns: 220px 1fr 300px; min-height: 0; }
   section { min-height: 0; overflow: auto; border-right: 1px solid var(--line); }
   h2 { font-size: var(--fs-section); color: var(--text); font-weight: 600; margin: 12px 12px 6px; letter-spacing: var(--tracking-title); }
-  /* 会话列表 */
   .agent { margin: 4px 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; border: 1px solid transparent;
            transition: background .12s, border-color .12s, color .12s; }
   .agent:hover { background: var(--surface-hover); }
@@ -177,7 +176,6 @@
   .tag { font-size: var(--fs-micro); padding: 0 5px; border-radius: var(--radius-badge); background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
   .lbl { font-size: var(--fs-aux); margin-left: auto; color: var(--muted); }
   .lbl.ask { color: var(--state-warn); font-weight: 600; } .lbl.quota { color: var(--state-danger); }
-  /* 中间屏幕 */
   #center { display: flex; flex-direction: column; position: relative; overflow: hidden; }
   #ahead { display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-bottom: 0; flex-wrap: nowrap; flex: 0 0 auto; flex-shrink: 0; min-width: 0; justify-content: flex-end; }
   .smark { font-size: var(--fs-micro); color: var(--quota); white-space: nowrap; flex: none; margin-left: 4px; font-variant-numeric: tabular-nums; }
@@ -460,7 +458,6 @@
   #projectView { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
   @media (max-width: 480px) {
     header { flex-wrap: wrap; }  /* 英文按钮更长，放不下就换行，不把“更多”挤出屏幕 */
-
   }
   #itermHint { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 8px; flex: none;
                padding: 5px 14px; border-bottom: 1px solid var(--line); background: var(--panel);
@@ -485,7 +482,7 @@
   .sbitem:hover { background: var(--surface-hover); }
   .sbitem.cur { background: color-mix(in srgb, var(--accent) 24%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 78%, #000); }
   .sbdot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--off); }
-  .sbdot.green { background: var(--idle); } .sbdot.gray { background: var(--off); }
+  .sbdot.green { background: var(--idle); } .sbdot.gray { background: var(--off); } .sbdot.bg { background: var(--state-bg); }
   .sbdot.red { background: var(--quota); } .sbdot.warn { background: var(--ask); }
   /* v1.5.3 侧栏会话行：厂商 CLI 内联 SVG 图标 + 右下角状态小圆点（保留 .sbdot 旧选择器/颜色语义） */
   .sbcli { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: none; }
@@ -944,7 +941,6 @@
                                 box-shadow: var(--shadow); }
     body.wb-open #wbBackdrop { display: block; }
   }
-
   /* v2.3.0 B4 双真实 PTY：分屏右侧交互终端模式（默认文本模式，懒加载） */
   .split-mode { display: flex; align-items: center; gap: 1px; flex: none; padding: 2px; background: var(--bg);
                 border: 0; border-radius: var(--radius-control); }
@@ -960,7 +956,6 @@
                      padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-card); }
   .split-term-host .xterm { height: 100%; width: 100%; }
   .split-term-host .xterm-viewport { background: transparent !important; }
-
   /* v2.6.0 引擎轻量入口：检查器任务标签/CI、设置自动化 */
   .wb-task-foot { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
   .wb-tag { display: inline-block; font-size: 10px; line-height: 1.5; padding: 1px 6px; border-radius: var(--radius-badge); border: 0; color: var(--muted); background: var(--surface-2); white-space: nowrap; }
@@ -1132,7 +1127,6 @@
     <div id="hqStatusbar" class="statusbar"></div>
     <div id="hqBanner"></div>
     <div id="chiefNotice" class="chief-notice" style="display:none"></div>
-
    </div>
     <div id="hqMenuHint" class="menuhint" style="display:none">在菜单里：直接按 ↑ ↓ 回车 Esc</div>
     <div id="hqRow">
@@ -1223,13 +1217,11 @@
     <div id="inputAttach" class="attachbar"></div>
     <div id="statusbar"></div>
   </section>
-
   <dialog id="tasks">
     <h2>任务板<button onclick="this.closest('dialog').close()">关闭</button></h2>
     <div id="board"></div>
   </dialog>
 </main>
-
 <aside id="wbInspector" aria-label="检查器" aria-hidden="true">
   <div class="wb-head">
     <div class="wb-tabs insp-tabs" role="tablist" aria-label="检查器">
@@ -1242,7 +1234,6 @@
   <div id="wbInspectorBody" class="wb-body rail-scroll scroll" role="tabpanel"></div>
 </aside>
 <div id="wbBackdrop" onclick="toggleWorkbenchInspector(false)" aria-hidden="true"></div>
-
 <dialog id="dAgent">
   <h3>新建会话</h3>
   <div id="aProjectRow" style="display:none">
@@ -1270,7 +1261,7 @@
     <button type="button" id="aGoQuickBtn" onclick="openQuick()" style="margin-top:6px">去快速接入</button>
     <div class="field-err" id="aKeyErr" role="alert"></div>
   </div>
-  <label>模型</label><select id="aModelSel" onchange="modelSelectChanged('aModelSel','aModel')"></select><input id="aModel" placeholder="手动填写模型名（可留空用默认）" style="display:none">
+  <label id="aModelLabel">模型</label><select id="aModelSel" onchange="modelSelectChanged('aModelSel','aModel')"></select><input id="aModel" placeholder="手动填写模型名（可留空用默认）" style="display:none">
   <div class="field-err" id="aModelErr" role="alert"></div>
   <div class="hint" id="mhint"></div>
   <details id="aMore">
@@ -1288,7 +1279,6 @@
   <div class="field-err" id="aLaunchErr" role="alert"></div>
   <div class="row"><button onclick="dAgent.close()">取消</button><button id="aCreateBtn" class="primary" onclick="addAgent()">创建并启动</button></div>
 </dialog>
-
 <dialog id="dTask">
   <h3>新任务</h3>
   <label>任务内容</label><textarea id="tTitle" rows="4" placeholder="写清楚要做什么、产出什么"></textarea>
@@ -3001,7 +2991,10 @@ function deliverdButtonDisplay(on) { return on ? "none" : ""; }
 function needsRecoverAll(agents) {
   return (agents || []).some(a => a && a.st === "off" && !a.stopped);
 }
+function agentIsBg(a) { return !!(a && (a.st === "bg" || Number(a.bg_count) > 0)); }
+function agentBgText(a) { const n = Number(a && a.bg_count) || 0; return n > 0 ? tr("后台 {}", n) : tr("后台运行"); }
 function statusText(st, label) {
+  if (st === "bg") return tr("后台运行");
   if (st === "busy") return tr("正在干活");
   if (st === "idle") return tr("空闲，等你派活");
   if (st === "ask") return tr("等你确认");
@@ -3138,6 +3131,7 @@ function sidebarDot(p, deliverd = true) {
   const sts = p.statuses || [];
   if (sts.some(s => s === "ask" || s === "menu")) return "red";
   if (sts.some(s => s === "quota" || s === "needs_login")) return "warn";  // 额度用完/需要登录：橙色
+  if (Number(p.bg_count) > 0 || sts.some(s => s === "bg")) return "bg";
   if (sts.some(s => s === "busy")) return "green";
   return "gray";
 }
@@ -3149,6 +3143,7 @@ function agentDot(a) {
     if (a.model_error) return "warn";
     if (a.switch_suspect || a.switch_unconfirmed) return "warn";
   }
+  if (a && (a.st === "bg" || Number(a.bg_count) > 0)) return "bg";
   if (st === "busy") return "green";
   if (st === "ask" || st === "menu") return "red";
   if (st === "quota" || st === "needs_login") return "warn";
@@ -3159,6 +3154,7 @@ function sidebarAgentIcon(a) {
 }
 function agentShort(a) {
   if (!a) return "";
+  if (a.st === "bg" || Number(a.bg_count) > 0) return Number(a.bg_count) > 0 ? tr("后台 {}", a.bg_count) : tr("后台运行");
   if (a.quota_maybe_recovered) return a.status_label || tr("额度可能已恢复");
   if (a.model_error) return tr("模型不可用");
   if (a.switch_suspect) return tr("切换疑似失败");
@@ -4823,9 +4819,9 @@ function drawHead() {
     clock.dataset.name = a.name;
   }
   const effort = agentEffort(a);
-  const modelTip = [a.kind, a.model, tr("切换模型"), effortTooltip(a), a.role].filter(Boolean).join(" · ");
+  const modelTip = [a.kind, a.model, tr("切换模型"), effortTooltip(a), a.role].filter(Boolean).join(" · "), isShell = a.kind === "shell";
   $("ahead").innerHTML = `<span class="sbdot ${agentDot(a)}"></span>
-    <button type="button" class="ahead-model" data-name="${esc(a.name)}" onclick="openModel(this.dataset.name)" title="${esc(modelTip)}" aria-label="${esc(tr("切换模型"))}">${esc(tr("切换模型"))}</button>
+    ${isShell ? `<span class="tag">${esc(a.kind)}</span>` : `<button type="button" class="ahead-model" data-name="${esc(a.name)}" onclick="openModel(this.dataset.name)" title="${esc(modelTip)}" aria-label="${esc(tr("切换模型"))}">${esc(tr("切换模型"))}</button>`}
     ${effort ? `<span class="tag" title="${esc(effortTooltip(a))}">${esc(tr("思考强度"))} ${esc(effortLabel(effort))}</span>` : ""}
     ${a.name === "setup-helper" ? `<button data-act="stop" data-name="${esc(a.name)}" onclick="actNamed(this)">${tr("关闭助手")}</button>
       <button onclick="act({act:'role',name:'setup-helper',role:'普通成员'})">${tr("转为普通成员")}</button>` : ""}
@@ -6015,7 +6011,7 @@ function drawTabs() {
   el.innerHTML = list.map(a => `<button type="button" class="tab ${a.name === sel ? "sel" : ""}" data-name="${esc(a.name)}"
       title="${esc([dispTip(a), disp(a), effortTooltip(a)].filter(Boolean).join("\n"))}">
       <span class="sbdot ${agentDot(a)}"></span>${a.boss ? '<span class="star">★</span>' : ""}
-      <span class="tabname">${esc(disp(a))}</span>${a.st === "menu" ? `<span class="smark" title="${tr("停在菜单上")}">${tr("菜单")}</span>` : ""}${undeliveredMark(a)}</button>`).join("");
+      <span class="tabname">${esc(disp(a))}</span>${(a.st === "bg" || Number(a.bg_count) > 0) ? `<span class="smark bgmark" style="color:var(--state-bg)" title="${esc(tr("后台运行，不计为空闲，仍可发消息"))}">${esc(Number(a.bg_count) > 0 ? tr("后台 {}", a.bg_count) : tr("后台运行"))}</span>` : ""}${a.st === "menu" ? `<span class="smark" title="${tr("停在菜单上")}">${tr("菜单")}</span>` : ""}${undeliveredMark(a)}</button>`).join("");
   el.classList.toggle("on", list.length > 0);
   el.querySelectorAll(".tab").forEach(b => {
     b.onclick = () => pick(b.dataset.name);
@@ -6897,14 +6893,14 @@ async function openAgent() {
   if (!P) $("mhint").textContent = tr("正在读取模型厂商…");
   await loadProviders();  // 失败时 P 仍为 null，下次打开再读
   const list = P || [];
-  provSel.innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")
-    || '<option value="">' + tr("（没有可用厂商，检查 providers.json）") + '</option>';
+  provSel.innerHTML = (list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")
+    || '<option value="">' + tr("（没有可用厂商，检查 providers.json）") + '</option>') + `<option value="shell">${esc(tr("纯终端（Shell）"))}</option>`;
   provSel.dataset.sig = list.map(p => p.id + ":" + !!p.has_key).join(",");
   fillProvider();
   const createBtn = $("aCreateBtn");
   if (createBtn && home) createBtn.disabled = !destProject;
 }
-function curProvider() { return (P || []).find(p => p.id === $("aProvider").value) || {}; }
+function curProvider() { const v = $("aProvider").value; return v === "shell" ? {id: "shell", name: tr("纯终端（Shell）"), kind: "shell", needs_key: false, has_key: true, models: []} : ((P || []).find(p => p.id === v) || {}); }
 function modelSelectChanged(selId, inpId) {
   const sel = $(selId), inp = $(inpId);
   if (!sel || !inp) return;
@@ -6981,6 +6977,12 @@ function fillProvider(keep) {
   const p = curProvider();
   const seq = ++aModelSeq;
   const cur = keep ? keep.cur : "";
+  ["aModelLabel", "aModelSel", "aModel", "mhint", "aModelErr"].forEach(id => { const e = $(id); if (e) e.style.display = ""; });
+  if (p.id === "shell") {
+    ["aModelLabel", "aModelSel", "aModel", "mhint", "aModelErr"].forEach(id => { const e = $(id); if (e) e.style.display = "none"; });
+    $("keyRow").style.display = "none";
+    return;
+  }
   if (p.id === "agy" || p.id === "ollama") {
     modelSelectFillEls($("aModelSel"), $("aModel"), p, [], cur);
     const snap = agyManualSnapshot($("aModelSel"), $("aModel"));
@@ -7023,11 +7025,11 @@ function refreshAgentProviders() {
   const keep = snapshotModel("aModelSel", "aModel");
   const list = P || [];
   const ids = list.map(p => p.id);
-  const pick = ids.includes(prev) ? prev : (ids[0] || "");
+  const pick = ids.includes(prev) ? prev : (prev === "shell" ? "shell" : (ids[0] || ""));
   const sig = list.map(p => p.id + ":" + !!p.has_key).join(",");
   if (sel.dataset.sig !== sig) {
-    sel.innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")
-      || '<option value="">' + tr("（没有可用厂商，检查 providers.json）") + '</option>';
+    sel.innerHTML = (list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")
+      || '<option value="">' + tr("（没有可用厂商，检查 providers.json）") + '</option>') + `<option value="shell">${esc(tr("纯终端（Shell）"))}</option>`;
     sel.dataset.sig = sig;
   }
   sel.value = pick;
@@ -7097,8 +7099,8 @@ async function addAgent(mkdir = false) {
   setAgentCreating(true);
   let res;
   try {
-    res = await actRes({act: "add", name, label: label || undefined, provider: p.id,
-      model: modelSelectValue("aModelSel", "aModel"), role: $("aRole").value.trim(),
+    res = await actRes({act: "add", name, label: label || undefined,
+      ...(p.id === "shell" ? {kind: "shell"} : {provider: p.id, model: modelSelectValue("aModelSel", "aModel")}), role: $("aRole").value.trim(),
       cwd: cwdVal, mkdir: !!mkdir, boss: $("aBoss").checked,
       project: destProject || undefined}, {toast: false});
     if (myEpoch !== agentDialogEpoch) return;
@@ -8705,7 +8707,7 @@ function renderSidebar() {
       const attn = ["ask", "menu", "needs_login", "quota"].includes(a.st);
       return `
         <div class="sbagent ${a.name === sel ? "sel" : ""} ${attn ? "tint-attn" : ""}" data-agent="${esc(a.name)}"
-             title="${esc(`${disp(a)}${a.label ? tr("（英文名：{}）", a.name) : ""} · ${a.kind || ""} · ${a.model || ""}\n${statusText(a.st, a.status_label)}${effortTooltip(a) ? "\n" + effortTooltip(a) : ""}`)}">
+             title="${esc(`${disp(a)}${a.label ? tr("（英文名：{}）", a.name) : ""} · ${a.kind || ""} · ${a.model || ""}\n${(a.st === "bg" || Number(a.bg_count) > 0) ? tr("后台运行，不计为空闲，仍可发消息") : statusText(a.st, a.status_label)}${effortTooltip(a) ? "\n" + effortTooltip(a) : ""}`)}">
           <span class="sbcli ${agentVendorKey(a) ? "sbcli-" + esc(agentVendorKey(a)) : ""} ${a.st === "idle" ? "sbcli-idle" : ""}" aria-hidden="true">${sidebarAgentIcon(a)}<span class="sbdot ${agentDot(a)}"></span></span>
           ${quotaClockVisible(a) ? `<span class="${quotaClockIcon(a) === "◷" ? "muted" : ""}" title="${esc(quotaClockTitle(a))}">${quotaClockIcon(a)}</span>` : ""}
           <span class="sbtext"><span class="sbname">${esc(disp(a))}${a.boss ? " ★" : ""}</span>

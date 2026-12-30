@@ -141,7 +141,8 @@ QUOTA_RETRY_BLOCKED = 1800  # 同上，但额度报错还是屏幕上最后一�
 RECHECK_SECONDS = float(os.environ.get("HUB_STATE_RECHECK_SECONDS", "10"))  # ask/busy 多久后复核屏幕
 
 LABELS = {"busy": _t("忙"), "idle": _t("空闲"), "ask": _t("等你确认"), "quota": _t("额度用完"),
-          "off": _t("已退出"), "needs_login": _t("需要登录"), "menu": _t("停在菜单上")}
+          "off": _t("已退出"), "needs_login": _t("需要登录"), "menu": _t("停在菜单上"),
+          "bg": _t("后台运行")}
 LOGIN_PATTERNS = {
     "agy": re.compile(
         r"^\s*(?:eligibility\s+token\s+expired\.\s*sign\s+in\s+to\s+continue\.?|"
@@ -1039,6 +1040,9 @@ def screen_status(text, kind, quota_fn):
     text = blank_composer(text)
     tail = text.splitlines()[-25:]
     joined = "\n".join(tail)
+    if str(kind or "").lower() == "shell":
+        # 纯终端会话不是 AI CLI：没有确认框代批，也不识别额度用完
+        return "off" if EXIT.search(joined) else "idle"
     if (has_active_dialog("\n".join(text.splitlines()[-40:])) or question_dialog(text)
             or unread_dialog(joined)):
         return "ask"
@@ -1079,6 +1083,90 @@ def _after_prompt_ok(line):
 
 
 OPT_LINE = re.compile(r"^\s*(?:❯|›|>)?\s*\d+\.\s+\S")
+
+
+# ---------- 后台任务状态行（保守：只认终端底部状态栏/页脚，不认正文） ----------
+_ANSI_ESC = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_BG_MARK = "●○•◐◓◑◒…⏵⏸"
+_BG_PREFIX = re.compile(r"^\s*[" + _BG_MARK + r"]+\s*")
+_BG_COUNT = re.compile(
+    r"^(\d+)\s+(?:background\s+(?:tasks?|shells?)|(?:tasks?|shells?)\s+(?:running\s+)?in\s+(?:the\s+)?background)"
+    r"(?:\s+(?:running|active)(?:\s+in\s+(?:the\s+)?background)?)?"
+    r"(?:\s*\([^()]{0,60}\))?$", re.I)
+_BG_RUNNING = re.compile(
+    r"^(?:running\s+in\s+(?:the\s+)?background|background\s+(?:tasks?|shells?)\s+running)"
+    r"(?:\s*\([^()]{0,60}\))?$", re.I)
+_BG_HINT = re.compile(
+    r"ctrl\+b|shift\+tab|\besc\b|↑|↓|←|→|\bmanage\b|\bview\b|\bdetails\b|"
+    r"\binterrupt\b|don'?t ask|/effort|for shortcuts", re.I)
+
+
+def _bg_part_count(part):
+    m = _BG_COUNT.fullmatch(part)
+    if m:
+        return int(m.group(1))
+    if _BG_RUNNING.fullmatch(part):
+        return 1
+    return None
+
+
+def background_task_count(text):
+    """终端底部状态行里正在后台运行的任务数；普通对话正文、引用/代码块、输入框里不算。
+
+    只认完整的状态行片段（N background task(s) / N background shell(s) /
+    Running in background 等），并在最后几行非空状态栏附近查找；认不准返回 0。
+    """
+    raw = _ANSI_ESC.sub("", str(text or "")).replace("\r", "")
+    try:
+        raw = blank_composer(raw)  # 输入框里还没发出去的字不算
+    except Exception:
+        pass
+    lines = []
+    fenced = None
+    for l in raw.splitlines():
+        l = re.sub(r"\s+", " ", l).strip()
+        if not l:
+            continue
+        fence = re.match(r"(`{3,}|~{3,})", l)
+        if fence:
+            marker = fence.group(1)[:3]
+            if fenced is None:
+                fenced = marker
+            elif marker == fenced:
+                fenced = None
+            continue
+        if fenced:
+            continue
+        lines.append(l)
+    if not lines:
+        return 0
+    best = 0
+    for line in lines[-8:]:
+        if line[0] in (">", "│", "┃", "┤", "⎿", "⏺", "`"):
+            continue
+        body = line
+        m = _BG_PREFIX.match(body)
+        if m:
+            body = body[m.end():].strip()
+        if not body:
+            continue
+        parts = [p.strip() for p in re.split(r"\s*[·•|]\s*", body) if p.strip()]
+        if not parts:
+            continue
+        found = 0
+        ok = True
+        for p in parts:
+            n = _bg_part_count(p)
+            if n is not None:
+                found = max(found, n)
+                continue
+            if STATUS_HINT.search(p) or _BG_HINT.search(p):
+                continue
+            ok = False
+            break
+        if ok and found > best:
+            best = found
+    return best
 
 
 def idle_evidence(text):
@@ -1166,6 +1254,11 @@ def detect(name, kind, alive, running, capture, quota_fn, state_dir, now=None):
     result = _detect_cli(name, kind, alive, running, once, quota_fn, state_dir, now)
     if result[0] in ("idle", "busy", "ask") and key_menu(seen.get(0, "")):
         return "menu", LABELS["menu"], "screen"
+    if result[0] == "idle" and str(kind or "").lower() != "shell":
+        # 新鲜钩子状态原本就不再抓屏，这里只用已经抓到的屏幕判断，不增加抓屏次数
+        text = seen.get(0)
+        if text is not None and background_task_count(text) > 0:
+            return "bg", LABELS["bg"], result[2]
     return result
 
 
@@ -1177,6 +1270,8 @@ def _detect_cli(name, kind, alive, running, capture, quota_fn, state_dir, now=No
         return "off", _t("未运行"), "proc"
     if not running:
         return "off", _t("已退出"), "proc"
+    if str(kind or "").lower() == "shell":
+        return "idle", LABELS["idle"], "screen"
     data = read_state_file(state_dir, name) if kind in ("claude", "ollama") else None
     if data and data.get("state") in ("busy", "idle"):
         age = now - float(data.get("since") or 0)

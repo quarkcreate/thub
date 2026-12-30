@@ -9,7 +9,7 @@ from datetime import datetime
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
-KINDS = ("claude", "agy", "codex", "ollama")
+KINDS = ("claude", "agy", "codex", "ollama", "shell")
 NOW = lambda: time.strftime("%Y-%m-%d %H:%M:%S")
 CODEDIR = Path(__file__).resolve().parent
 
@@ -282,6 +282,8 @@ def pane_text(name, lines=15):
 
 def agent_quota(name, kind, text=None):
     """该会话当前是否仍应视为额度用完（带重置时间/旧报错判定）。"""
+    if str(kind or "") == "shell":
+        return False
     text = pane_text(name) if text is None else text
     a = (reg().get("agents") or {}).get(name) or {"kind": kind}
     return hubquota.quota_status(kind, text, HOME / "state", name,
@@ -1749,7 +1751,7 @@ def _resubmit_leftover(to, a, pids, entries, now=None):
     # 只认那一回合进行中送进去排队的；更早的和开启那一回合的，模型都已收下，再出现只能是用户自己调出来的
     left = _leftover_entries(screen, [e for e in candidates if began + LEFTOVER_QUEUED <= e["sent_ts"]
                                       and int(e["sent_ts"]) <= failed])
-    if not left or detect_status(to, a, pids)[0] != "idle":
+    if not left or detect_status(to, a, pids)[0] not in ("idle", "bg"):
         return []
     keys = [(PROJECT, to, e["id"]) for e in left]
     if any(_LEFTOVER.get(k, [0, 0])[0] >= LEFTOVER_MAX or now - _LEFTOVER.get(k, [0, 0])[1] < LEFTOVER_GAP
@@ -1809,6 +1811,8 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                 if _inbox_entry_status(to, e["id"]) != "queued":
                     continue  # 本轮快照之后被取消/处理过
                 st = "menu" if at_menu else detect_status(to, a, pids)[0]
+                if st == "bg":
+                    st = "idle"  # 后台任务会话仍允许显式消息投递
                 _login_notice(to, a["kind"], st)
                 if st == "menu" and e.get("last_error") != _t("会话停在菜单上，消息排着"):
                     e["last_error"] = _t("会话停在菜单上，消息排着")
@@ -1901,6 +1905,8 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                         break  # 本轮已投过一条，其余等下一轮
                     # 粘贴前最后一刻重新读状态（state 文件内容/时间 + 屏幕），缩小 TOCTOU 窗口
                     st2 = detect_status(to, a, pids)[0]
+                    if st2 == "bg":
+                        st2 = "idle"
                     _login_notice(to, a["kind"], st2)
                     if st2 == "quota" and (_is_user_message(e) or e.get("quota_resume")
                                            or _quota_lets_message_through(to, a)):
@@ -2126,6 +2132,8 @@ def _resume_task(name, task_id=None, now=None):
 def _bind_resume_task_if_needed(name, now=None):
     now = time.time() if now is None else now
     r = reg(); a = (r.get("agents") or {}).get(name) or {}
+    if (a or {}).get("kind") == "shell":
+        return {}
     info = hubquota.quota_info(HOME / "state", name, now,
                                family=quota_family_for_agent(a), context=quota_context_for_agent(a))
     reset_at = info.get("reset_at")
@@ -2221,6 +2229,8 @@ def resume_tick(now=None):
     acts = []
     r = reg(); pids = pane_pids()
     for name, a in r["agents"].items():
+        if (a or {}).get("kind") == "shell":
+            continue  # 纯终端会话没有额度续跑
         info = _bind_resume_task_if_needed(name, now)
         if info.get("auto_resume", True) is False:
             continue
@@ -2726,6 +2736,8 @@ def provider_by_id(pid):
 
 def provider_for_agent(a):
     """登记项 -> provider 配置。新格式看 provider 字段；旧格式按 kind 映射到同名 provider。"""
+    if (a or {}).get("kind") == "shell":
+        return None
     pid = a.get("provider") or {"claude": "claude", "ollama": "ollama", "agy": "agy", "codex": "codex"}.get(a.get("kind"))
     return provider_by_id(pid)
 
@@ -2741,6 +2753,14 @@ def quota_context_for_agent(a):
     prov = provider_for_agent(a) or {}
     pid = prov.get("id") or a.get("provider") or a.get("kind") or ""
     return f"{pid}:{a.get('model') or ''}" if prov.get("quota_by_model") else str(pid)
+
+
+def _quota_info_for_agent(name, a, now=None):
+    """读取会话额度记录；纯终端 shell 会话不参与额度判断，一律视为没有额度限制。"""
+    if (a or {}).get("kind") == "shell":
+        return {}
+    return hubquota.quota_info(HOME / "state", name, now, family=quota_family_for_agent(a),
+                               context=quota_context_for_agent(a))
 
 
 def _vendor_claude_dir(pid):
@@ -2933,6 +2953,8 @@ def _cleanup_env_files(max_age=120):
 def build_launch(name, a):
     """启动命令。key 只进临时 env 文件、由 shell source 后删除，不出现在命令字符串里。"""
     cmd = start_cmd(name, a)
+    if (a or {}).get("kind") == "shell":
+        return cmd  # 纯终端会话不注入环境变量/API Key/模型
     prov = provider_for_agent(a)
     if not prov:
         return cmd  # 旧格式 codex 等，没有 provider
@@ -3158,6 +3180,9 @@ def _agy_auto_accept_args(name, a):
 
 def start_cmd(name, a):
     sid, model, kind = a.get("session_id"), a.get("model"), a["kind"]
+    if kind == "shell":
+        # 纯终端会话：直接启动 /bin/zsh，不注入 hook、模型、API Key
+        return "/bin/zsh"
     m = f" --model {q(model)}" if model else ""
     first = q(bootstrap(name, a))
     if kind in ("claude", "ollama"):
@@ -3192,6 +3217,9 @@ def launch_shell(name, a):
     """会话启动的 shell 命令。先显式把代码目录前置到 PATH，保证会话里的 hub 是本产品，
     不会被用户 shell 配置里的旧版 ~/agent-hub/hub 抢先。"""
     cmd = build_launch(name, a)
+    if (a or {}).get("kind") == "shell":
+        # 纯终端会话直接启动 /bin/zsh，不写启动标记、不等 AI CLI 就绪；退出即关闭窗口
+        return f"export PATH={q(str(CODEDIR))}:\"$PATH\"; {cmd}"
     exited = q(_o(_t("[hub] {} 已退出，hub up {} 可重开", name, name)))
     marker = q(hubmodel.start_marker(name))  # 本次启动标记：模型错误只认它之后的输出
     return (f"export PATH={q(str(CODEDIR))}:\"$PATH\"; echo {marker}; "
@@ -4371,8 +4399,7 @@ def cmd_up(args):
                 continue
             if force and name in names:
                 a.pop("stopped", None)
-            quota_info = hubquota.quota_info(HOME / "state", name, family=quota_family_for_agent(a),
-                                             context=quota_context_for_agent(a))
+            quota_info = _quota_info_for_agent(name, a)
             reset_at = quota_info.get("reset_at")
             if reset_at and time.time() < float(reset_at) and not (force and name in names):
                 print(_t("{}: 额度尚未恢复，预计 {}；跳过启动", name, time.strftime('%H:%M', time.localtime(float(reset_at)))))
@@ -6236,8 +6263,7 @@ def _auto_launch_guard(name, a):
     if (a or {}).get("stopped"):
         print(_t("{}: 已暂停/手动停用，跳过自动启动", name))
         return False
-    info = hubquota.quota_info(HOME / "state", name, family=quota_family_for_agent(a),
-                               context=quota_context_for_agent(a))
+    info = _quota_info_for_agent(name, a)
     reset_at = info.get("reset_at")
     if reset_at and time.time() < float(reset_at):
         print(_t("{}: 额度尚未恢复，预计 {}；跳过自动启动", name, time.strftime('%H:%M', time.localtime(float(reset_at)))))
@@ -6308,8 +6334,7 @@ def _restart_with(name, a, old_sid=None, automatic=False):
     if (a or {}).get("stopped") or cur.get("stopped"):
         print(_t("{}: 已暂停/手动停用，跳过重启", name))
         return
-    info = hubquota.quota_info(HOME / "state", name, family=quota_family_for_agent(a),
-                               context=quota_context_for_agent(a))
+    info = _quota_info_for_agent(name, a)
     reset_at = info.get("reset_at")
     if reset_at and time.time() < float(reset_at):
         return
@@ -6687,9 +6712,7 @@ def apply_pending_switches():
         target = dict(a, provider=pending_pid, model=a.get("pending_model"))
         if "pending_effort" in a:
             target["effort"] = a.get("pending_effort")
-        pending_quota = hubquota.quota_info(HOME / "state", name,
-                                            family=quota_family_for_agent(target),
-                                            context=quota_context_for_agent(target))
+        pending_quota = _quota_info_for_agent(name, target)
         pending_reset = pending_quota.get("reset_at")
         if pending_reset and time.time() < float(pending_reset):
             continue  # 保持 pending，额度恢复或切换上下文后再处理；不刷屏
@@ -6933,7 +6956,7 @@ def _watchdog_tick(now=None):
     prev = wd.get("ask") or {}
     ask_fp = {}
     for n, state_name in st.items():
-        if state_name == "ask" and n != boss:
+        if state_name == "ask" and n != boss and (r["agents"].get(n) or {}).get("kind") != "shell":
             fp = _screen_ask_info(n)
             old = prev.get(n) or {}
             if not fp and old.get("fp"):
@@ -6961,9 +6984,7 @@ def _watchdog_tick(now=None):
         if not running and not rec.get("stopped") and now - float(rec.get("last") or 0) > 60:
             rec["last"] = now
             boss_agent = r["agents"].get(boss) or {}
-            qi = hubquota.quota_info(HOME / "state", boss, now,
-                                    family=quota_family_for_agent(boss_agent),
-                                    context=quota_context_for_agent(boss_agent))
+            qi = _quota_info_for_agent(boss, boss_agent, now)
             if st.get(boss) == "needs_login":
                 actions.append(("recover-skip-login", boss))
             elif qi.get("reset_at") and now < float(qi["reset_at"]):
@@ -6995,7 +7016,20 @@ def _watchdog_tick(now=None):
     def due(key):
         return now - float(periodic.get(key) or 0) >= interval
 
-    if st.get(boss) == "idle":
+    def _watchdog_idle(n, state_name):
+        """看门狗只把真的空闲 AI 会话算作空闲：排除纯终端 shell 和还有后台任务的会话。"""
+        if state_name != "idle":
+            return False
+        if (r["agents"].get(n) or {}).get("kind") == "shell":
+            return False
+        try:
+            if hubstate.background_task_count(_capture(n, 0)) > 0:
+                return False
+        except Exception:
+            pass
+        return True
+
+    if _watchdog_idle(boss, st.get(boss)):
         tasks = load(TASKS, {"items": []})["items"]
         stale_min = int(cfg.get("watchdog_task_stale_min") or 30)
         since = float(r.get("boss_since") or now - ACCEPT_FALLBACK_SEC)
@@ -7003,7 +7037,7 @@ def _watchdog_tick(now=None):
         blocked = [t for t in tasks if t.get("status") == "受阻"]
         stale = [t for t in tasks if _stale(t, stale_min, now)]
         busy_owners = {t.get("owner") for t in tasks if t.get("status") in ("已分配", "进行中", "受阻")}
-        idle_workers = [n for n in r["agents"] if n != boss and st.get(n) == "idle" and n not in busy_owners]
+        idle_workers = [n for n in r["agents"] if n != boss and _watchdog_idle(n, st.get(n)) and n not in busy_owners]
         msgs = []
         if accept and due("accept"):
             msgs.append(_t("待验收：") + _join("、", (f"#{t['id']}" for t in accept))); periodic["accept"] = now
@@ -7093,9 +7127,11 @@ def cmd_approve(args):
     name = words[0]
     if name not in reg()["agents"]:
         raise SystemExit(_t("没有会话 {}", name))
+    agent = reg()["agents"].get(name) or {}
+    if agent.get("kind") == "shell":
+        raise SystemExit(_t("shell 会话是纯终端，不代为确认"))
     if _cli_exited(name):
         raise SystemExit(_t("会话 {} 已退出，屏幕上的确认框是残留，没有代为确认", name))
-    agent = reg()["agents"].get(name) or {}
     if agent.get("kind") in ("codex", "agy"):
         raise SystemExit(_t("codex/agy 的确认框不能自动代为确认；请在面板看完原始屏幕后由人允许"))
     force = bool(opts.get("force"))
@@ -7136,6 +7172,8 @@ def cmd_deny(args):
     if _approve_disabled():
         raise SystemExit(_t("代为确认已在设置里关闭（config approve_on_behalf=false）"))
     name, reason = words[0], " ".join(words[1:])
+    if ((reg().get("agents") or {}).get(name) or {}).get("kind") == "shell":
+        raise SystemExit(_t("shell 会话是纯终端，不代为拒绝"))
     if _cli_exited(name):
         raise SystemExit(_t("会话 {} 已退出，屏幕上的确认框是残留，没有代为拒绝", name))
     tmux("send-keys", "-t", f"{SESSION}:{name}", "Escape")
@@ -7210,6 +7248,8 @@ SENSITIVE_PARTS = {".ssh", ".gnupg", ".aws", ".kube"}
 def approve_suggestion(name, text=None, screen=None):
     cfg = hubconfig.load(); rules = cfg.get("approve_rules") or {}
     a = reg()["agents"].get(name) or {}
+    if a.get("kind") == "shell":
+        return {"name": name, "action": "none", "reason": _t("shell 会话是纯终端，不代为确认"), "text": ""}
     raw_screen = screen if screen is not None else (_capture(name, 0) if text is None else text)
     if hubstate.question_dialog(raw_screen):
         return {"name": name, "action": "ask_user", "reason": hubstate.ASK_QUESTION_TIP,
@@ -7278,6 +7318,10 @@ def cmd_ask_info(args):
         raise SystemExit(_t("用法: hub ask-info <名字>"))
     if args[0] not in reg()["agents"]:
         raise SystemExit(_t("没有会话 {}", args[0]))
+    if ((reg()["agents"].get(args[0]) or {}).get("kind")) == "shell":
+        print(hubi18n.dumps({"name": args[0], "action": "none",
+                          "reason": _t("shell 会话是纯终端，不代为确认")}, indent=2))
+        return
     if _cli_exited(args[0]):
         print(hubi18n.dumps({"name": args[0], "action": "none",
                           "reason": _t("会话已退出，屏幕上的确认框是残留，不算待确认")}, indent=2))
