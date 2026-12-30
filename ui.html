@@ -179,7 +179,6 @@
   .lbl.ask { color: var(--state-warn); font-weight: 600; } .lbl.quota { color: var(--state-danger); }
   /* 中间屏幕 */
   #center { display: flex; flex-direction: column; position: relative; overflow: hidden; }
-
   #ahead { display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-bottom: 0; flex-wrap: nowrap; flex: 0 0 auto; flex-shrink: 0; min-width: 0; justify-content: flex-end; }
   .smark { font-size: var(--fs-micro); color: var(--quota); white-space: nowrap; flex: none; margin-left: 4px; font-variant-numeric: tabular-nums; }
   .menuhint { flex: none; padding: 2px 14px 0; font-size: var(--fs-micro); color: var(--muted); }
@@ -207,7 +206,6 @@
   #rawTag { position: static; flex: none; width: fit-content; margin: 4px 24px 0 auto; }
   /* 原始屏幕小字占一行自己的位置，不盖住正文第一行（窄屏也一样） */
   #center.raw-on #screen { padding-top: 32px; }
-
   #inputrow, #hqRow { display: flex; gap: 8px; margin: 4px 14px 4px; padding: 6px 8px; align-items: flex-end;
                       background: var(--card-bg); border: 1px solid var(--card-line); border-radius: var(--radius-card);
                       transition: border-color .12s, box-shadow .12s; }
@@ -411,7 +409,6 @@
   #home { display: none; grid-template-columns: 1fr; min-height: 0; min-width: 0; overflow: hidden; }
   #homeLeft { position: relative; min-height: 0; min-width: 0; overflow: hidden; overscroll-behavior: contain; padding: 16px 20px; display: flex; flex-direction: column; }
   /* #241 首页：上半部分自己滚，发送框固定在可视区底部，不再被待确认/原始屏幕挤到屏幕外 */
-
   #hqBanner, #pendingBox { flex: none; }  /* 不再各自套滚动框：里面的命令区限高，按钮才总在眼前 */
   #pendingBox .pendcard > pre { max-height: min(22vh, 220px); }
   #hqNewHint, #newHint { display: none; align-self: center; flex: none; margin: 4px 0 0; }
@@ -472,7 +469,6 @@
   #itermHint .field-err { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   body.view-term #itermHint { display: none !important; }
   #center { grid-column: 1; grid-row: 3; }
-
   /* 左侧常驻项目栏 */
   #home, #projectView { grid-column: 2; grid-row: 3; min-width: 0; }
   #sidebar { grid-column: 1; grid-row: 3; min-height: 0; display: flex; flex-direction: column;
@@ -695,7 +691,6 @@
     .pcpop.detail-open { top:6px; }
   }
   body.sidebar-collapsed .pfilters { display:none; }
-
   #screen, #hqScreen, #hqConv { overflow-anchor:none; }
   #pinned { overflow:clip; max-height:calc(6lh + 11px); }
   #userInboxList, .uimsg .uimsgtext, .attachhint { max-height:none; overflow:visible; }
@@ -709,7 +704,6 @@
   #input, #hqInput { box-sizing:border-box; min-width:0; line-height:20px; height:auto; field-sizing:content; min-height:58px; max-height:178px; overflow-y:auto; }
   #homeScroll, #midScroll { display:contents; }
   #hqRawTag { position:static; width:fit-content; margin-left:auto; }
-
   #homeLeft > *, #homeScroll > *, #midScroll > *, #center > * { flex-shrink:0; }
   #screen, #hqScreen, #hqConv { flex:1 1 0px; min-height:0; }
   /* v1.7.0 双终端分屏对照：主屏 + 可拖动分隔条 + 只读副屏 */
@@ -864,7 +858,6 @@
   body.view-term #keys span { font-size:12px; }
   body.view-term #keysMore { gap:4px; }
   body.view-term #statusbar:not(.claude-style) { display:none !important; }
-
   /* v2.2.0 B3 三栏工作台：右侧可收起检查器（任务 / 文件 / 差异快照） */
   body { --wb-w: 340px; }
   body.wb-open { grid-template-columns: var(--sidebar-w) minmax(0,1fr) var(--wb-w); }
@@ -994,11 +987,10 @@
 <body>
 <div id="authWarn" class="auth-warn" style="display:none">面板口令已失效：请点原来带口令的面板链接重新打开；没有链接就在终端运行 hub web。</div>
 <header>
-  <h1>THub</h1>
+  <h1 onclick="location.hash='#/'" style="cursor:pointer">THub</h1>
   <span id="crumb" class="hint"></span>
   <span id="backupWarn" class="tag" style="display:none;color:var(--quota)"></span>
   <span id="storageWarn" class="tag" style="display:none;color:var(--quota)"></span>
-  <span id="wdWarn" class="tag" style="display:none;color:var(--quota)">自动提醒已停止</span>
   <div id="vendorBar" class="vbar" style="display:none"></div>
   <button id="taskSummary" hidden aria-haspopup="dialog" onclick="$('tasks').showModal()">任务板</button>
   <button id="pendingCenterBtn" class="pendbtn" aria-haspopup="dialog" aria-expanded="false" onclick="togglePendingCenter(event)" title="待处理"><span>待处理</span><span id="pendingCenterCount" class="pcbadge" style="display:none"></span></button>
@@ -1049,7 +1041,6 @@
   <input id="cmdPaletteInput" type="text" autocomplete="off" spellcheck="false" placeholder="输入命令或会话名…" aria-label="命令面板">
   <div id="cmdPaletteList" class="cmd-list" role="listbox"></div>
 </dialog>
-
 <aside id="sidebar">
   <div id="sbHead"><button id="sbToggle" onclick="toggleSidebar()" title="收起/展开项目栏">☰</button><span id="sbTitle" data-en="Projects">项目</span></div>
   <button type="button" id="sbPendingCenterBtn" class="sbpendbtn" aria-haspopup="dialog" onclick="togglePendingCenter(event)" title="待处理"><span class="sbtext">待处理</span><span id="sbPendingCenterCount" class="sbcount" style="display:none"></span></button>
@@ -1099,11 +1090,11 @@
   <div class="hint" id="labelMsg"></div>
   <div class="row"><button onclick="closeLabel()">取消</button><button class="primary" onclick="saveLabel()">保存</button></div>
 </dialog>
-
 <section id="home">
   <div id="homeLeft">
    <div id="homeScroll">
     <div id="chiefPausedBar" class="chief-paused" style="display:none">大总管已暂停 · <a href="#" onclick="resumeChief();return false">开启</a></div>
+    <div id="wdWarn" class="tag" style="display:none;color:var(--quota)">自动提醒已停止</div>
     <div class="field-err" id="chiefErr" role="alert"></div>
     <div id="chiefHintCard" class="chief-hint-card" style="display:none">
       <div>你有多个项目了，可以打开大总管，帮你盯进度、汇总、做发版把关（会多用一些额度）</div>
@@ -1154,7 +1145,6 @@
     <div id="hqAttach" class="attachbar"></div>
   </div>
 </section>
-
 <main id="projectView">
   <div id="itermHint" style="display:none">
     <span>iTerm 窗口没打开</span>
@@ -4531,7 +4521,7 @@ async function refresh() {
   setDeliverd(S.deliverd);
   updateRecoverAll(S.agents);
   const ww = $("wdWarn");
-  if (ww) ww.style.display = (S.watchdog && S.watchdog.stopped) ? "inline-block" : "none";
+  if (ww) ww.style.display = (S.watchdog && S.watchdog.stopped) ? "block" : "none";
   if (S.reconcile && S.reconcile.ts && S.reconcile.ts !== lastRecTs) {
     lastRecTs = S.reconcile.ts;
     toast(tr("已从消息日志补回 {} 条未入收件箱的通知", S.reconcile.recovered));
@@ -8704,11 +8694,14 @@ function renderSidebar() {
     hqCount.style.display = n ? "inline-block" : "none";
   }
   const allProjects = SIDEBAR.projects || [];
+  let collapsedNow = []; try { collapsedNow = JSON.parse(localStorage.getItem("sidebarCollapsedProjects") || "[]") || []; } catch (e) {}
+  if (!Array.isArray(collapsedNow)) collapsedNow = [];
+  const saveCollapsed = list => { try { localStorage.setItem("sidebarCollapsedProjects", JSON.stringify(list)); } catch (e) {} };
   renderProjectFilters(allProjects);
   $("sbProjects").innerHTML = allProjects.filter(p => projectMatchesFilter(p, projectFilter)).map(p => {
     const isCur = p.name === cur;
-    const agents = isCur ? sortAgents(p.agents || []) : [];
-    const rows = isCur ? (agents.length ? agents.map(a => {
+    const agents = isCur ? sortAgents(p.agents || []) : [], collapsed = isCur && collapsedNow.includes(p.name);
+    const rows = isCur && !collapsed ? (agents.length ? agents.map(a => {
       const attn = ["ask", "menu", "needs_login", "quota"].includes(a.st);
       return `
         <div class="sbagent ${a.name === sel ? "sel" : ""} ${attn ? "tint-attn" : ""}" data-agent="${esc(a.name)}"
@@ -8733,7 +8726,7 @@ function renderSidebar() {
     return `<div class="${cls}" data-project="${esc(p.name)}" title="${esc(rowTitle)}">
         <span class="sbdot ${sidebarDot(p, SIDEBAR.deliverd)}"></span>
         <span class="sbinitial pt${projectTone(p.name)}">${esc(projectInitial(p.name, p.title))}</span>
-        <span class="sbtext"><span class="sbnameline"><span class="sbname">${esc(p.title || p.name)}</span>${tag}</span><span class="sbsub">${esc(projectMeta(p))}</span></span>
+        <span class="sbtext"><span class="sbnameline"><span class="sbname">${esc(p.title || p.name)}</span>${tag}${isCur ? `<span class="lbl" aria-hidden="true">${collapsed ? "▸" : "▾"}</span>` : ""}</span><span class="sbsub">${esc(projectMeta(p))}</span></span>
         ${pendingN ? `<span class="sbcount">${pendingN}</span>` : ""}
         ${p.workdir ? `<button class="sbmenu" data-menu="${esc(p.name)}" title="${tr("工作目录：")}${esc(p.workdir)}" onclick="event.stopPropagation();openProjectMenu(this, this.dataset.menu)">⋯</button>` : ""}
       </div>` + (rows ? `<div class="sbagents">${rows}</div>` : "");
@@ -8744,7 +8737,7 @@ function renderSidebar() {
   updateSidebarUnreadBadge();
   renderChiefUI();
   document.querySelectorAll("#sidebar [data-project]").forEach(el => {
-    el.onclick = () => sidebarGo(el.dataset.project);
+    el.onclick = () => { const n = el.dataset.project; if (n === cur) { saveCollapsed(collapsedNow.includes(n) ? collapsedNow.filter(x => x !== n) : collapsedNow.concat(n)); renderSidebar(); return; } if (collapsedNow.includes(n)) saveCollapsed(collapsedNow.filter(x => x !== n)); sidebarGo(n); };
   });
   document.querySelectorAll("#sidebar [data-agent]").forEach(el => {
     el.onclick = () => pick(el.dataset.agent);
@@ -8863,7 +8856,7 @@ function route() {
   if (META.multi && target) {
     CUR_PROJECT = target; HOME_VIEW = false;
     $("home").style.display = "none"; $("projectView").style.display = "grid";
-    $("crumb").innerHTML = `<a href="#/">${tr("全部项目")}</a> › ${esc(CUR_PROJECT)}`;
+    $("crumb").textContent = CUR_PROJECT;
     loadSidebar();  // 左栏先发，别等 /api/state
     resetProjectUI(); resetScreenView(); sel = null;
     S = {agents: [], tasks: [], log: [], project: target};  // 切项目先清空，加载失败也不能拿旧项目 S 充数
