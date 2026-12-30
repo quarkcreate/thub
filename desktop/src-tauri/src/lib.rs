@@ -16,7 +16,7 @@ const RETRY_HTML: &str = r##"<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TmuxHub 面板未启动</title>
+<title>THub 面板未启动</title>
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; font: 15px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -30,7 +30,7 @@ const RETRY_HTML: &str = r##"<!doctype html>
 </head>
 <body>
 <main>
-  <h1>TmuxHub 本机面板暂时连不上</h1>
+  <h1>THub 本机面板暂时连不上</h1>
   <p>固定面板地址 <code>http://127.0.0.1:8766/</code> 当前没有响应。</p>
   <p>请先在终端运行 <code>hub ui</code>，或启动本机 <code>local.tmuxhub-ui</code> 后台服务，然后点击“重试连接”。</p>
   <button id="retry" type="button">重试连接</button>
@@ -201,11 +201,11 @@ fn panel_reachable() -> bool {
 
 fn panel_hint() {
     eprintln!(
-        "[TmuxHub] 未检测到本机面板 {}，窗口中会显示可重试提示；请先运行 `hub ui` 或启动 `local.tmuxhub-ui` 后台服务。",
+        "[THub] 未检测到本机面板 {}，窗口中会显示可重试提示；请先运行 `hub ui` 或启动 `local.tmuxhub-ui` 后台服务。",
         PANEL_ORIGIN
     );
     eprintln!(
-        "[TmuxHub] macOS: launchctl print gui/$(id -u)/local.tmuxhub-ui；Linux: systemctl --user status tmuxhub-ui"
+        "[THub] macOS: launchctl print gui/$(id -u)/local.tmuxhub-ui；Linux: systemctl --user status tmuxhub-ui"
     );
 }
 
@@ -234,7 +234,7 @@ pub fn run() {
                 .cloned()
                 .ok_or("tauri.conf.json 缺少 main 窗口配置")?;
             config.url = launch_url(reachable, token.as_deref());
-            // 原生 macOS 菜单栏（TmuxHub/Quit Cmd+Q、Edit Copy/Paste/Cut/SelectAll、Window Minimize/Close）
+            // 原生 macOS 菜单栏（THub/Quit Cmd+Q、Edit Copy/Paste/Cut/SelectAll、Window Minimize/Close）
             #[cfg(target_os = "macos")]
             {
                 if let Ok(menu) = tauri::menu::Menu::default(app.handle()) {
@@ -249,7 +249,7 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running TmuxHub desktop shell");
+        .expect("error while running THub desktop shell");
 }
 
 #[cfg(test)]
