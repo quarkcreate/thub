@@ -988,6 +988,7 @@
   #screen, #pinned, #hqScreen, #hqConv, .split-screen, .term-warm-overlay, .askbox, .wb-dline, .wb-diff-file,
   .rv-line, .diffrow, footer, #statusbar, #hqStatusbar { font-family: var(--font-mono); }
   .sbnosession .sbnewbtn { margin-top: 0; }
+  #dConfirm .confirm-danger { background: var(--state-danger); border-color: var(--state-danger); color: #fff; }
 </style>
 </head>
 <body>
@@ -1085,6 +1086,11 @@
   <button type="button" id="agentMenuStop" role="menuitem" onclick="stopAgentFromMenu()">停止</button>
   <button type="button" id="agentMenuDelete" role="menuitem" onclick="deleteAgentFromMenu()">删除</button>
 </div>
+<dialog id="dConfirm" style="width:400px;max-width:92vw" aria-labelledby="dConfirmTitle" onclick="if(event.target===this)confirmFinish(false)" oncancel="event.preventDefault();confirmFinish(false)" onclose="confirmFinish(false)">
+  <h3 id="dConfirmTitle" style="display:none"></h3>
+  <div id="dConfirmMsg" class="hint" style="white-space:pre-wrap;word-break:break-word;color:var(--text);font-size:var(--fs-small);line-height:1.6;margin:8px 0 16px"></div>
+  <div class="row"><button type="button" id="dConfirmCancel" onclick="confirmFinish(false)">取消</button><button type="button" id="dConfirmOk" class="primary" onclick="confirmFinish(true)">OK</button></div>
+</dialog>
 <dialog id="dLabel">
   <h3>会话显示名</h3>
   <label>显示名（最多 20 个字符，中文算 1 个；留空恢复英文名）</label>
@@ -6026,6 +6032,30 @@ function drawTabs() {
   });
 }
 let agentMenuTarget = null, agentMenuProject = "", labelTarget = null;
+let confirmResolve = null;
+function confirmFinish(v) {
+  const d = $("dConfirm");
+  if (d && d.open && typeof d.close === "function") { try { d.close(); } catch (e) {} }
+  const r = confirmResolve; confirmResolve = null;
+  if (r) r(!!v);
+}
+async function uiConfirm(msg, opts) {
+  opts = opts || {};
+  const d = $("dConfirm");
+  if (!d) return typeof document === "undefined" && typeof confirm === "function" ? !!confirm(String(msg == null ? "" : msg)) : false;
+  if (confirmResolve) confirmFinish(false);
+  const title = opts.title == null ? "" : String(opts.title);
+  const th = $("dConfirmTitle"), tx = $("dConfirmMsg"), ok = $("dConfirmOk"), cancel = $("dConfirmCancel");
+  if (th) { th.textContent = title; if (th.style) th.style.display = title ? "" : "none"; }
+  if (tx) tx.textContent = String(msg == null ? "" : msg);
+  if (cancel) cancel.textContent = tr("取消");
+  if (ok) { ok.textContent = opts.okText || "OK"; ok.className = opts.danger ? "confirm-danger" : "primary"; }
+  return await new Promise(resolve => {
+    confirmResolve = resolve;
+    try { if (!d.open) d.showModal(); } catch (e) { try { d.setAttribute("open", ""); } catch (_) {} }
+    try { const f = opts.danger && cancel ? cancel : (ok || d); if (f && typeof f.focus === "function") f.focus(); } catch (e) {}
+  });
+}
 function openAgentMenu(x, y, name) {
   closeProjectMenu();   // 两个浮动菜单互斥
   agentMenuTarget = name;
@@ -6050,7 +6080,7 @@ async function stopAgentFromMenu() {
   const n = agentMenuTarget, project = agentMenuProject || currentProjectName();
   closeAgentMenu();
   if (!n) return;
-  if (!confirm(tr("停止 {}？对话已存盘，之后点恢复可接上", n))) return;
+  if (!(await uiConfirm(tr("停止 {}？对话已存盘，之后点恢复可接上", n), {title: tr("停止"), okText: tr("停止"), danger: true}))) return;
   if (currentProjectName() !== project || (stateProject() && stateProject() !== project)) { toast(tr("对象已失效，请刷新")); return; }
   const r = await actRes({act: "stop", project, name: n}, {toast: false, skipRefresh: true});
   if (r && r.msg) toast(r.msg);
@@ -6063,8 +6093,8 @@ async function deleteAgentFromMenu() {
   if (!n || !a) { toast(tr("对象已失效，请刷新")); return; }
   if (currentProjectName() !== project || (stateProject() && stateProject() !== project)) { toast(tr("对象已失效，请刷新")); return; }
   const shown = a.label || n;
-  if (!confirm(tr("删除会话：显示名「{}」 · 会话 ID「{}」？", shown, n))) return;
-  if (!confirm(tr("再次确认：删除显示名「{}」（会话 ID「{}」）？将先停止会话，再移除登记并归档相关消息，不可恢复。", shown, n))) return;
+  if (!(await uiConfirm(tr("删除会话：显示名「{}」 · 会话 ID「{}」？", shown, n), {title: tr("删除"), okText: tr("删除"), danger: true}))) return;
+  if (!(await uiConfirm(tr("再次确认：删除显示名「{}」（会话 ID「{}」）？将先停止会话，再移除登记并归档相关消息，不可恢复。", shown, n), {title: tr("删除"), okText: tr("删除"), danger: true}))) return;
   const r = await actRes({act: "session_delete", project, name: n}, {toast: false, skipRefresh: true});
   if (r && r.msg) toast(r.msg);
   if (!r || !r.httpOk || !r.ok) return;
