@@ -4927,7 +4927,7 @@ async function toggleQuotaClock() {
   if (result) toast(result);
 }
 
-let termComposerOpen = false;
+let termComposerOpen = (() => { try { return localStorage.getItem("termComposerOpen") !== "0"; } catch (e) { return true; } })();
 function syncTermComposerUI() {
   const effective = ptyEffectiveMode();
   const isTerm = effective === "term";
@@ -4948,6 +4948,7 @@ function syncTermComposerUI() {
 }
 function toggleTermComposer() {
   termComposerOpen = !termComposerOpen;
+  try { localStorage.setItem("termComposerOpen", termComposerOpen ? "1" : "0"); } catch (e) {}
   syncTermComposerUI();
   if (termComposerOpen) {
     const inp = HOME_VIEW ? $("hqInput") : $("input");
