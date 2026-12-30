@@ -1535,7 +1535,15 @@ const TOKEN = (() => {
 })();
 function withProject(url) {
   if (!CUR_PROJECT) return url;
-  return url + (url.includes("?") ? "&" : "?") + "project=" + encodeURIComponent(CUR_PROJECT);
+  const s = String(url || "");
+  const hashAt = s.indexOf("#");
+  const head = hashAt >= 0 ? s.slice(0, hashAt) : s;
+  const tail = hashAt >= 0 ? s.slice(hashAt) : "";
+  const qAt = head.indexOf("?");
+  const query = qAt >= 0 ? head.slice(qAt + 1) : "";
+  if (query && query.split("&").some(kv => kv.split("=")[0] === "project")) return s;
+  const sep = qAt < 0 ? "?" : (query && !query.endsWith("&") ? "&" : "");
+  return head + sep + "project=" + encodeURIComponent(CUR_PROJECT) + tail;
 }
 function fetchT(url, opts = {}) {
   opts.headers = Object.assign({}, opts.headers, {"X-UI-Token": TOKEN});
@@ -10576,8 +10584,11 @@ function syncSplitPane() {
   }
   const others = splitOtherAgents();
   const keep = !!before && others.some(a => a.name === before);
-  if (!keep) setSplitName(others[0] ? others[0].name : "");
-  drawSplitSelect();
+  const beforeKnown = !!before && ((S && S.agents) || []).some(a => a && a.name === before);
+  // 目标会话被移除时保留失效占位，不自动改选其它会话（C），需用户手选
+  const missingPlaceholder = !!before && !keep && !beforeKnown;
+  if (!keep && !missingPlaceholder) setSplitName(others[0] ? others[0].name : "");
+  drawSplitSelect(missingPlaceholder);
   if (!splitName) {
     stopSplitTimer();
     if (splitMode === "term" && typeof splitFallbackToText === "function") splitFallbackToText(tr("没有其他会话可对照"));
@@ -10591,7 +10602,7 @@ function syncSplitPane() {
         splitFallbackToText(tr("终端暂不可用，已切回文本模式"));
       }
     }
-  } else if (!keep) {
+  } else if (!keep && !missingPlaceholder) {
     startSplitTimer();
   }
 }
