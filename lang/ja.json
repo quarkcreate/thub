@@ -1279,6 +1279,7 @@
   "haiku · 自动（跟随 Claude Code 默认）": "haiku · 自動（Claude Code の既定）",
   "用 Claude 账号：先在终端运行一次 claude 登录；这里不用填接口地址和密钥。": "Claude アカウントを使用: ターミナルで claude を一度実行してログインしてください。ここでは API アドレスやキーは不要です。",
   "Ollama（本地/云端）": "Ollama（ローカル/クラウド）",
+  "请选择或填写一个 Ollama 模型名": "Ollama モデル名を選択するか入力してください",
   "先启动 ollama serve；云端模型名以 :cloud 结尾，需要 ollama 云端订阅。也可直接拉取/运行 Meta Llama 系列模型。": "先に ollama serve を起動してください。クラウドモデル名は :cloud で終わり、ollama クラウドのサブスクリプションが必要です。Meta Llama モデルを pull して実行することもできます。",
   "DeepSeek（官方 Anthropic 端点）": "DeepSeek（公式 Anthropic エンドポイント）",
   "端点不要带 /v1；ANTHROPIC_API_KEY 必须置空；deepseek-reasoner 实际上下文约 102K。": "エンドポイントに /v1 を含めないでください。ANTHROPIC_API_KEY は空にする必要があります。deepseek-reasoner の実コンテキストは約 102K です。",

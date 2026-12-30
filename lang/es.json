@@ -1279,6 +1279,7 @@
   "haiku · 自动（跟随 Claude Code 默认）": "haiku · auto (predeterminado de Claude Code)",
   "用 Claude 账号：先在终端运行一次 claude 登录；这里不用填接口地址和密钥。": "Usa tu cuenta de Claude: ejecuta claude una vez en una terminal para iniciar sesión. Aquí no hace falta dirección API ni clave.",
   "Ollama（本地/云端）": "Ollama (local/nube)",
+  "请选择或填写一个 Ollama 模型名": "Elige o escribe un nombre de modelo de Ollama",
   "先启动 ollama serve；云端模型名以 :cloud 结尾，需要 ollama 云端订阅。也可直接拉取/运行 Meta Llama 系列模型。": "Inicia ollama serve primero. Los modelos en la nube terminan en :cloud y requieren suscripción a ollama cloud. También puedes descargar y ejecutar modelos Meta Llama.",
   "DeepSeek（官方 Anthropic 端点）": "DeepSeek (endpoint oficial de Anthropic)",
   "端点不要带 /v1；ANTHROPIC_API_KEY 必须置空；deepseek-reasoner 实际上下文约 102K。": "Omite /v1 en el endpoint. ANTHROPIC_API_KEY debe estar vacía. El contexto real de deepseek-reasoner es de unos 102K.",

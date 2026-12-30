@@ -1281,6 +1281,7 @@
     <div class="field-err" id="aKeyErr" role="alert"></div>
   </div>
   <label>模型</label><select id="aModelSel" onchange="modelSelectChanged('aModelSel','aModel')"></select><input id="aModel" placeholder="手动填写模型名（可留空用默认）" style="display:none">
+  <div class="field-err" id="aModelErr" role="alert"></div>
   <div class="hint" id="mhint"></div>
   <details id="aMore">
     <summary>更多选项</summary>
@@ -6831,6 +6832,7 @@ function clearAgentErrors() {
   setAgentFieldError("aName", "aNameErr", "");
   setAgentFieldError("aBase", "aBaseErr", "");
   setAgentFieldError("aProvider", "aProviderErr", "");
+  setAgentFieldError("aModel", "aModelErr", "");
   setAgentFieldError(null, "aKeyErr", "");
   setAgentFieldError("aCwd", "aCwdErr", "");
   const mb = $("aCwdMkdirBtn"); if (mb) mb.style.display = "none";
@@ -6966,6 +6968,10 @@ async function fetchAgyModelRows() {
     return d.models || [];
   } catch (e) { return null; }
 }
+async function fetchOllamaModelRows() {
+  for (const u of ["/api/ollama-models", "/api/models"]) { try { const r = await fetchJSON(u); if (!r || !r.ok) continue; const d = r.data || {}, rows = Array.isArray(d) ? d : (Array.isArray(d.ollama) ? d.ollama : (Array.isArray(d.models) ? d.models : null)); if (rows) return rows.map(x => typeof x === "string" ? x : (x && (x.name || x.id || x.model)) || "").filter(Boolean); } catch (e) {} }
+  return null;
+}
 let aModelSeq = 0;
 // 从快速接入回来时保留型号选择（含“手动填写…”里正在打的字）
 function applyKeepModel(selId, inpId, keep) {
@@ -6984,13 +6990,17 @@ function fillProvider(keep) {
   const p = curProvider();
   const seq = ++aModelSeq;
   const cur = keep ? keep.cur : "";
-  if (p.id === "agy") {
+  if (p.id === "agy" || p.id === "ollama") {
     modelSelectFillEls($("aModelSel"), $("aModel"), p, [], cur);
     const snap = agyManualSnapshot($("aModelSel"), $("aModel"));
-    fetchAgyModelRows().then(rows => {
-      if (rows === null || seq !== aModelSeq || curProvider().id !== "agy") return;
-      agyFillPreservingManual($("aModelSel"), $("aModel"), p, rows, snap);
-      applyKeepModel("aModelSel", "aModel", keep);
+    (p.id === "ollama" ? fetchOllamaModelRows() : fetchAgyModelRows()).then(rows => {
+      if (rows === null || seq !== aModelSeq || curProvider().id !== p.id) return;
+      if (p.id === "agy") agyFillPreservingManual($("aModelSel"), $("aModel"), p, rows, snap);
+      else {
+        const live = modelSelectCurrentEl($("aModelSel"), $("aModel")), first = rows.length ? (rows[0].id || rows[0]) : "";
+        modelSelectFillEls($("aModelSel"), $("aModel"), p, rows, live || first);
+        applyKeepModel("aModelSel", "aModel", keep);
+      }
     });
   } else {
     modelSelectFillEls($("aModelSel"), $("aModel"), p, undefined, cur);
@@ -7079,6 +7089,7 @@ async function addAgent(mkdir = false) {
   }
   const p = curProvider();
   if (!p.id) { setAgentFieldError("aProvider", "aProviderErr", tr("先选一个模型厂商")); return; }
+  if (p.id === "ollama" && !modelSelectValue("aModelSel", "aModel")) { setAgentFieldError("aModel", "aModelErr", tr("请选择或填写一个 Ollama 模型名")); return; }
   if (p.needs_key && !p.has_key) {
     setAgentFieldError(null, "aKeyErr", tr("这个厂商还没配 API Key：请点“去快速接入”配好，再回来创建"));
     return;

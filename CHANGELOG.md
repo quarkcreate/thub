@@ -1,5 +1,9 @@
 # 更新记录 / Changelog
 
+## 2.7.4（2026-12-30）
+- **修复新建 Ollama 会话默认跑 Claude `Opus 5.6` 报 404**：选 `ollama` 时自动拉取可用 Ollama 模型并默认选中首个；模型为空时阻止提交并明确提示，不再静默传 `model: null`。官方 Claude 配置完全隔离不受影响。
+- **修复多标签时右侧「停止」按钮轻微裁切**：确保 `#ahead` 保留完整右侧空间。
+
 ## 2.7.3（2026-12-30）
 - **修复桌面壳 `THub.app` 右键删除/停止会话无反应**：新增页内 `<dialog id="dConfirm">` 与 `uiConfirm()` 替代原生 `window.confirm()`（Tauri v2 macOS WKWebView 会静默返回 `false`），在桌面壳与所有浏览器中稳定弹出两次确认（显示显示名与底层 ID）。
 

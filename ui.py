@@ -961,6 +961,24 @@ def ollama_base():
     return "http://localhost:11434"
 
 
+def ollama_models():
+    """只读 Ollama 本地/云端模型清单，供新建 Ollama 会话动态填充模型下拉。"""
+    out = []
+    try:
+        with urllib.request.urlopen(ollama_base() + "/api/tags", timeout=3) as r:
+            out += [m["name"] for m in json.load(r)["models"]]
+    except Exception:
+        pass
+    try:
+        with urllib.request.urlopen("https://ollama.com/api/tags", timeout=8) as r:
+            for m in json.load(r)["models"]:
+                n = m["name"]
+                out.append(n + "-cloud" if ":" in n else n + ":cloud")
+    except Exception:
+        pass
+    return out
+
+
 def models():
     with _MODELS_LOCK:
         if time.time() - _models["t"] < 600 and _models["v"]:
@@ -6029,6 +6047,8 @@ class H(BaseHTTPRequestHandler):
                         self.reply(_dumps(raw_ask_payload(nm)))
                 elif u.path == "/api/models":
                     self.reply(_dumps(models()))
+                elif u.path == "/api/ollama-models":
+                    self.reply(_dumps({"ok": True, "models": ollama_models()}))
                 elif u.path == "/api/agy-models":
                     self.reply(_dumps(agy_models(force=q.get("refresh") == ["1"])))
                 elif u.path == "/api/providers":
