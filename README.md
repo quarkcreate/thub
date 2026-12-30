@@ -4,6 +4,19 @@ English | [简体中文](README.zh-CN.md)
 
 Run a small team of AI coding agents on your own computer: one web panel plus one command, `hub`.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/thub-dark.png">
+  <img alt="THub Workbench Preview (Light / Dark)" src="docs/screenshots/thub-light.png" width="100%">
+</picture>
+
+<details>
+<summary>View both Light and Dark themes</summary>
+
+![THub Light Mode](docs/screenshots/thub-light.png)
+![THub Dark Mode](docs/screenshots/thub-dark.png)
+
+</details>
+
 You tell the **Lead** what you want. The Lead splits it into tasks, assigns them to **Workers**, reviews the results and reports back to you. Every agent runs in its own [tmux](https://github.com/tmux/tmux) window (tmux keeps terminal programs running in the background), so you can look in at any time.
 
 ## Why use it

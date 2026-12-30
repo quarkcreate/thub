@@ -1,5 +1,13 @@
 # 更新记录 / Changelog
 
+## 2.7.0（2026-12-30）
+- **公开发布前视觉打磨（纯 CSS + 轻量空状态）**：
+  - 统一字号层级变量（正文 `14px` / 区块 `15px` / 标题 `16px` / 辅助 `12px` / 微标 `11px`），终端等宽、计数 `tabular-nums`。
+  - 去掉弹窗、工作台、`#wbInspector`、`.tcard`/`.wb-task` 重复嵌套边框，改用微暖浅色 / 石墨深色柔和层级与同心圆角。
+  - 统一 `hover`（中性反馈）、`active`、`disabled`、`focus-visible` 与 `120ms` 过渡；固定 `--state-ok/warn/danger/info/off` 状态色语义，品牌色仅突出主操作。
+  - 优化首页留白、空状态排版与主按钮引导。
+- **GitHub 首页页面展示**：新增 2× 高清脱敏浅/深色工作台截图（`docs/screenshots/thub-light.png` / `thub-dark.png`），嵌入 `README.md` 与 `README.zh-CN.md`（支持 GitHub 自动跟随系统深浅色切换）。
+
 ## 2.6.1（2026-12-30）
 - **会话栏右键菜单（无 `×` 防误触）**：右键打开 `#agentMenu` 支持「改名 / 复制会话 ID（底层名）/ 停止 / 删除」；删除采用双次确认（显示显示名与底层 ID），`POST /api/act` `session_delete` 严格校验项目归属并执行 `stop + rm` 彻底关闭并移除（含归档）。
 - **`hub send` 唯一显示名匹配**：精确底层 ID / `boss` / `项目/name` 优先，未命中时仅在本项目 `label` 唯一匹配时自动路由；重名拒绝并列出底层 ID（支持 `项目/label`）。

@@ -4,6 +4,19 @@
 
 在自己的电脑上，让几个 AI 编程助手组队干活：一个网页面板加一个命令行 `hub`。
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/thub-dark.png">
+  <img alt="THub 工作台界面预览（自动跟随浅/深色主题）" src="docs/screenshots/thub-light.png" width="100%">
+</picture>
+
+<details>
+<summary>查看浅色与深色两张完整截图</summary>
+
+![THub 浅色模式](docs/screenshots/thub-light.png)
+![THub 深色模式](docs/screenshots/thub-dark.png)
+
+</details>
+
 你把事情告诉**总管**，总管拆成任务派给**执行者**，做完验收后告诉你。每个助手都跑在一个 [tmux](https://github.com/tmux/tmux) 窗口里（tmux 是让终端程序在后台一直运行的工具），你随时可以进去看它在做什么。
 
 ## 有什么好处
