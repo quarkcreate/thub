@@ -1086,7 +1086,7 @@
   <button type="button" id="agentMenuStop" role="menuitem" onclick="stopAgentFromMenu()">停止</button>
   <button type="button" id="agentMenuDelete" role="menuitem" onclick="deleteAgentFromMenu()">删除</button>
 </div>
-<dialog id="dConfirm" style="width:400px;max-width:92vw" aria-labelledby="dConfirmTitle" onclick="if(event.target===this)confirmFinish(false)" oncancel="event.preventDefault();confirmFinish(false)" onclose="confirmFinish(false)">
+<dialog id="dConfirm" style="width:400px;max-width:92vw" aria-labelledby="dConfirmTitle" onclick="if(event.target===this)confirmFinish(false)" oncancel="event.preventDefault();confirmFinish(false)" onclose="confirmFinish(false,true)">
   <h3 id="dConfirmTitle" style="display:none"></h3>
   <div id="dConfirmMsg" class="hint" style="white-space:pre-wrap;word-break:break-word;color:var(--text);font-size:var(--fs-small);line-height:1.6;margin:8px 0 16px"></div>
   <div class="row"><button type="button" id="dConfirmCancel" onclick="confirmFinish(false)">取消</button><button type="button" id="dConfirmOk" class="primary" onclick="confirmFinish(true)">OK</button></div>
@@ -6034,10 +6034,11 @@ function drawTabs() {
 }
 let agentMenuTarget = null, agentMenuProject = "", labelTarget = null;
 let confirmResolve = null;
-function confirmFinish(v) {
+function confirmFinish(v, fromClose) {
   const d = $("dConfirm");
-  if (d && d.open && typeof d.close === "function") { try { d.close(); } catch (e) {} }
+  if (fromClose && d && d._ignoreClose > 0) { d._ignoreClose--; return; }
   const r = confirmResolve; confirmResolve = null;
+  if (d && d.open && typeof d.close === "function") { d._ignoreClose = (d._ignoreClose || 0) + 1; try { d.close(); } catch (e) { d._ignoreClose = Math.max(0, d._ignoreClose - 1); } }
   if (r) r(!!v);
 }
 async function uiConfirm(msg, opts) {

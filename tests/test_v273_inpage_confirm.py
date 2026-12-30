@@ -28,7 +28,7 @@ class InPageConfirmTest(unittest.TestCase):
         # Esc / 遮罩 / 关闭事件都返回 false
         self.assertIn('oncancel="event.preventDefault();confirmFinish(false)"', dlg)
         self.assertIn('onclick="if(event.target===this)confirmFinish(false)"', dlg)
-        self.assertIn('onclose="confirmFinish(false)"', dlg)
+        self.assertIn('onclose="confirmFinish(false,true)"', dlg)
         self.assertIn('onclick="confirmFinish(true)"', dlg)
         self.assertIn('onclick="confirmFinish(false)"', dlg)
         self.assertIn("confirm-danger", CSS)
