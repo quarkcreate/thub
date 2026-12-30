@@ -585,9 +585,10 @@
   .split-screen { flex:1 1 0px; min-height:0; margin:0; padding:8px 10px; overflow:auto; white-space:pre;
                   background:var(--bg); border:1px solid var(--line); border-radius:6px; font:12px/1.4 var(--mono); color:var(--text); }
   .split-input-row { display:flex; align-items:center; gap:6px; flex:none; padding-top:6px; }
-  .split-input-row input { flex:1 1 auto; min-width:0; padding:5px 8px; font:12px/1.3 var(--sans);
-                           border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); }
-  .split-input-row input:focus { outline:none; border-color:var(--accent); }
+  .split-input-row textarea { flex:1 1 auto; min-width:0; padding:5px 8px; font:12px/1.3 var(--sans);
+                              border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text);
+                              height:29px; min-height:29px; max-height:29px; resize:none; overflow-y:auto; white-space:pre-wrap; }
+  .split-input-row textarea:focus { outline:none; border-color:var(--accent); }
   .split-input-row button { flex:none; padding:5px 10px; font-size:12px; }
   #splitBtn.on { background:color-mix(in srgb, var(--accent) 14%, var(--panel)); border-color:var(--accent); color:var(--text); }
   #sessionLine { grid-row:2; grid-column:1; display:flex; align-items:flex-start; min-width:0; border-bottom:1px solid var(--line); }
@@ -887,7 +888,7 @@
         </div>
         <pre id="splitScreen" class="split-screen"></pre>
         <div class="split-input-row">
-          <input id="splitInput" type="text" placeholder="发送" aria-label="发送" autocomplete="off">
+          <textarea id="splitInput" rows="1" placeholder="发送" aria-label="发送" autocomplete="off"></textarea>
           <button type="button" id="splitSendBtn" class="primary" onclick="sendSplit()">发送</button>
         </div>
       </aside>
@@ -1269,6 +1270,7 @@ let CUR_PROJECT = null, HOME_VIEW = false, META = {multi: false, projects: [], b
 let PLATFORM = "mac", PLATFORM_APPLIED = false;  // #256 平台名来自 /api/projects /api/state /api/sidebar；缺省按 Mac
 let HQ_STATE = null;
 let screenSeq = 0, screenTarget = null, hqSeq = 0, screenFlight = null, stateSeq = 0, diffSeq = 0, quickSeq = 0, hqStateSeq = 0;
+let diffMore = null;
 let pendingRedraw = false, hqPendingRedraw = false, lastHqScreen = "";
 let storedViewPref = ""; try { storedViewPref = localStorage.viewMode || ""; } catch (e) {}
 let viewMode = (storedViewPref === "chat" || storedViewPref === "raw") ? storedViewPref : "term";  // v1.5.0 默认内嵌真终端，显式选过 chat/raw 才尊重旧选择
@@ -6700,7 +6702,7 @@ async function cardOut() {
   const t = S.tasks.find(x => String(x.id) === String(id));
   if (t) { curCard = t; $("cOutList").textContent = t.output_dirs && t.output_dirs.length ? `${tr("已登记：")}${t.output_dirs.join(tr("、"))}` : tr("（未登记产出目录）"); }
 }
-function closeDrawer() { diffSeq++; curCard = null; $("drawer").classList.remove("open"); }
+function closeDrawer() { diffSeq++; diffMore = null; curCard = null; $("drawer").classList.remove("open"); }
 function knownPrefixes() {
   const out = [];
   for (const a of S.agents || []) if (a.cwd) out.push(a.cwd);
@@ -6718,22 +6720,70 @@ function renderNote(line) {
   }
   return `<div class="note">${html}</div>`;
 }
+function diffTruncLabel(d) {
+  if (!d.truncated) return "";
+  const off = Number(d.diff_offset || 0), shown = off + String(d.diff || "").length;
+  return tr("已截断（显示 {}–{} / 共 {} 字符）", off + 1, shown, d.diff_total_chars || 0);
+}
+async function loadMoreDiff() {
+  const m = diffMore;
+  if (!m || m.busy || !m.hasMore) return;
+  m.busy = true;
+  try {
+    const genQ = (m.gen === null || m.gen === undefined) ? "" : String(m.gen);
+    const res = await fetchJSON("/api/task_diff?id=" + encodeURIComponent(m.id) + "&offset=" + encodeURIComponent(m.nextOffset) + "&gen=" + encodeURIComponent(genQ));
+    m.busy = false;
+    if (diffMore !== m || m.seq !== diffSeq) return;
+    const btn = $("diffMore");
+    if (!res.ok || !res.data) { if (btn) btn.style.display = "none"; toast(tr("读取失败")); return; }
+    if (res.data.error) { if (btn) btn.style.display = "none"; m.hasMore = false; toast(L(res.data.error)); return; }
+    const d = res.data;
+    const sameGen = (d.snapshot_gen === undefined ? null : d.snapshot_gen) === (m.gen === undefined ? null : m.gen);
+    if (d.source !== m.source || !!d.snapshot !== !!m.snapshot || !sameGen) {
+      if (btn) btn.style.display = "none";
+      m.hasMore = false;
+      toast(L(d.error || tr("快照文件已更新，请重新加载差异")));
+      return;
+    }
+    const pre = $("diffPre");
+    if (pre) pre.textContent += d.diff || "";
+    m.nextOffset = d.next_offset;
+    m.hasMore = !!d.has_more;
+    if (d.snapshot_gen !== undefined && d.snapshot_gen !== null) m.gen = d.snapshot_gen;
+    if (btn) btn.style.display = m.hasMore ? "" : "none";
+    const info = $("diffMoreInfo");
+    if (info) info.textContent = d.notice || diffTruncLabel(d);
+  } catch (e) {
+    m.busy = false;
+    toast(tr("读取失败"));
+  }
+}
 async function loadDiff(id) {
   const mySeq = ++diffSeq;
+  diffMore = null;
   $("diffBox").innerHTML = tr("加载中…");
   const res = await fetchJSON("/api/task_diff?id=" + encodeURIComponent(id));
   // 快速切换任务卡时旧 diff 晚到：序号或当前任务对不上就丢弃
   if (mySeq !== diffSeq || !curCard || String(curCard.id) !== String(id)) return;
   if (!res.ok || !res.data) { $("diffBox").textContent = tr("读取失败"); return; }
   const d = res.data;
-  if (d.error) { $("diffBox").textContent = L(d.error); return; }
+  if (d.error) { $("diffBox").textContent = L(d.error) + (d.notice ? "\n" + L(d.notice) : ""); return; }
   const tot = diffTotals(d.files);
-  let h = `<div>${esc(d.cwd || "")}${d.start_head ? " @" + esc(String(d.start_head).slice(0, 8)) : ""}</div>`;
+  const source = d.snapshot ? tr("完成快照") + (d.snapshot_ts ? " · " + d.snapshot_ts : "") : tr("当前目录（实时）");
+  let h = `<div>${esc(d.cwd || "")}${d.start_head ? " @" + esc(String(d.start_head).slice(0, 8)) : ""} · ${esc(source)}</div>`;
+  if (d.notice) h += `<div id="diffNotice" class="hint">${esc(d.notice)}</div>`;
   h += `<div>${tr("共 {} 个文件：", tot.count)}<span class="add">+${tot.added}</span> <span class="del">-${tot.deleted}</span></div>`;
   h += (d.files || []).map(f => `<div class="diffrow">${esc(f.path)} <span class="add">+${f.added}</span> <span class="del">-${f.deleted}</span></div>`).join("");
   if ((d.untracked || []).length) h += `<div class="hint">${tr("新增未跟踪：")}${d.untracked.map(escRaw).join(tr("、"))}</div>`;
-  h += `<details><summary>${tr("展开完整 diff")}</summary><pre class="diffpre">${esc(d.diff || tr("（没有已跟踪文件的改动）"))}</pre></details>`;
+  const sum = d.truncated ? tr("展开已截断 diff") : tr("展开完整 diff");
+  const more = d.has_more
+    ? `<div id="diffMoreInfo" class="hint"></div><button id="diffMore" onclick="loadMoreDiff()">${esc(tr("继续查看剩余差异"))}</button>`
+    : `<div id="diffMoreInfo" class="hint"></div>`;
+  h += `<details id="diffDetails" open><summary>${esc(sum)}</summary><pre id="diffPre" class="diffpre">${esc(d.diff || tr("（没有已跟踪文件的改动）"))}</pre>${more}</details>`;
   $("diffBox").innerHTML = h;
+  diffMore = {seq: mySeq, id: String(id), nextOffset: d.next_offset, hasMore: !!d.has_more,
+               busy: false, source: d.source || "", snapshot: !!d.snapshot,
+               gen: d.snapshot_gen !== undefined ? d.snapshot_gen : null};
 }
 async function openFile(p) {
   const owner = curCard ? curCard.owner || "" : "";
@@ -8818,6 +8868,32 @@ async function startWizard() {
 
 // ---------- v1.7.0 双终端分屏对照（只读 /api/screen 副屏，不碰主终端 WS） ----------
 let splitOn = false, splitTimer = 0, splitName = "", splitSeq = 0, splitFetching = false, splitPct = 50;
+let splitProject = "", splitSending = false;
+const SPLIT_DRAFTS = new Map();
+function splitDraftKey(project, name) { return String(project || "") + "|" + String(name || ""); }
+function splitDraftGet(project, name) { return SPLIT_DRAFTS.get(splitDraftKey(project, name)) || ""; }
+function splitDraftSet(project, name, text) {
+  const k = splitDraftKey(project, name);
+  if (text) SPLIT_DRAFTS.set(k, String(text)); else SPLIT_DRAFTS.delete(k);
+}
+function splitCurrentProject() { return splitProject || CUR_PROJECT || (S && S.project) || ""; }
+function saveSplitDraft() {
+  const inp = $("splitInput");
+  if (!inp || !splitName) return;
+  splitDraftSet(splitCurrentProject(), splitName, inp.value);
+}
+function loadSplitDraft() {
+  const inp = $("splitInput"); if (!inp) return;
+  inp.value = splitName ? splitDraftGet(splitCurrentProject(), splitName) : "";
+  if (inp.fitHeight) inp.fitHeight();
+}
+function setSplitName(next) {
+  const name = String(next || "");
+  if (name === splitName) return;
+  saveSplitDraft();  // 切走前把旧目标输入框内容存入 project+session 草稿
+  splitName = name;
+  loadSplitDraft();  // 切回时恢复对应草稿
+}
 function splitOtherAgents() {
   if (HOME_VIEW) return [];
   return sortAgents((S && S.agents) || []).filter(a => a && a.name && a.name !== sel);
@@ -8825,7 +8901,7 @@ function splitOtherAgents() {
 function drawSplitSelect() {
   const selEl = $("splitSelect"); if (!selEl) return;
   const list = splitOtherAgents();
-  if (!list.some(a => a.name === splitName)) splitName = list.length ? list[0].name : "";
+  if (!list.some(a => a.name === splitName)) setSplitName(list.length ? list[0].name : "");
   selEl.innerHTML = list.length
     ? list.map(a => `<option value="${esc(a.name)}">${esc(disp(a))}${a.st === "ask" ? " · " + esc(tr("等你确认")) : ""}</option>`).join("")
     : `<option value="">${esc(tr("没有其他会话可对照"))}</option>`;
@@ -8874,9 +8950,10 @@ async function refreshSplitScreen() {
 function syncSplitPane() {
   if (!splitOn) return;
   if (HOME_VIEW) { closeSplitPane(); return; }
+  if (!splitProject) splitProject = splitCurrentProject();
   const before = splitName, others = splitOtherAgents();
   const keep = !!before && others.some(a => a.name === before);
-  splitName = keep ? before : (others[0] ? others[0].name : "");
+  if (!keep) setSplitName(others[0] ? others[0].name : "");
   drawSplitSelect();
   if (!splitName) {
     stopSplitTimer();
@@ -8890,14 +8967,17 @@ function toggleSplitPane(force) {
   const want = force === undefined ? !splitOn : !!force;
   if (!want) { closeSplitPane(); return; }
   if (HOME_VIEW) return;
+  const wasOn = splitOn;
+  if (!wasOn) splitProject = CUR_PROJECT || (S && S.project) || "";
   splitOn = true;
   document.body.classList.add("split-on");
   const pane = $("splitPane"); if (pane) { pane.style.display = "flex"; pane.style.flexBasis = (Number(splitPct) || 50) + "%"; }
   const rz = $("splitResizer"); if (rz) rz.style.display = "block";
   const btn = $("splitBtn"); if (btn) { btn.setAttribute("aria-pressed", "true"); btn.classList.add("on"); }
   const others = splitOtherAgents();
-  if (!splitName || !others.some(a => a.name === splitName)) splitName = others.length ? others[0].name : "";
+  if (!splitName || !others.some(a => a.name === splitName)) setSplitName(others.length ? others[0].name : "");
   drawSplitSelect();
+  if (!wasOn) loadSplitDraft();
   if (splitName) startSplitTimer();
   else {
     stopSplitTimer();
@@ -8906,6 +8986,7 @@ function toggleSplitPane(force) {
   }
 }
 function closeSplitPane() {
+  saveSplitDraft();
   splitOn = false; splitName = "";
   stopSplitTimer();
   const pane = $("splitPane"); if (pane) pane.style.display = "none";
@@ -8916,31 +8997,64 @@ function closeSplitPane() {
 }
 async function sendSplit() {
   const inp = $("splitInput"), btn = $("splitSendBtn");
-  const text = inp ? inp.value.trim() : "";
-  if (!splitOn || !splitName || !text) return;
+  if (!splitOn || !splitName || !inp || splitSending) return false;
+  const raw = inp.value, text = raw.trim();
+  if (!text) return false;
+  const project = splitCurrentProject(), to = splitName;
+  splitSending = true;
   if (btn) btn.disabled = true;
+  // 先清空当前目标输入框/草稿，让请求期间新打的字独立保存；迟到的成功响应绝不再清屏
+  inp.value = "";
+  if (inp.fitHeight) inp.fitHeight();
+  splitDraftSet(project, to, "");
+  let r = null;
   try {
-    const r = await actRes({act: "send", project: CUR_PROJECT, name: splitName, text}, {toast: false});
-    if (r && r.ok) {
-      if (inp) inp.value = "";
-      if (r.text) toast(L(r.text));
-      if (typeof pollSplitScreen === "function") pollSplitScreen();
+    try {
+      r = await actRes({act: "send", project, name: to, text}, {toast: false});
+    } catch (e) {
+      r = {ok: false, text: "", msg: String(e && e.message || e)};
+    }
+    const ok = !!(r && r.ok);
+    const replyMsg = r && (r.msg || r.text);  // actRes 返回的提示在 msg 字段
+    const stillSame = splitOn && splitName === to && splitCurrentProject() === project;
+    if (ok) {
+      // 不清输入框/草稿：若等待期间用户又给 A 打了新字或切到 B 打了 B，都必须保留
+      if (replyMsg) toast(L(replyMsg));
+      if (stillSame && typeof refreshSplitScreen === "function") refreshSplitScreen();
     } else {
-      toast((r && L(r.text || "")) || tr("操作失败"));
+      // 失败保留原稿：回到同一目标时把原稿放在新打的字前面；已切到别的目标时只恢复原目标的草稿
+      if (stillSame) {
+        const now = inp.value;
+        const merged = now ? raw + "\n" + now : raw;
+        inp.value = merged;
+        if (inp.fitHeight) inp.fitHeight();
+        splitDraftSet(project, to, merged);
+      } else {
+        const old = splitDraftGet(project, to);
+        splitDraftSet(project, to, old ? raw + "\n" + old : raw);
+      }
+      toast(replyMsg ? L(replyMsg) : tr("操作失败"));
     }
   } finally {
+    splitSending = false;
     if (btn) btn.disabled = false;
-    if (inp) inp.focus();
+    if (splitOn && splitName === to && splitCurrentProject() === project && inp) {
+      try { inp.focus(); } catch (e) {}
+    }
   }
+  return !!(r && r.ok);
 }
 function initSplitPane() {
   const inp = $("splitInput");
   if (inp && !inp.dataset.bound) {
     inp.dataset.bound = "1";
+    inp.addEventListener("input", () => {
+      if (splitName) splitDraftSet(splitCurrentProject(), splitName, inp.value);
+    });
     inp.addEventListener("keydown", e => {
-      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
-        sendSplit();
+        sendSplit();  // Shift+Enter 不拦截，textarea 保留换行
       }
     });
   }
@@ -8948,7 +9062,8 @@ function initSplitPane() {
   if (ss && !ss.dataset.bound) {
     ss.dataset.bound = "1";
     ss.onchange = () => {
-      splitName = ss.value || "";
+      splitProject = CUR_PROJECT || splitCurrentProject();
+      setSplitName(ss.value || "");
       const sc = $("splitScreen"); if (sc) sc.textContent = "";
       const meta = $("splitMeta"); if (meta) meta.textContent = "";
       if (splitOn && splitName) startSplitTimer(); else stopSplitTimer();

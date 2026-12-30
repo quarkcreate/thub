@@ -1602,5 +1602,21 @@
   "{}: 会话未运行，已记录思考强度为 {}（启动后送达 /effort）": "{}: Sitzung läuft nicht; Denktiefe {} gespeichert (/effort wird beim Start zugestellt)",
   "出错：语言只能选 {} 或 auto（跟随系统）": "Fehler: Sprache muss {} oder auto sein (System folgen)",
   "会话日志": "Sitzungsprotokoll",
-  "这个路径不允许打开": "Dieser Pfad kann nicht geöffnet werden"
+  "这个路径不允许打开": "Dieser Pfad kann nicht geöffnet werden",
+  "{} 个新增文件": "{} neue Datei(en)",
+  "无 Git 仓库：完成快照保存了 {} 个文件": "Kein Git-Repository: Der Abschluss-Snapshot enthält {} Dateien",
+  "保存交付快照失败：{}": "Speichern des Liefer-Snapshots fehlgeschlagen: {}",
+  "任务交付快照文件缺失或损坏，无法读取固定差异": "Die Snapshot-Datei der Aufgabenlieferung fehlt oder ist beschädigt; der feste Diff kann nicht gelesen werden",
+  "差异较长，已截断：当前显示第 {}–{} 个字符，共 {} 个字符": "Der Diff ist lang und wurde gekürzt: Zeichen {}–{} von {} werden angezeigt",
+  "交付快照超过保存上限，已截断为前 {} 个字符": "Der Liefer-Snapshot überschritt das Speicherlimit und wurde auf die ersten {} Zeichen gekürzt",
+  "旧任务没有保存交付快照，以下显示当前目录的实时差异，可能已包含后续改动": "Dieser alte Auftrag hat keinen gespeicherten Liefer-Snapshot; unten wird der Live-Diff des aktuellen Verzeichnisses angezeigt, der spätere Änderungen enthalten kann",
+  "完成快照": "Abschluss-Snapshot",
+  "当前目录（实时）": "Aktuelles Verzeichnis (live)",
+  "已截断（显示 {}–{} / 共 {} 字符）": "Gekürzt ({}–{} von {} Zeichen)",
+  "展开已截断 diff": "Gekürzten Diff anzeigen",
+  "继续查看剩余差异": "Weiteren Diff laden",
+  "快照达到文件数上限，跳过了 {} 个文件：{}": "Der Snapshot hat das Dateilimit erreicht; {} Datei(en) übersprungen: {}",
+  "快照跳过超大文件 {} 个：{}": "Der Snapshot hat {} übergroße Datei(en) übersprungen: {}",
+  "快照文件已更新，请重新加载差异": "Die Snapshot-Datei wurde aktualisiert; bitte den Diff neu laden",
+  "快照内容总量达到上限，跳过了 {} 个文件：{}": "Der Snapshot-Inhalt hat das Gesamtlimit erreicht; {} Datei(en) übersprungen: {}"
 }

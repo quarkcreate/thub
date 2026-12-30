@@ -1597,8 +1597,23 @@ def browse_dirs(path=None):
     return {"path": str(p), "parent": parent, "dirs": dirs}
 
 
-def task_diff(tid):
-    out = sh(HUB, "task", "diff", str(tid), timeout=30).strip()
+def task_diff(tid, offset=0, limit=None, gen=None):
+    args = [HUB, "task", "diff", str(tid)]
+    try:
+        off_i = int(offset or 0)
+        if off_i > 0:
+            args += ["--offset", str(off_i)]
+        if limit not in (None, ""):
+            lim_i = int(limit)
+            if lim_i > 0:
+                args += ["--limit", str(lim_i)]
+        if gen not in (None, ""):
+            gen_i = int(gen)
+            if gen_i > 0:
+                args += ["--gen", str(gen_i)]
+    except (TypeError, ValueError):
+        pass
+    out = sh(*args, timeout=30).strip()
     try:
         return json.loads(out)
     except ValueError:
@@ -3772,7 +3787,10 @@ class H(BaseHTTPRequestHandler):
                     items, verified = slash_commands(nm)
                     self.reply(_dumps({"items": items, "verified": verified}))
                 elif u.path == "/api/task_diff":
-                    self.reply(_dumps(task_diff((q.get("id") or [""])[0])))
+                    self.reply(_dumps(task_diff((q.get("id") or [""])[0],
+                                                (q.get("offset") or ["0"])[0],
+                                                (q.get("limit") or [""])[0] or None,
+                                                (q.get("gen") or [""])[0] or None)))
                 elif u.path == "/api/path_info":
                     self.reply(_dumps(path_info((q.get("path") or [""])[0], (q.get("name") or [""])[0])))
                 elif u.path == "/api/find_file":

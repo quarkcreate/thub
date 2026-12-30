@@ -1602,5 +1602,21 @@
   "{}: 会话未运行，已记录思考强度为 {}（启动后送达 /effort）": "{}: session arrêtée ; effort de raisonnement enregistré sur {} (/effort sera livré au démarrage)",
   "出错：语言只能选 {} 或 auto（跟随系统）": "Erreur : la langue doit être {} ou auto (suivre le système)",
   "会话日志": "Journal de session",
-  "这个路径不允许打开": "Ce chemin ne peut pas être ouvert"
+  "这个路径不允许打开": "Ce chemin ne peut pas être ouvert",
+  "{} 个新增文件": "{} nouveau(x) fichier(s)",
+  "无 Git 仓库：完成快照保存了 {} 个文件": "Pas de dépôt Git : l’instantané de clôture a enregistré {} fichiers",
+  "保存交付快照失败：{}": "Échec de l’enregistrement de l’instantané de livraison : {}",
+  "任务交付快照文件缺失或损坏，无法读取固定差异": "Le fichier d’instantané de livraison de la tâche est manquant ou corrompu ; le diff figé est illisible",
+  "差异较长，已截断：当前显示第 {}–{} 个字符，共 {} 个字符": "Le diff est long et a été tronqué : affichage des caractères {}–{} sur {}",
+  "交付快照超过保存上限，已截断为前 {} 个字符": "L’instantané de livraison dépasse la limite d’enregistrement et a été tronqué aux {} premiers caractères",
+  "旧任务没有保存交付快照，以下显示当前目录的实时差异，可能已包含后续改动": "Cette ancienne tâche n’a pas d’instantané de livraison enregistré ; le diff en direct du répertoire actuel est affiché ci-dessous et peut inclure des modifications ultérieures",
+  "完成快照": "Instantané de clôture",
+  "当前目录（实时）": "Répertoire actuel (en direct)",
+  "已截断（显示 {}–{} / 共 {} 字符）": "Tronqué ({}–{} sur {} caractères)",
+  "展开已截断 diff": "Afficher le diff tronqué",
+  "继续查看剩余差异": "Afficher la suite du diff",
+  "快照达到文件数上限，跳过了 {} 个文件：{}": "L’instantané a atteint la limite de fichiers ; {} fichier(s) ignoré(s) : {}",
+  "快照跳过超大文件 {} 个：{}": "L’instantané a ignoré {} fichier(s) trop volumineux : {}",
+  "快照文件已更新，请重新加载差异": "Le fichier d’instantané a été mis à jour ; rechargez le diff",
+  "快照内容总量达到上限，跳过了 {} 个文件：{}": "Le contenu de l’instantané a atteint la limite totale ; {} fichier(s) ignoré(s) : {}"
 }

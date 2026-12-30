@@ -12,14 +12,17 @@ import errno
 import hashlib
 import json
 import os
+import re
 import secrets
 import select
 import signal
 import struct
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.parse
+from pathlib import Path
 
 try:
     import pty
@@ -52,6 +55,10 @@ CLOSE_PROTOCOL = 1002
 CLOSE_POLICY = 1008
 CLOSE_TOO_BIG = 1009
 CLOSE_CONFLICT = 4009
+TYPING_THROTTLE_SEC = 0.5
+TYPING_NAME_RE = re.compile(r"[A-Za-z0-9_.-]{1,32}")
+_TYPING_LOCK = threading.RLock()
+_TYPING_LAST = {}
 
 CONFLICT_MESSAGE = "该会话已在别处打开，点击「接管」后可在此窗口继续操作"
 TAKEN_OVER_MESSAGE = "会话已在另一窗口接管"
@@ -65,6 +72,123 @@ def capabilities():
     if not _HAVE_PTY:
         return {"available": False, "reason": "unsupported_platform", "max_sessions": 0}
     return {"available": True, "reason": "", "max_sessions": MAX_SESSIONS}
+
+
+# ---------------------------------------------------------------- 用户输入避让标记（投递器读取）
+def _valid_typing_name(name):
+    return isinstance(name, str) and bool(TYPING_NAME_RE.fullmatch(name)) and name not in (".", "..")
+
+
+def typing_marker_path(state_dir, name):
+    """安全返回 state_dir/typing-<name>.ts；非法会话名/目录返回 None（防路径穿越）。"""
+    if state_dir is None or not _valid_typing_name(name):
+        return None
+    try:
+        return Path(state_dir) / ("typing-%s.ts" % name)
+    except (TypeError, ValueError, OSError):
+        return None
+
+
+def _default_state_dir(project=""):
+    """推断当前项目的 state 目录：单项目 HUB_HOME/state，多项目 ROOT/projects/<name>/state。"""
+    env = os.environ
+    hub_home = env.get("HUB_HOME")
+    if hub_home:
+        return Path(hub_home) / "state"
+    root = env.get("TMUXHUB_ROOT") or env.get("AGENTHUB_ROOT")
+    if not root:
+        home = os.path.expanduser("~")
+        new, old = os.path.join(home, "tmuxhub"), os.path.join(home, "agenthub")
+        markers = ("projects.json", "config.json", "agents.json")
+        is_new = any(os.path.isfile(os.path.join(new, m)) for m in markers)
+        is_old = any(os.path.isfile(os.path.join(old, m)) for m in markers)
+        root = old if (not is_new and is_old) else new
+    proj = str(project or "").strip() or "hq"
+    if not _valid_typing_name(proj):
+        return None
+    return Path(root) / "projects" / proj / "state"
+
+
+def _parse_typing_ts(raw):
+    s = str(raw or "").strip()
+    if not s:
+        return None
+    try:
+        v = float(s)
+        if v != v:
+            return None
+        return v / 1000.0 if v > 1e11 else v
+    except (TypeError, ValueError):
+        pass
+    try:
+        obj = json.loads(s)
+    except (TypeError, ValueError):
+        return None
+    if isinstance(obj, bool):
+        return None
+    if isinstance(obj, (int, float)):
+        v = float(obj)
+        if v != v:
+            return None
+        return v / 1000.0 if v > 1e11 else v
+    if isinstance(obj, dict):
+        for k in ("ts", "time", "timestamp", "typed_at"):
+            if k in obj:
+                try:
+                    v = float(obj[k])
+                except (TypeError, ValueError):
+                    return None
+                if v != v:
+                    return None
+                return v / 1000.0 if v > 1e11 else v
+    return None
+
+
+def mark_user_typing(state_dir, name, now=None, throttle_sec=TYPING_THROTTLE_SEC):
+    """原子写入 state/typing-<name>.ts（unix 秒），按文件节流避免频繁写盘。"""
+    path = typing_marker_path(state_dir, name)
+    if path is None:
+        return False
+    now = time.time() if now is None else float(now)
+    try:
+        with _TYPING_LOCK:
+            last = _TYPING_LAST.get(str(path))
+            if last is not None and 0 <= now - last < float(throttle_sec):
+                return False
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(prefix="." + path.name + ".", suffix=".tmp", dir=str(path.parent))
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write("%.6f\n" % now)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, path)
+            except Exception:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
+            _TYPING_LAST[str(path)] = now
+            return True
+    except Exception:
+        return False
+
+
+def user_typing_recently(state_dir, name, within_sec=5.0, now=None):
+    """投递器避让判断：文件里的 unix 时间在 within_sec 内返回 True；缺失/损坏/非法名 fail-open 返回 False。"""
+    try:
+        path = typing_marker_path(state_dir, name)
+        if path is None:
+            return False
+        ts = _parse_typing_ts(path.read_text(encoding="utf-8"))
+        if ts is None:
+            return False
+        now = time.time() if now is None else float(now)
+        age = now - ts
+        return 0.0 <= age <= float(within_sec)
+    except Exception:
+        return False
 
 
 def clamp_cols(v, default=100):
@@ -749,7 +873,8 @@ class PtyConnection:
     def __init__(self, ws, project, name, session, window, argv, cols, rows,
                  manager=None, readonly_fn=None, spawn_fn=None,
                  idle_timeout=IDLE_TIMEOUT, ping_interval=PING_INTERVAL,
-                 tmux_cmd=None, tmux_run=None, window_check_interval=None):
+                 tmux_cmd=None, tmux_run=None, window_check_interval=None,
+                 state_dir=None):
         self.ws = ws
         self.sock = ws.sock
         self.project = project or ""
@@ -782,6 +907,7 @@ class PtyConnection:
         self.last_ping = time.time()
         self._lock = threading.RLock()
         self._readonly_notified = False
+        self.state_dir = state_dir
 
     @property
     def pid(self):
@@ -930,7 +1056,19 @@ class PtyConnection:
             if not self._binding_ok():
                 self.binding_lost = True
                 return False
-        return self._write_pty(data)
+        ok = self._write_pty(data)
+        if ok:
+            self._mark_typing()
+        return ok
+
+    def _mark_typing(self):
+        """真实键盘输入写入避让标记；任何异常都不能影响终端输入。"""
+        try:
+            sd = self.state_dir if self.state_dir is not None else _default_state_dir(self.project)
+            if sd is not None:
+                mark_user_typing(sd, self.name)
+        except Exception:
+            pass
 
     def _handle_client_frame(self, opcode, payload):
         if opcode == 0x2:
@@ -1200,7 +1338,8 @@ class PtyManager:
     def __init__(self, max_sessions=MAX_SESSIONS, ticket_ttl=TICKET_TTL,
                  idle_timeout=IDLE_TIMEOUT, ping_interval=PING_INTERVAL,
                  clock=None, spawn_fn=None, window_check_interval=WINDOW_CHECK_INTERVAL,
-                 tmux_run=None):
+                 tmux_run=None, state_dir=None):
+        self.state_dir = state_dir
         self.max_sessions = int(max_sessions)
         self.tickets = TicketStore(ttl=ticket_ttl, clock=clock)
         self.idle_timeout = idle_timeout
@@ -1342,7 +1481,7 @@ class PtyManager:
     def open(self, sock, project, name, session, window, argv, cols, rows,
              readonly_fn=None, external_fn=None, takeover=False, reservation=None,
              spawn_fn=None, idle_timeout=None, ping_interval=None, initial=b"",
-             tmux_cmd=None, tmux_run=None, window_check_interval=None):
+             tmux_cmd=None, tmux_run=None, window_check_interval=None, state_dir=None):
         ws = WSConnection(sock, initial=initial)
         reason = self.conflict_reason(project, name, external_fn)
         if reason and not takeover:
@@ -1375,6 +1514,7 @@ class PtyManager:
             tmux_cmd=tmux_cmd, tmux_run=tmux_run if tmux_run is not None else self.tmux_run,
             window_check_interval=(self.window_check_interval if window_check_interval is None
                                    else window_check_interval),
+            state_dir=self.state_dir if state_dir is None else state_dir,
         )
         claimed, old = self._claim(conn, reservation, takeover)
         if not claimed:

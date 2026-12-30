@@ -5588,35 +5588,566 @@ def _start_clock(t, owner):
     t["started_ts"] = NOW()
     t["start_cwd"] = _agent_cwd(owner) if owner else os.getcwd()
     t["start_head"] = _git_head(t["start_cwd"])
+    # 重新开始/改派后要重新交付：清掉上一轮的固定快照，下一次 done 重新冻结
+    t.pop("delivery_snapshot", None)
+    t.pop("snapshot_ts", None)
+    t.pop("done_head", None)
 
 
-def task_diff_info(t):
+DIFF_PAGE_CHARS = 300000
+SNAPSHOT_MAX_CHARS = 4_000_000
+SNAPSHOT_FILE_MAX_BYTES = 1_000_000
+SNAPSHOT_MAX_FILES = 500
+_SNAPSHOT_SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "target",
+                       ".ssh", ".aws", ".gnupg", ".kube"}
+_SNAPSHOT_SENSITIVE_DIRS = {".git", "node_modules", ".ssh", ".aws", ".gnupg", ".kube"}
+
+
+def _snapshot_positive_int(value):
+    if isinstance(value, bool):
+        raise ValueError("positive integer required")
+    if isinstance(value, int):
+        n = value
+    elif isinstance(value, str):
+        s = value.strip().lstrip("#")
+        if not re.fullmatch(r"[0-9]+", s):
+            raise ValueError("positive integer required")
+        n = int(s)
+    else:
+        raise ValueError("positive integer required")
+    if n <= 0:
+        raise ValueError("positive integer required")
+    return n
+
+
+def _task_snapshot_path(tid, gen=1):
+    """快照路径统一校验：正整数 id/gen，限定在 task_snapshots 目录内，拒绝符号链接。"""
+    n = _snapshot_positive_int(tid)
+    g = _snapshot_positive_int(gen)
+    state = HOME / "state"
+    base = state / "task_snapshots"
+    path = base / f"{n}-r{g}.json"
+    for p in (state, base, path):
+        try:
+            if os.path.islink(p):
+                raise OSError("snapshot path contains symlink")
+        except OSError:
+            raise
+    try:
+        base_res = base.resolve(strict=False)
+        target_res = path.resolve(strict=False)
+    except OSError:
+        raise
+    if target_res.parent != base_res:
+        raise ValueError("snapshot path escapes task_snapshots")
+    return path
+
+
+def _add_diff_notice(info, text):
+    if not text:
+        return
+    old = info.get("notice") or ""
+    if text in old:
+        return
+    info["notice"] = f"{old}\n{text}" if old else text
+
+
+def _snapshot_path_sensitive(rel):
+    """默认排除敏感文件/目录，绝不把 .env、私钥、凭据、token 等写进交付快照。"""
+    parts = [p for p in str(rel or "").replace("\\", "/").split("/") if p and p != "."]
+    if not parts or any(p == ".." for p in parts):
+        return True
+    for p in parts:
+        low = p.casefold()
+        if low in _SNAPSHOT_SENSITIVE_DIRS or low in (".ui_token", ".env"):
+            return True
+        if low.startswith(".env."):
+            return True
+        if low.endswith(".pem") or low.endswith(".key"):
+            return True
+        if low.startswith("id_rsa") or low.startswith("credentials") or low.startswith("secrets"):
+            return True
+    return False
+
+
+def _snapshot_new_file_entry(cwd, rel):
+    """给新增/未跟踪文本文件生成可读快照 diff；二进制/超大文件只留条目并报告跳过。"""
+    if _snapshot_path_sensitive(rel):
+        return None, "", "sensitive"
+    p = Path(cwd) / rel
+    try:
+        st = p.lstat()
+        if not stat.S_ISREG(st.st_mode):
+            return None, "", ""
+        if st.st_size > SNAPSHOT_FILE_MAX_BYTES:
+            return {"path": rel, "added": 0, "deleted": 0, "untracked": True, "skipped": "too_large"}, "", "too_large"
+        with open(p, "rb") as f:
+            raw = f.read(SNAPSHOT_FILE_MAX_BYTES + 1)
+    except OSError:
+        return {"path": rel, "added": 0, "deleted": 0, "untracked": True, "skipped": "unreadable"}, "", "unreadable"
+    if len(raw) > SNAPSHOT_FILE_MAX_BYTES:
+        return {"path": rel, "added": 0, "deleted": 0, "untracked": True, "skipped": "too_large"}, "", "too_large"
+    if b"\x00" in raw[:4096]:
+        return {"path": rel, "added": 0, "deleted": 0, "untracked": True, "binary": True}, "", ""
+    text = raw.decode("utf-8", "replace")
+    lines = text.splitlines()
+    body = "".join("+" + ln + "\n" for ln in lines)
+    header = (f"diff --git a/{rel} b/{rel}\nnew file mode 100644\n--- /dev/null\n+++ b/{rel}\n"
+              f"@@ -0,0 +1,{max(1, len(lines))} @@\n")
+    return {"path": rel, "added": len(lines), "deleted": 0, "untracked": True}, header + body, ""
+
+
+def _snapshot_plain_tree(cwd):
+    """无 Git 时的完成快照：只收非敏感文本文件；记录文件数/总量上限/超大文件跳过明细。"""
+    root = Path(cwd)
+    files, untracked, chunks = [], [], []
+    skipped_limit, skipped_large, skipped_total = [], [], []
+    skipped_limit_count = 0
+    skipped_total_count = 0
+    total_chars = 0
+    processed = 0
+    try:
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = sorted(d for d in dirnames if d.casefold() not in _SNAPSHOT_SKIP_DIRS)
+            for fn in sorted(filenames):
+                p = Path(dirpath) / fn
+                try:
+                    rel = str(p.relative_to(root)).replace(os.sep, "/")
+                except ValueError:
+                    continue
+                if _snapshot_path_sensitive(rel):
+                    continue
+                untracked.append(rel)
+                if processed >= SNAPSHOT_MAX_FILES:
+                    skipped_limit_count += 1
+                    if len(skipped_limit) < 50:
+                        skipped_limit.append(rel)
+                    continue
+                if total_chars >= SNAPSHOT_MAX_CHARS:
+                    skipped_total_count += 1
+                    if len(skipped_total) < 50:
+                        skipped_total.append(rel)
+                    continue
+                entry, chunk, reason = _snapshot_new_file_entry(cwd, rel)
+                if entry is None:
+                    continue
+                processed += 1
+                files.append(entry)
+                if reason == "too_large":
+                    skipped_large.append(rel)
+                if chunk:
+                    room = SNAPSHOT_MAX_CHARS - total_chars
+                    if room <= 0:
+                        skipped_total_count += 1
+                        if len(skipped_total) < 50:
+                            skipped_total.append(rel)
+                    elif len(chunk) > room:
+                        chunks.append(chunk[:room])
+                        total_chars = SNAPSHOT_MAX_CHARS
+                        skipped_total_count += 1
+                        if len(skipped_total) < 50:
+                            skipped_total.append(rel)
+                    else:
+                        chunks.append(chunk)
+                        total_chars += len(chunk)
+    except OSError:
+        pass
+    return (files, untracked, "".join(chunks), skipped_limit, skipped_limit_count,
+            skipped_large, skipped_total, skipped_total_count)
+
+
+def _git_checked(cwd, *args):
+    r = _git_safe(cwd, *args)
+    if r.returncode != 0:
+        detail = ((r.stderr or r.stdout or "").strip().splitlines() or [""])[0][:300]
+        raise RuntimeError(_t("无法计算 diff") + (f"：{detail}" if detail else ""))
+    return r.stdout
+
+
+def _git_bounded(cwd, max_bytes, *args):
+    """运行 git 并对输出做字节上限早停；超过上限就终止子进程，返回 (text, truncated)。"""
+    try:
+        limit = max(1, int(max_bytes))
+    except (TypeError, ValueError):
+        limit = SNAPSHOT_MAX_CHARS
+    cmd = ["git", "-C", str(cwd), "-c", "core.fsmonitor=", "-c", "diff.external=", *args]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=GIT_ENV)
+    chunks, total, truncated = [], 0, False
+    try:
+        while total <= limit:
+            chunk = p.stdout.read(min(65536, limit + 1 - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+            if total > limit:
+                truncated = True
+                break
+        if truncated:
+            try:
+                p.kill()
+            except OSError:
+                pass
+            try:
+                p.stdout.close()
+            except OSError:
+                pass
+            try:
+                p.wait(timeout=5)
+            except Exception:
+                pass
+            try:
+                p.stderr.close()
+            except OSError:
+                pass
+            return b"".join(chunks)[:limit].decode("utf-8", "replace"), True
+        out, err = p.communicate(timeout=30)
+        out = b"".join(chunks) + (out or b"")
+        if p.returncode != 0:
+            detail = ((err or b"").decode("utf-8", "replace").strip().splitlines() or [""])[0][:300]
+            raise RuntimeError(_t("无法计算 diff") + (f"：{detail}" if detail else ""))
+        return out.decode("utf-8", "replace"), False
+    except Exception:
+        try:
+            if p.poll() is None:
+                p.kill()
+        except Exception:
+            pass
+        raise
+
+
+def _git_diff_filtered(cwd, head):
+    """Git diff/numstat/stat 先按路径过滤敏感文件，再做有界输出读取。"""
+    names_raw, names_trunc = _git_bounded(
+        cwd, SNAPSHOT_MAX_CHARS, "diff", "--name-only", "-z", "--no-renames", head)
+    raw_parts = names_raw.split("\0")
+    if names_trunc and raw_parts:
+        raw_parts = raw_parts[:-1]
+    paths = [p for p in raw_parts if p and not _snapshot_path_sensitive(p)]
+    if not paths:
+        return "", "", "", bool(names_trunc)
+    numstat, t1 = _git_bounded(
+        cwd, SNAPSHOT_MAX_CHARS, "diff", "--no-textconv", "--no-ext-diff", "--numstat",
+        "--no-renames", head, "--", *paths)
+    stat, t2 = _git_bounded(
+        cwd, SNAPSHOT_MAX_CHARS, "diff", "--no-textconv", "--no-ext-diff", "--stat",
+        "--no-renames", head, "--", *paths)
+    diff_text, t3 = _git_bounded(
+        cwd, SNAPSHOT_MAX_CHARS, "diff", "--no-textconv", "--no-ext-diff", "--no-renames",
+        head, "--", *paths)
+    return numstat, stat, diff_text, bool(names_trunc or t1 or t2 or t3)
+
+
+def _snapshot_truncation_notices(skipped_limit, skipped_limit_count, skipped_large,
+                                 skipped_total=None, skipped_total_count=0):
+    out = []
+    if skipped_limit_count:
+        names = ", ".join(skipped_limit[:20]) + ("…" if skipped_limit_count > min(len(skipped_limit), 20) else "")
+        out.append(_t("快照达到文件数上限，跳过了 {} 个文件：{}", skipped_limit_count, names))
+    if skipped_total_count:
+        names = ", ".join((skipped_total or [])[:20]) + ("…" if skipped_total_count > min(len(skipped_total or []), 20) else "")
+        out.append(_t("快照内容总量达到上限，跳过了 {} 个文件：{}", skipped_total_count, names))
+    if skipped_large:
+        names = ", ".join(skipped_large[:20]) + ("…" if len(skipped_large) > 20 else "")
+        out.append(_t("快照跳过超大文件 {} 个：{}", len(skipped_large), names))
+    return out
+
+
+def _capture_task_snapshot(t, fallback_cwd=None, gen=1):
+    """任务 done 时冻结交付差异：已提交 + 未提交 + 新增文件；无 Git 时保存完成目录快照。"""
+    tid = t.get("id")
+    cwd = t.get("start_cwd") or fallback_cwd or ""
+    snapshot = {"version": 1, "task_id": None, "gen": None, "snapshot_ts": NOW(), "cwd": cwd,
+                "start_head": t.get("start_head"), "done_head": None,
+                "mode": "git", "summary": "", "diff": "", "files": [], "untracked": [],
+                "snapshot_truncated": False, "error": "", "notice": "",
+                "skipped_limit_count": 0, "skipped_limit_files": [], "skipped_large_files": [],
+                "skipped_total_count": 0, "skipped_total_files": []}
+    path = None
+    try:
+        n = _snapshot_positive_int(tid)
+        g = _snapshot_positive_int(gen)
+        snapshot["task_id"], snapshot["gen"] = n, g
+        path = _task_snapshot_path(n, g)
+    except Exception as e:
+        snapshot["mode"] = "error"
+        snapshot["error"] = str(e)[:300]
+    if snapshot["mode"] != "error" and (not cwd or not os.path.isdir(cwd)):
+        snapshot["mode"] = "error"
+        snapshot["error"] = _t("找不到任务开始时的目录（会话可能已删除）")
+    elif snapshot["mode"] != "error":
+        skipped_limit, skipped_limit_count, skipped_large = [], 0, []
+        skipped_total, skipped_total_count = [], 0
+        output_truncated = False
+        try:
+            if str(Path(cwd).resolve()) not in _registered_cwds():
+                snapshot["mode"] = "error"
+                snapshot["error"] = _t("工作目录不属于已登记的会话，拒绝执行 git diff")
+            else:
+                snapshot["done_head"] = _git_head(cwd)
+                head = snapshot["start_head"]
+                if head:
+                    numstat, stat_out, diff_text, git_trunc = _git_diff_filtered(cwd, head)
+                    output_truncated = bool(git_trunc)
+                    for line in numstat.splitlines():
+                        p = line.split("\t")
+                        if len(p) == 3:
+                            snapshot["files"].append({"path": p[2], "added": int(p[0]) if p[0].isdigit() else 0,
+                                                      "deleted": int(p[1]) if p[1].isdigit() else 0})
+                    summary = stat_out.strip()
+                    untracked_raw, ls_trunc = _git_bounded(
+                        cwd, SNAPSHOT_MAX_CHARS, "ls-files", "--others", "--exclude-standard", "-z")
+                    if ls_trunc:
+                        output_truncated = True
+                    raw_parts = untracked_raw.split("\0")
+                    if ls_trunc and raw_parts:
+                        raw_parts = raw_parts[:-1]
+                    untracked_all = []
+                    for rel in raw_parts:
+                        if not rel or _snapshot_path_sensitive(rel):
+                            continue
+                        untracked_all.append(rel)
+                    untracked_all.sort()
+                    to_capture = untracked_all[:SNAPSHOT_MAX_FILES]
+                    skipped_limit = untracked_all[SNAPSHOT_MAX_FILES:SNAPSHOT_MAX_FILES + 50]
+                    skipped_limit_count = max(0, len(untracked_all) - SNAPSHOT_MAX_FILES)
+                    new_chunks, entries_by_path = [], {}
+                    total_chars = len(diff_text)
+                    for rel in to_capture:
+                        if total_chars >= SNAPSHOT_MAX_CHARS:
+                            skipped_total_count += 1
+                            if len(skipped_total) < 50:
+                                skipped_total.append(rel)
+                            continue
+                        entry, chunk, reason = _snapshot_new_file_entry(cwd, rel)
+                        if entry is None:
+                            continue
+                        snapshot["files"].append(entry)
+                        entries_by_path[rel] = entry
+                        if reason == "too_large":
+                            skipped_large.append(rel)
+                        if chunk:
+                            room = SNAPSHOT_MAX_CHARS - total_chars
+                            if room <= 0:
+                                skipped_total_count += 1
+                                if len(skipped_total) < 50:
+                                    skipped_total.append(rel)
+                            elif len(chunk) > room:
+                                new_chunks.append(chunk[:room])
+                                total_chars = SNAPSHOT_MAX_CHARS
+                                output_truncated = True
+                                skipped_total_count += 1
+                                if len(skipped_total) < 50:
+                                    skipped_total.append(rel)
+                            else:
+                                new_chunks.append(chunk)
+                                total_chars += len(chunk)
+                    if untracked_all:
+                        extra_lines = []
+                        for rel in untracked_all:
+                            ent = entries_by_path.get(rel)
+                            extra_lines.append(f" {rel} | {ent['added']} +" if ent else f" {rel} | (skipped)")
+                        summary = (summary + "\n" if summary else "") + "\n".join(extra_lines) + "\n " + _t("{} 个新增文件", len(untracked_all))
+                    snapshot["untracked"] = untracked_all
+                    snapshot["summary"] = summary
+                    snapshot["diff"] = diff_text + (("\n" if diff_text and not diff_text.endswith("\n") else "") + "".join(new_chunks) if new_chunks else "")
+                else:
+                    snapshot["mode"] = "no-git"
+                    (files, untracked, diff_text, skipped_limit, skipped_limit_count,
+                     skipped_large, skipped_total, skipped_total_count) = _snapshot_plain_tree(cwd)
+                    snapshot["files"] = files
+                    snapshot["untracked"] = untracked
+                    snapshot["diff"] = diff_text
+                    snapshot["summary"] = _t("无 Git 仓库：完成快照保存了 {} 个文件", len(files))
+                    output_truncated = bool(skipped_total_count)
+        except Exception as e:
+            snapshot["mode"] = "error"
+            snapshot["error"] = str(e)[:300]
+        snapshot["skipped_limit_count"] = skipped_limit_count
+        snapshot["skipped_limit_files"] = skipped_limit
+        snapshot["skipped_large_files"] = skipped_large
+        snapshot["skipped_total_count"] = skipped_total_count
+        snapshot["skipped_total_files"] = skipped_total
+        if snapshot["mode"] != "error" and output_truncated:
+            snapshot["_output_truncated"] = True
+    notices = list(_snapshot_truncation_notices(
+        snapshot.get("skipped_limit_files") or [], snapshot.get("skipped_limit_count") or 0,
+        snapshot.get("skipped_large_files") or [], snapshot.get("skipped_total_files") or [],
+        snapshot.get("skipped_total_count") or 0))
+    if snapshot["mode"] != "error" and (len(snapshot["diff"]) > SNAPSHOT_MAX_CHARS or snapshot.get("_output_truncated")):
+        snapshot["diff"] = snapshot["diff"][:SNAPSHOT_MAX_CHARS]
+        notices.append(_t("交付快照超过保存上限，已截断为前 {} 个字符", len(snapshot["diff"])))
+    snapshot.pop("_output_truncated", None)
+    if notices:
+        snapshot["snapshot_truncated"] = True
+        snapshot["notice"] = "\n".join(notices)
+    snapshot["diff_chars"] = len(snapshot["diff"])
+    if snapshot["mode"] != "error" and path is not None:
+        try:
+            snapshot["mode"] = "git" if snapshot.get("start_head") else "no-git"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _atomic_json_write(path, snapshot)
+        except OSError as e:
+            snapshot["mode"] = "error"
+            snapshot["error"] = _t("保存交付快照失败：{}", e.strerror or e)
+    elif snapshot["mode"] == "error":
+        pass
+    meta = {"ts": snapshot["snapshot_ts"], "mode": snapshot["mode"], "gen": snapshot.get("gen"),
+            "file": (f"task_snapshots/{path.name}" if path is not None else ""),
+            "diff_chars": snapshot["diff_chars"],
+            "snapshot_truncated": bool(snapshot.get("snapshot_truncated"))}
+    if snapshot.get("error"):
+        meta["error"] = snapshot["error"]
+    return snapshot, meta
+
+
+def _load_task_snapshot(t):
+    meta = t.get("delivery_snapshot")
+    if not isinstance(meta, dict) or t.get("id") is None:
+        return None, ""
+    if meta.get("mode") == "error":
+        return None, meta.get("error") or _t("任务交付快照文件缺失或损坏，无法读取固定差异")
+    try:
+        n = _snapshot_positive_int(t.get("id"))
+        g = _snapshot_positive_int(meta.get("gen"))
+        path = _task_snapshot_path(n, g)
+    except Exception as e:
+        return None, str(e)[:300] or _t("任务交付快照文件缺失或损坏，无法读取固定差异")
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return None, meta.get("error") or _t("任务交付快照文件缺失或损坏，无法读取固定差异")
+    if (not isinstance(raw, dict) or not isinstance(raw.get("diff"), str)
+            or raw.get("task_id") != n or raw.get("gen") != g):
+        return None, _t("任务交付快照文件缺失或损坏，无法读取固定差异")
+    return raw, ""
+
+
+def _attach_diff_page(info, full_diff, offset=0, limit=DIFF_PAGE_CHARS):
+    full = full_diff or ""
+    total = len(full)
+    try:
+        off = max(0, int(offset))
+    except (TypeError, ValueError):
+        off = 0
+    try:
+        lim = int(limit)
+    except (TypeError, ValueError):
+        lim = DIFF_PAGE_CHARS
+    if lim <= 0:
+        lim = DIFF_PAGE_CHARS
+    if off > total:
+        off = total
+    chunk = full[off:off + lim]
+    end = off + len(chunk)
+    info["diff"] = chunk
+    info["diff_offset"] = off
+    info["diff_total_chars"] = total
+    info["has_more"] = end < total
+    info["next_offset"] = end if end < total else None
+    info["diff_truncated"] = bool(end < total or info.get("snapshot_truncated"))
+    info["truncated"] = info["diff_truncated"]
+    if end < total:
+        _add_diff_notice(info, _t("差异较长，已截断：当前显示第 {}–{} 个字符，共 {} 个字符", off + 1, end, total))
+    return info
+
+
+def _live_task_diff(t):
     cwd, head = t.get("start_cwd"), t.get("start_head")
     info = {"cwd": cwd, "start_head": head, "done_head": t.get("done_head"),
             "summary": "", "diff": "", "files": [], "untracked": []}
     if not cwd or not os.path.isdir(cwd):
         info["error"] = _t("找不到任务开始时的目录（会话可能已删除）")
-        return info
+        return info, ""
     try:
         if str(Path(cwd).resolve()) not in _registered_cwds():
             info["error"] = _t("工作目录不属于已登记的会话，拒绝执行 git diff")
-            return info
+            return info, ""
     except OSError:
         info["error"] = _t("工作目录无效")
-        return info
+        return info, ""
     if not head:
         info["error"] = _t("负责人工作目录不是 git 仓库（或任务开始时还没有提交），无法对比")
-        return info
+        return info, ""
+    try:
+        numstat, stat_out, full_diff, git_trunc = _git_diff_filtered(cwd, head)
+        for line in numstat.splitlines():
+            p = line.split("\t")
+            if len(p) == 3:
+                info["files"].append({"path": p[2], "added": int(p[0]) if p[0].isdigit() else 0,
+                                      "deleted": int(p[1]) if p[1].isdigit() else 0})
+        info["summary"] = stat_out.strip()
+        if git_trunc:
+            info["snapshot_truncated"] = True
+            info["truncated"] = True
+    except Exception as e:
+        info["error"] = str(e)[:300]
+        return info, ""
+    try:
+        info["untracked"] = [l[3:] for l in _git_checked(cwd, "status", "--porcelain").splitlines()
+                             if l.startswith("?? ") and not _snapshot_path_sensitive(l[3:])]
+    except Exception as e:
+        info["error"] = str(e)[:300]
+        return info, ""
+    return info, full_diff
 
-    for line in _git_safe(cwd, "diff", "--no-textconv", "--no-ext-diff", "--numstat", head).stdout.splitlines():
-        p = line.split("\t")
-        if len(p) == 3:
-            info["files"].append({"path": p[2], "added": int(p[0]) if p[0].isdigit() else 0,
-                                  "deleted": int(p[1]) if p[1].isdigit() else 0})
-    info["summary"] = _git_safe(cwd, "diff", "--no-textconv", "--no-ext-diff", "--stat", head).stdout.strip()
-    info["diff"] = _git_safe(cwd, "diff", "--no-textconv", "--no-ext-diff", head).stdout[:300000]
-    info["untracked"] = [l[3:] for l in _git_safe(cwd, "status", "--porcelain").stdout.splitlines()
-                         if l.startswith("?? ")]
+
+def task_diff_info(t, offset=0, limit=DIFF_PAGE_CHARS, gen=None):
+    """固定完成快照优先；进行中的任务或旧任务才看当前目录实时差异。"""
+    completed = t.get("status") == _t("完成") or bool(t.get("done_ts"))
+    meta = t.get("delivery_snapshot")
+
+    def stale_gen_error(snap_gen):
+        return {"cwd": t.get("start_cwd"), "start_head": t.get("start_head"),
+                "done_head": t.get("done_head"), "summary": "", "diff": "", "files": [],
+                "untracked": [], "snapshot": True, "source": "snapshot",
+                "snapshot_gen": snap_gen, "error": _t("快照文件已更新，请重新加载差异")}
+
+    if gen is not None:
+        try:
+            want_gen = _snapshot_positive_int(gen)
+        except Exception:
+            want_gen = None
+        if want_gen is None or not isinstance(meta, dict) or meta.get("gen") != want_gen:
+            return stale_gen_error(meta.get("gen") if isinstance(meta, dict) else None)
+    if isinstance(meta, dict):
+        snap_gen = meta.get("gen")
+        snap, err = _load_task_snapshot(t)
+        if snap is None:
+            info = {"cwd": t.get("start_cwd"), "start_head": t.get("start_head"),
+                    "done_head": t.get("done_head"), "summary": "", "diff": "", "files": [],
+                    "untracked": [], "snapshot": True, "source": "snapshot",
+                    "snapshot_gen": snap_gen, "snapshot_missing": True, "error": err}
+            if meta.get("mode") != "error":
+                _add_diff_notice(info, _t("任务交付快照文件缺失或损坏，无法读取固定差异"))
+            return info
+        info = {"cwd": snap.get("cwd"), "start_head": snap.get("start_head"),
+                "done_head": snap.get("done_head"), "summary": snap.get("summary") or "",
+                "diff": "", "files": snap.get("files") if isinstance(snap.get("files"), list) else [],
+                "untracked": snap.get("untracked") if isinstance(snap.get("untracked"), list) else [],
+                "snapshot": True, "source": "snapshot", "snapshot_ts": snap.get("snapshot_ts"),
+                "snapshot_gen": snap.get("gen"), "snapshot_mode": snap.get("mode") or "git"}
+        if snap.get("error"):
+            info["error"] = snap["error"]
+        if snap.get("notice"):
+            _add_diff_notice(info, snap.get("notice"))
+        if snap.get("snapshot_truncated"):
+            info["snapshot_truncated"] = True
+            if not snap.get("notice"):
+                _add_diff_notice(info, _t("交付快照超过保存上限，已截断为前 {} 个字符", len(snap.get("diff") or "")))
+        return _attach_diff_page(info, snap.get("diff") or "", offset, limit)
+    info, full_diff = _live_task_diff(t)
+    info["snapshot"] = False
+    info["source"] = "current"
+    info["live"] = True
+    if "error" not in info:
+        _attach_diff_page(info, full_diff, offset, limit)
+    else:
+        info.update({"diff_offset": 0, "diff_total_chars": 0, "has_more": False,
+                     "next_offset": None, "diff_truncated": False, "truncated": False})
+    if completed:
+        info["snapshot_missing"] = True
+        _add_diff_notice(info, _t("旧任务没有保存交付快照，以下显示当前目录的实时差异，可能已包含后续改动"))
     return info
 
 
@@ -6745,9 +7276,16 @@ def cmd_task(args):
                 return
             print(hubi18n.dumps(t, indent=2)); return
         if sub == "diff":
-            if not rest:
+            opts, words = parse_opts(rest, with_rest=True)
+            if not words:
                 raise SystemExit(_t("用法: hub task diff <任务id>"))
-            print(hubi18n.dumps(task_diff_info(find(rest[0])))); return
+            try:
+                off = int(opts.get("offset", 0) or 0)
+                lim = int(opts.get("limit", DIFF_PAGE_CHARS) or DIFF_PAGE_CHARS)
+                gen = int(opts.get("gen")) if opts.get("gen") not in (None, True) else None
+            except (TypeError, ValueError):
+                raise SystemExit(_t("用法: hub task diff <任务id>"))
+            print(hubi18n.dumps(task_diff_info(find(words[0]), offset=off, limit=lim, gen=gen))); return
         show_all = "-a" in rest
         for t in d["items"]:
             if show_all or t["status"] != "完成":
@@ -6821,7 +7359,26 @@ def cmd_task(args):
             t["notes"].append(f"{NOW()} {me}: {text}")
             if sub == "done":
                 t.pop("orig_owner", None); t.pop("recover_pinged", None)  # 完成了就不必再转回
-                t["done_ts"] = NOW(); t["done_head"] = _git_head(_agent_cwd(me))
+                was_done = (t.get("status") == _t("完成") and bool(t.get("done_ts"))
+                            and bool(t.get("delivery_snapshot")))
+                t["done_ts"] = NOW()
+                if not was_done:
+                    snap_cwd = t.get("start_cwd") or _agent_cwd(me)
+                    t["done_head"] = (_git_head(snap_cwd)
+                                      if snap_cwd and os.path.isdir(snap_cwd) else None)
+                    try:
+                        gen = int(t.get("snapshot_gen") or 0) + 1
+                    except (TypeError, ValueError):
+                        gen = 1
+                    t["snapshot_gen"] = gen
+                    try:
+                        _snap, snap_meta = _capture_task_snapshot(t, snap_cwd, gen=gen)
+                        t["delivery_snapshot"] = snap_meta
+                        t["snapshot_ts"] = snap_meta.get("ts")
+                    except Exception as snap_err:
+                        t["delivery_snapshot"] = {"ts": NOW(), "mode": "error", "gen": gen,
+                                                  "error": str(snap_err)[:300]}
+                        t["snapshot_ts"] = NOW()
                 t.pop("done_notice", None)
                 if me != reg()["boss"] and reg()["boss"]:
                     t["done_notice"] = {"to": reg()["boss"], "by": me}  # doctor 按当时的总管核对有没有收到

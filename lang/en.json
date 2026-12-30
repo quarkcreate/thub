@@ -1602,5 +1602,21 @@
   "{}: 会话未运行，已记录思考强度为 {}（启动后送达 /effort）": "{}: session not running; saved reasoning effort {} (/effort will be delivered on start)",
   "出错：语言只能选 {} 或 auto（跟随系统）": "Error: language must be {} or auto (follow system)",
   "会话日志": "Session log",
-  "这个路径不允许打开": "This path cannot be opened"
+  "这个路径不允许打开": "This path cannot be opened",
+  "{} 个新增文件": "{} new file(s)",
+  "无 Git 仓库：完成快照保存了 {} 个文件": "No Git repository: delivery snapshot saved {} files",
+  "保存交付快照失败：{}": "Failed to save delivery snapshot: {}",
+  "任务交付快照文件缺失或损坏，无法读取固定差异": "The task delivery snapshot file is missing or damaged; the fixed diff cannot be read",
+  "差异较长，已截断：当前显示第 {}–{} 个字符，共 {} 个字符": "The diff is long and was truncated: showing characters {}–{} of {}",
+  "交付快照超过保存上限，已截断为前 {} 个字符": "The delivery snapshot exceeded the save limit and was truncated to the first {} characters",
+  "旧任务没有保存交付快照，以下显示当前目录的实时差异，可能已包含后续改动": "This old task has no saved delivery snapshot; the live diff of the current directory is shown below and may include later changes",
+  "完成快照": "Delivery snapshot",
+  "当前目录（实时）": "Current directory (live)",
+  "已截断（显示 {}–{} / 共 {} 字符）": "Truncated (showing {}–{} of {} characters)",
+  "展开已截断 diff": "Show truncated diff",
+  "继续查看剩余差异": "Load more diff",
+  "快照达到文件数上限，跳过了 {} 个文件：{}": "Snapshot reached the file count limit; skipped {} file(s): {}",
+  "快照跳过超大文件 {} 个：{}": "Snapshot skipped {} oversized file(s): {}",
+  "快照文件已更新，请重新加载差异": "The snapshot file was updated; reload the diff",
+  "快照内容总量达到上限，跳过了 {} 个文件：{}": "Snapshot content reached the total limit; skipped {} file(s): {}"
 }
