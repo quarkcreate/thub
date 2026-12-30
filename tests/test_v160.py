@@ -147,14 +147,14 @@ class DesktopConfigTest(unittest.TestCase):
         self.assertTrue(str(fb["dependencies"]["tauri"]["version"]).startswith("2"))
 
         conf = json.loads((TAURI / "tauri.conf.json").read_text(encoding="utf-8"))
-        self.assertEqual(conf["productName"], "TmuxHub")
+        self.assertEqual(conf["productName"], "THub")
         ver = (TAURI.parent.parent / "VERSION").read_text(encoding="utf-8").strip()
         self.assertEqual(conf["version"], ver)
         self.assertTrue(conf["build"]["frontendDist"].startswith("http://127.0.0.1:8766"))
         wins = conf["app"]["windows"]
         self.assertEqual(len(wins), 1)
         w = wins[0]
-        self.assertEqual(w["title"], "TmuxHub")
+        self.assertEqual(w["title"], "THub")
         self.assertEqual((w["width"], w["height"]), (1360, 860))
         self.assertEqual((w["minWidth"], w["minHeight"]), (900, 600))
         self.assertIn("http://127.0.0.1:8766", w["url"])
