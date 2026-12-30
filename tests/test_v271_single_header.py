@@ -48,7 +48,7 @@ class SingleHeaderTest(unittest.TestCase):
 
     def test_left_tabs_scroll_and_right_actions_fixed_in_one_row(self):
         line = _block("#sessionLine")
-        for decl in ("display:flex", "align-items:center", "min-width:0", "border-bottom:1px solid var(--line)"):
+        for decl in ("display:flex", "align-items:center", "min-width:0", "padding-right:8px", "border-bottom:1px solid var(--line)"):
             self.assertIn(decl, line, decl)
         tabs = _block("#tabs")
         for decl in ("flex: 1;", "min-width: 0;", "overflow-x: auto;", "overflow-y: hidden;",
