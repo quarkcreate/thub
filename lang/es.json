@@ -1723,5 +1723,14 @@
   "检查器": "Inspector",
   "差异": "Diff",
   "检查器（⌘I）": "Inspector (⌘I)",
-  "收起检查器": "Contraer inspector"
+  "收起检查器": "Contraer inspector",
+  "终端暂不可用，已切回文本模式": "Terminal no disponible; se volvió al modo texto",
+  "终端连接已关闭，已切回文本模式": "Se cerró la conexión del terminal; se volvió al modo texto",
+  "交互终端": "Terminal interactivo",
+  "连接中…": "Conectando…",
+  "终端连接超时，已切回文本模式": "Se agotó el tiempo de conexión del terminal; se volvió al modo texto",
+  "只读": "Solo lectura",
+  "已连接": "Conectado",
+  "终端连接失败，已切回文本模式": "Falló la conexión del terminal; se volvió al modo texto",
+  "分屏模式": "Modo dividido"
 }

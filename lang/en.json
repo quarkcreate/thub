@@ -1723,5 +1723,14 @@
   "检查器": "Inspector",
   "差异": "Diff",
   "检查器（⌘I）": "Inspector (⌘I)",
-  "收起检查器": "Collapse inspector"
+  "收起检查器": "Collapse inspector",
+  "终端暂不可用，已切回文本模式": "The terminal is unavailable; switched to text mode",
+  "终端连接已关闭，已切回文本模式": "The terminal connection closed; switched to text mode",
+  "交互终端": "Interactive terminal",
+  "连接中…": "Connecting…",
+  "终端连接超时，已切回文本模式": "The terminal connection timed out; switched to text mode",
+  "只读": "Read-only",
+  "已连接": "Connected",
+  "终端连接失败，已切回文本模式": "The terminal connection failed; switched to text mode",
+  "分屏模式": "Split mode"
 }
