@@ -1,5 +1,8 @@
 # 更新记录 / Changelog
 
+## 2.8.3（2026-12-30）
+- **强化「选字」模式复制体验**：`ptyApplySelectMode()` 同步覆盖 `mousedown` / `mousemove` / `mouseup`（修复仅改 `mousedown` 导致拖拽时选区中断），松开左键若存在选区即自动调用 `ptyCopyText()` 写入剪贴板并弹「已复制」。
+
 ## 2.8.2（2026-12-30）
 - **修复 `agy` 工作中误显「空闲」**：`hubstate.py` 的 `_SPINNERS` 与 `BUSY_STATUS` 补齐 `agy` 使用的 Braille 转圈符（`⣾⣽⣻⢿⡿⣟⣯⣷`）及带空格短语（如 `⣻ Running command...`），消除工作中仍显示空闲的误判。
 

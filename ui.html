@@ -2516,7 +2516,7 @@ function ptySelectForcesOption() {
 }
 function ptyApplySelectMode(e) {
   if (!ptySelectMode || !e || (e.button !== undefined && e.button !== 0)) return false;
-  if (e.type && e.type !== "mousedown") return false;
+  if (e.type && e.type !== "mousedown" && e.type !== "mousemove" && e.type !== "mouseup") return false;
   try {
     if (ptySelectForcesOption()) Object.defineProperty(e, "altKey", {value: true, configurable: true});
     else Object.defineProperty(e, "shiftKey", {value: true, configurable: true});
@@ -2525,6 +2525,7 @@ function ptyApplySelectMode(e) {
 }
 function syncTermSelectModeUI() {
   const btn = $("ptySelectModeBtn");
+  try { if (typeof document !== "undefined" && document.body) document.body.classList.toggle("term-select-mode", ptySelectMode); } catch (e) {}
   if (!btn) return;
   btn.setAttribute("aria-pressed", ptySelectMode ? "true" : "false");
   btn.classList.toggle("on", ptySelectMode);
@@ -2592,6 +2593,8 @@ function ptyInitHosts() {
     host.addEventListener("keydown", e => ptyHostKeydown(e, home), true);
     host.addEventListener("copy", e => ptyHostCopy(e, home), true);
     host.addEventListener("mousedown", e => ptyApplySelectMode(e), true);
+    host.addEventListener("mousemove", e => { if (ptySelectMode && (e.buttons & 1)) ptyApplySelectMode(e); }, true);
+    host.addEventListener("mouseup", e => { if (!ptySelectMode || !ptyTerm) return; ptyApplySelectMode(e); let s = ""; try { s = ptyTerm.getSelection() || ""; } catch (x) {} if (s) ptyCopyText(s, ptyTerm); }, true);
   });
   ptyInitTheme();
   ptyInitSearchBar();
