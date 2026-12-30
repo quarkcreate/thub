@@ -4833,9 +4833,9 @@ function drawHead() {
     clock.dataset.name = a.name;
   }
   const effort = agentEffort(a);
-  const modelTip = [tr("切换模型"), effortTooltip(a), a.role].filter(Boolean).join(" · ");
+  const modelTip = [a.kind, a.model, tr("切换模型"), effortTooltip(a), a.role].filter(Boolean).join(" · ");
   $("ahead").innerHTML = `<span class="sbdot ${agentDot(a)}"></span>
-    <button type="button" class="ahead-model" data-name="${esc(a.name)}" onclick="openModel(this.dataset.name)" title="${esc(modelTip)}" aria-label="${esc(tr("切换模型"))}"><span class="ahead-kind">${esc(a.kind)}</span> · <span class="ahead-mname">${esc(a.model)}</span><span class="ahead-caret" aria-hidden="true">▾</span></button>
+    <button type="button" class="ahead-model" data-name="${esc(a.name)}" onclick="openModel(this.dataset.name)" title="${esc(modelTip)}" aria-label="${esc(tr("切换模型"))}">${esc(tr("切换模型"))}</button>
     ${effort ? `<span class="tag" title="${esc(effortTooltip(a))}">${esc(tr("思考强度"))} ${esc(effortLabel(effort))}</span>` : ""}
     ${a.name === "setup-helper" ? `<button data-act="stop" data-name="${esc(a.name)}" onclick="actNamed(this)">${tr("关闭助手")}</button>
       <button onclick="act({act:'role',name:'setup-helper',role:'普通成员'})">${tr("转为普通成员")}</button>` : ""}

@@ -119,7 +119,7 @@ console.log(JSON.stringify({running, stopped}));
         self.assertEqual(r.returncode, 0, r.stderr or r.stdout)
         o = json.loads(r.stdout.strip().splitlines()[-1])
         running, stopped = o["running"], o["stopped"]
-        for token in ("ahead-model", "claude", "claude-sonnet", "▾", "openModel(this.dataset.name)",
+        for token in ("ahead-model", "切换模型", "openModel(this.dataset.name)",
                       "data-name=\"gem2\"", "data-act=\"stop\"", "停止", "思考强度 high", "effort high"):
             self.assertIn(token, running, token)
         # 可见文本里不重复当前显示名
