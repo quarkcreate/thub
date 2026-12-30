@@ -3018,7 +3018,9 @@ def send_raw(name, text):
 
 KEYS = {"enter": "Enter", "esc": "Escape", "up": "Up", "down": "Down",
         "left": "Left", "right": "Right", "ctrlc": "C-c", "tab": "BTab",
-        "space": "Space", "tabkey": "Tab"}  # tab 照旧是 Shift+Tab（切换模式）
+        "space": "Space", "tabkey": "Tab",
+        "1": "1", "2": "2", "4": "4"}  # tab 照旧是 Shift+Tab（切换模式）；1/2/4 必须带 ask_sig 核验
+ASK_SIG_REQUIRED_KEYS = ("1", "2", "4")
 
 
 def known_agent(name):
@@ -3154,19 +3156,26 @@ def _action_unlocked(d):
     if act == "send":
         return send_raw(n, d["text"])
     if act == "key":
+        key_name = d.get("key")
+        if key_name not in KEYS:
+            return hubstate.Msg(_t("按键没发出去"), "bad_key")
         with _session_locked(n):
             # 键盘自动转发来的带菜单指纹：按之前重看屏幕，菜单关了或换了就不按（按键栏的按钮不带，照旧直接按）
-            if "ask_sig" in d:
+            # 1/2/4 是确认框快捷选项：必须带有效 ask_sig，并在锁内重抓屏幕核验仍是同一个确认框才按
+            ask_sig = str(d.get("ask_sig") or "")
+            if key_name in ASK_SIG_REQUIRED_KEYS or "ask_sig" in d:
+                if key_name in ASK_SIG_REQUIRED_KEYS and not ask_sig:
+                    return hubstate.Msg(_t("确认框已经变了，这次没按"), "ask_gone")
                 visible = screen(n, 0, fresh=True)
                 active = hubstate.has_active_dialog(visible) or hubstate.question_dialog(visible) or hubstate.unread_dialog(visible)
                 sig = hubstate.dialog_id(hubstate.dialog_text(visible)) if active and not hubstate.key_menu(visible) else ""
-                if not sig or sig != d["ask_sig"]:
+                if not ask_sig or not sig or sig != ask_sig:
                     return hubstate.Msg(_t("确认框已经变了，这次没按"), "ask_gone")
             elif "menu_sig" in d:
                 now = hubstate.key_menu(screen(n, 0, fresh=True))
                 if not now or now != d["menu_sig"]:
                     return hubstate.Msg(_t("菜单已经关了，这次没按"), "menu_gone")
-            tmux("send-keys", "-t", f"{_session()}:{n}", KEYS[d["key"]])
+            tmux("send-keys", "-t", f"{_session()}:{n}", KEYS[key_name])
         return {"esc": _t("已按 Esc"), "enter": _t("已按回车"), "up": _t("已按 ↑"), "down": _t("已按 ↓"),
                 "left": _t("已按 ←"), "right": _t("已按 →"),
                 "ctrlc": _t("已中断"), "tab": _t("已切换模式"), "space": _t("已按空格"),

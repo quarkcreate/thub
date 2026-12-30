@@ -1,6 +1,6 @@
 English | [简体中文](README.zh-CN.md)
 
-# tmuxhub
+# THub
 
 Run a small team of AI coding agents on your own computer: one web panel plus one command, `hub`.
 
@@ -8,21 +8,21 @@ You tell the **Lead** what you want. The Lead splits it into tasks, assigns them
 
 ## Why use it
 
-1. **Beginner friendly**: one command to install, an interface in English and Chinese, and a few clicks in the web panel to create a project and add agents.
-2. **Simple interface**: one web panel shows every session: who is working, who is waiting for you, and how much of your usage limit is left. You can answer Claude's permission prompts right in the panel.
+1. **Beginner friendly**: one command to install, an interface in 7 languages (Chinese, English, Japanese, Korean, German, French and Spanish), and a few clicks in the web panel to create a project and add agents.
+2. **Simple interface**: one web panel shows every session: who is working, who is waiting for you, and how much of your usage limit is left. You can answer Claude's permission prompts right in the panel. File paths shown in the terminal are clickable: open the file, reveal it in Finder, or copy the path.
 3. **Many sessions, coordinated**: hand the work to the Lead, who assigns tasks to several agents, reviews the results and reports back. You can mix Claude Code, Codex, ollama, DeepSeek, Kimi and others.
-4. **Low memory use**: it is not a desktop app, just tmux and a small web page. In our measurements, the two background programs (the panel and the Courier) use about 90 MB together, and tmux with 12 sessions about 100 MB (not counting the memory used by each provider's own command-line tool).
+4. **Low memory use**: the core is tmux plus a small web page, with an optional lightweight macOS Tauri shell that reuses the system WKWebView (not Electron and not a bundled browser). In our measurements, the two background programs (the panel and the Courier) use about 90 MB together, and tmux with 12 sessions about 100 MB (not counting the memory used by each provider's own command-line tool).
 5. **Close it without losing anything**: sessions run in tmux, so they keep going when you close the browser or terminal, and you can pick up where you left off after a restart.
 6. **Stays on your computer**: no tmuxhub account and none of our servers in between. It connects directly to the model providers you choose, and API keys are stored in the system keychain or keyring.
 7. **Free and open source** under the MIT license.
 
 ## What's new in v1.5–v1.7
 
-- **Embedded real terminal (`xterm.js` + stdlib PTY + WebSocket)**: zero external iTerm2 windows needed, offline-bundled `xterm.js` + `fit`, `web-links`, `search` (`Cmd+F`), and `webgl` (with automatic fallback & low-memory toggle).
+- **Embedded real terminal (`xterm.js` + stdlib PTY + WebSocket)**: zero external iTerm2 windows needed, offline-bundled `xterm.js` + `fit`, `web-links`, `search` (`Cmd+F`), and `webgl` (with automatic fallback & low-memory toggle). Clickable file paths open, reveal, or copy a path directly from terminal output (Cmd-click on Mac / Ctrl-click elsewhere opens it straight away).
 - **Grouped tmux sessions & conflict takeover**: each tab attaches to its own isolated window; if a session is open elsewhere, the panel prompts you before taking over.
 - **Shortcuts**: `Cmd+K` command palette, `Cmd+F` terminal search, `Cmd+1..9` switch session tabs, `Cmd+\` split side-by-side view, `Shift+Enter` inserts newline.
 - **Quota & polish**: real-time Codex quota from local session `rate_limits`, official vendor brand icons, Orca-style compact bottom-left quota bar with two-level popovers, model reasoning effort selector (`low` / `medium` / `high`).
-- **Low-memory mode & native desktop app**: toggle WebGL off + smaller scrollback from **More ▾**, background polling pauses when hidden, and an optional ~13 MB native **Tauri v2** macOS shell in [`desktop/`](desktop/README.md).
+- **Low-memory mode & lightweight desktop shell**: toggle WebGL off + smaller scrollback from **More ▾**, background polling pauses when hidden, and an optional ~13 MB **Tauri v2** macOS shell in [`desktop/`](desktop/README.md) that reuses the system WKWebView; it is only a thin window around the local panel and needs the background panel installed and started (`hub ui`, or the installed panel service).
 
 ## Before you start
 
@@ -57,6 +57,10 @@ Common options: `--yes` (do not ask), `--no-iterm` (do not install iTerm2 on a M
 If you download the source yourself, put it in `~/tmuxhub-src`, not in `~/tmuxhub` (that is the install directory), then run `sh bootstrap.sh` there.
 
 ### Mac
+
+Want the lightweight macOS desktop shell? Download the `.dmg` from [GitHub Releases](https://github.com/quarkcreate/thub/releases/latest), open it and drag **THub** into Applications. It is a ~13 MB Tauri v2 shell that reuses the system WKWebView (not Electron and not a bundled browser), not a standalone server: install the background panel with the one-command installer below and start it (`hub ui`, or the installed background panel service), then open THub.
+
+Or install the background panel from the command line:
 
 1. Open Terminal. If Homebrew is not installed, the script prints its official install command; run it yourself, then try again.
 2. Run the install command above. Missing components are listed first and installed only after you agree.
@@ -109,11 +113,12 @@ To create more projects later, click + New project on the home page and fill in 
 
 ## Language
 
-The panel follows your browser's language the first time and remembers it. You can change it in Settings. Commands follow the language saved when tmuxhub was installed:
+The panel supports 7 languages: Chinese, English, Japanese, Korean, German, French and Spanish. It follows your browser's language the first time and remembers it. You can change it in Settings. Commands follow the language saved when THub was installed:
 
 ```bash
 hub config set lang en      # English
 hub config set lang zh      # Chinese
+hub config set lang ko      # Korean (also: ja, de, fr, es)
 hub config set lang auto    # commands follow the system, the panel follows the browser
 ```
 

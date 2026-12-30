@@ -6553,6 +6553,10 @@ def _paths_in(text, prefixes=()):
     for q in re.findall(r"[\"'`]([^\"'`\n]{1,})[\"'`]", s):
         if q.startswith(("/", "~/", "./", "../")):
             add(q)
+        else:
+            # 引号里包着命令参数时，里面嵌着的绝对路径/家目录路径也不能漏看
+            for p in re.findall(r"(?:~|/)[^\s'\"`，。；、)）]+", q):
+                add(p)
         s = s.replace(q, " ")
     for pre in prefixes:
         if not pre:
@@ -6577,6 +6581,42 @@ def _paths_in(text, prefixes=()):
     for p in re.findall(r"(?:~|/)[^\s'\"`，。；、)）]+", s):
         add(p)
     return out
+
+
+_ASK_FOOTER_PIECES = (
+    r"↑/↓(?:\s+to)?\s+navigate",
+    r"←/→(?:\s+to)?\s*switch",
+    r"tab(?:\s+to)?\s+amend",
+    r"ctrl\+g\s+edit/expand(?:\s+command)?",
+    r"ctrl\+g\s+to\s+edit\s+in\s+Vim",
+    r"ctrl\+r\s+review",
+    r"esc(?:\s+to)?\s+cancel",
+    r"alt\+\[\s+agents",
+    r"⚑\s*\d+\s+needs\s+you",
+    r"\d+\s+needs\s+you",
+    r"needs\s+you",
+    r"ctrl\+x\s+r\s+to\s+report\s+unwanted\s+prompt",
+    r"press\s+enter\s+to\s+confirm(?:\s+or\s+esc\s+to\s+cancel)?",
+    r"enter\s+to\s+(?:confirm|select|submit)",
+    r"space\s+to\s+toggle",
+    r"auto",
+    r"Gemini\s+Helium",
+    r"(?:low|medium|high)",
+)
+_ASK_FOOTER_LINE = re.compile(
+    r"^[ \t]*(?:" + "|".join(_ASK_FOOTER_PIECES) + r")"
+    r"(?:(?:\s*·\s*|[ \t]+)(?:" + "|".join(_ASK_FOOTER_PIECES) + r"))*[ \t]*$",
+    re.I,
+)
+
+
+def _strip_ask_footer(text):
+    """只从文本末尾向上剥离连续的纯 UI 页脚行；遇到第一条非页脚行立刻停止。
+    仅用于路径提取，安全规则与返回原文仍用完整 text。"""
+    lines = str(text or "").splitlines()
+    while lines and _ASK_FOOTER_LINE.fullmatch(lines[-1]):
+        lines.pop()
+    return "\n".join(lines)
 
 
 def _under(p, prefix):
@@ -6626,7 +6666,8 @@ def approve_suggestion(name, text=None, screen=None):
         return {"name": name, "action": "ask_user",
                 "reason": _t("命令含 .. 或 cd ..，可能越出工作目录，请人工确认"), "text": text[-800:]}
     meta = projects.get(PROJECT) if MULTI else {}
-    paths = _paths_in(text, [cwd, hubconfig.tmp_dir(), str(HOME), (meta or {}).get("workdir") or ""])
+    paths = _paths_in(_strip_ask_footer(text),
+                      [cwd, hubconfig.tmp_dir(), str(HOME), (meta or {}).get("workdir") or ""])
     for pat in deny_patterns:
         try:
             if any(re.search(pat, t, re.I) for t in forms):
