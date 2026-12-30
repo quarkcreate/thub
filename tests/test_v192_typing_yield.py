@@ -1,4 +1,6 @@
 """v1.9.2 输入避让：hubpty 用户输入节流写 typing-<session>.ts，投递器 user_typing_recently 5s 内避让。"""
+import contextlib
+import io
 import json
 import os
 import tempfile
@@ -115,6 +117,55 @@ class TypingYieldTest(unittest.TestCase):
             os.environ.pop("AGENTHUB_ROOT", None)
             self.assertEqual(PTY._default_state_dir("p1"),
                              self.tmp / "root" / "projects" / "p1" / "state")
+
+
+class DeliverTypingYieldTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp, self.env = util.isolated_env(HUB_DELIVERD_AUTO="0")
+        self.saved = dict(os.environ)
+        for k, v in self.env.items():
+            os.environ[k] = str(v)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(self.saved)))
+        self.addCleanup(util.safe_rmtree, self.tmp)
+        self.h = util.load_hub(self.env)
+        self.h.INBOX.mkdir(parents=True, exist_ok=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.h.cmd_add(["a", "claude", "--model", "x", "--cwd", str(self.tmp)])
+        self.h.pane_pids = lambda: {"a": 1}
+        self.h.cli_running = lambda n, p=None: True
+        self.h.detect_status = lambda n, a, p=None: ("idle", "", "")
+        self.h._capture = lambda n, history=0: "────\n❯ \n────"
+        self.pastes = []
+        self.h._paste = lambda to, e: (self.pastes.append((to, e["id"])), True)[1]
+        self.h._post_enter_check = lambda to, e, allow_placeholder=False: "ok"
+
+    def test_deliver_pass_yields_when_user_typing_recently(self):
+        entry = self.h.inbox_append("a", "tester", "hello")
+        self.assertTrue(self.h.hubpty.mark_user_typing(self.h.HOME / "state", "a"))
+        for _ in range(3):  # 连续多轮都跳过，仍留队列且不计失败/重试
+            res = self.h.deliver_pass(confirm_sec=0)
+            self.assertFalse(any(r[1] == "failed" for r in res), res)
+        ent = {x["id"]: x for x in self.h.inbox_read("a")}[entry["id"]]
+        self.assertEqual(ent["status"], "queued")
+        self.assertEqual(ent.get("tries", 0), 0)
+        self.assertNotIn("sent_ts", ent)
+        self.assertEqual(self.pastes, [])
+
+    def test_deliver_pass_resumes_after_typing_timeout(self):
+        entry = self.h.inbox_append("a", "tester", "hello")
+        state = self.h.HOME / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "typing-a.ts").write_text(str(time.time() - 10.0), encoding="utf-8")
+        res = self.h.deliver_pass(confirm_sec=0)
+        ent = {x["id"]: x for x in self.h.inbox_read("a")}[entry["id"]]
+        self.assertEqual(len(self.pastes), 1)
+        self.assertEqual(self.pastes[0][0], "a")
+        self.assertEqual(ent.get("tries"), 1)
+        self.assertTrue(ent.get("sent_ts"))
+        self.assertTrue(any(r[1] == "sent" for r in res), res)
+        # 投递器确实按 STATE/name/within_sec=5.0 调用纯函数
+        hub_src = (ROOT / "hub").read_text(encoding="utf-8")
+        self.assertIn('hubpty.user_typing_recently(HOME / "state", to, within_sec=5.0)', hub_src)
 
 
 if __name__ == "__main__":

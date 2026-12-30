@@ -32,6 +32,7 @@ _o = hubi18n.out  # 写给会话、备注和系统通知：按安装语言定稿
 hubi18n.configured = lambda: hubconfig.load().get("lang") or ""
 hubmodel = _load_module("hubmodel.py", "hubmodel")  # 模型不可用检测（与 ui.py 共用）
 hubplat = _load_module("hubplat.py", "hubplat")  # 跨平台：密钥库/通知/打开/大小写/系统目录
+hubpty = _load_module("hubpty.py", "hubpty")  # 内嵌终端后端：读取 typing-<session>.ts 做输入避让
 
 # systemd/nohup 后台服务带着这两个变量运行 hub up。读一次就从环境里删掉：不然它拉起的 tmux 会整个继承，
 # 以后在会话里运行 hub up，投递器死了也不补，隔离保护也被放开
@@ -2144,6 +2145,9 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                         if cur_boss == to and cur_a.get("stopped"):
                             continue  # 暂停刚生效：不标记、不预留、不粘贴
                     allow_placeholder = (not pre_matches) and _screen_input_is_empty(pre_screen)
+                    # 用户 5 秒内刚敲过键盘：本轮跳过粘贴，留在队列等下一轮（不计失败/重试次数）
+                    if hubpty.user_typing_recently(HOME / "state", to, within_sec=5.0):
+                        break
                     # 投递前在 inbox 锁内原子预留 queued -> sending；cancel 无法再作废它
                     _mark_inflight(to, e["id"])
                     inflight.append((to, e["id"]))
