@@ -471,8 +471,9 @@ def pure_yes(text, trust=True):
     if not trust and re.search(r"trust|信任", t, re.I):
         return False
     return bool(re.fullmatch(
+        r"(?:Yes,\s*run\s+command|"
         r"(Yes|Allow|Trust(?:\s+this\s+folder)?|Yes,?\s+I\s+trust\s+this\s+folder|允许|信任(?:此文件夹)?)"
-        r"(\s*,?\s*(proceed|continue|this time|once|yes|allow(?: once| tool call| creation)?|accept this change))?"
+        r"(\s*,?\s*(proceed|continue|this time|once|yes|allow(?: once| tool call| creation)?|accept this change))?)"
         r"[\s.!。]*", t, re.I))
 
 

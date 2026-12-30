@@ -612,7 +612,7 @@
   #pinned { overflow:clip; max-height:calc(6lh + 11px); }
   #userInboxList, .uimsg .uimsgtext, .attachhint { max-height:none; overflow:visible; }
   #screen, #hqScreen, .pendcard .askrawscreen, .askrawscreen { white-space:pre; }
-  #pendingBox .pendcard > pre.short, pre.askbox.short { overflow:clip; max-height:6lh; box-sizing:content-box; }
+  #pendingBox .pendcard > pre.short, pre.askbox.short { overflow:clip; max-height:8lh; box-sizing:content-box; }
   #pendingBox .pendcard > pre.fullText, pre.askbox.fullText { overflow:auto; max-height:min(24vh,240px); }
   #pendingBrief { display:flex; align-items:center; gap:4px; }
   #pendingBrief .names { min-width:0; overflow:hidden; text-overflow:ellipsis; }
@@ -668,7 +668,7 @@
   #center:has(.askrawscreen) #keys > * { flex:none; }
   #banner .askrawscreen { max-height:min(25vh,240px); }
   @media (max-height:700px) {
-    #banner pre.askbox.short { max-height:4lh; }
+    #banner pre.askbox.short { max-height:8lh; }
     #banner pre.askbox.fullText { max-height:18vh; }
     #banner .askrawscreen, #hqBanner .askrawscreen, .pendcard .askrawscreen { max-height: min(19vh,120px); }
     #input, #hqInput { min-height:40px; max-height:100px; }
@@ -1399,7 +1399,8 @@ const PTY_THEME_DARK = {
   brightBlue: "#8dbbff", brightMagenta: "#e4a6ff", brightCyan: "#78e4f0", brightWhite: "#ffffff"
 };
 let ptyConnSeq = 0, ptyWs = null, ptyRo = null, ptyTerm = null, ptyFit = null, ptyDebounceTimer = 0;
-let ptyRetryKey = "", ptyRetryTimer = 0;
+const PTY_RETRY_DELAYS = [1000, 2000];
+let ptyRetryKey = "", ptyRetryTimer = 0, ptyRetryCount = 0;
 let ptyTarget = null, ptyState = "idle", ptyReadonly = false, ptyFailKey = "", ptyInfoCache = null;
 let ptySentCols = 0, ptySentRows = 0, ptyDarkMq = null, ptyHostsReady = false, ptyConnectTimer = 0;
 let ptyLayoutFitTimer = 0, ptyFontsBound = false;
@@ -1508,6 +1509,8 @@ function ptyArmTimeout(seq, home) {
     ptyConnectTimer = 0;
     if (seq !== ptyConnSeq) return;
     if (["open", "conflict", "taken"].includes(ptyState)) return;
+    const key = ptyTarget ? ptyTarget.key : "";
+    if (ptyRetryActive(key) && ptyScheduleRetry(seq, home, key)) return;
     ptyFallback(seq, home, tr("终端连接超时，已切回原始屏幕"));
   }, PTY_CONNECT_TIMEOUT);
 }
@@ -1531,9 +1534,40 @@ function ptyCloseTransport() {
   ptyReady = false; termAskBarBinding = null;
   syncTermAskBar();
 }
+function ptyResetRetry() {
+  clearTimeout(ptyRetryTimer); ptyRetryTimer = 0;
+  ptyRetryKey = ""; ptyRetryCount = 0;
+}
+function ptyRetryActive(key) {
+  return !!(key && ptyRetryKey === key && ptyRetryCount > 0);
+}
+function ptyScheduleRetry(seq, home, key) {
+  if (!key || viewMode !== "term" || !ptyTarget || ptyTarget.key !== key) return false;
+  if (ptyRetryKey !== key) { ptyRetryKey = key; ptyRetryCount = 0; }
+  if (ptyRetryCount >= PTY_RETRY_DELAYS.length) return false;
+  const delay = PTY_RETRY_DELAYS[ptyRetryCount];
+  ptyRetryCount += 1;
+  ptyReady = false;
+  ptyState = "connecting";
+  clearTimeout(ptyConnectTimer); ptyConnectTimer = 0;
+  const oldWs = ptyWs; ptyWs = null;
+  if (oldWs) {
+    try { oldWs.onopen = oldWs.onmessage = oldWs.onerror = oldWs.onclose = null; oldWs.close(1000); } catch (e) {}
+  }
+  syncTermAskBar();
+  const target = ptyTarget;
+  const {project, name} = target;
+  clearTimeout(ptyRetryTimer);
+  ptyRetryTimer = setTimeout(() => {
+    ptyRetryTimer = 0;
+    if (seq !== ptyConnSeq || viewMode !== "term" || !ptyTarget || ptyTarget.key !== key) return;
+    ptyStart(ptyConnSeq, project, name, home);
+  }, delay);
+  return true;
+}
 function ptyStop() {
   ptyConnSeq++;
-  clearTimeout(ptyRetryTimer); ptyRetryTimer = 0; ptyRetryKey = "";
+  ptyResetRetry();
   ptyCloseTransport();
   ptyTarget = null; ptyState = "idle";
   ptyHideTerm(false); ptyHideTerm(true);
@@ -1541,6 +1575,7 @@ function ptyStop() {
 }
 function ptyLegacyFallback(seq, home) {
   if (seq !== ptyConnSeq) return;
+  ptyResetRetry();
   ptyConnSeq++;
   ptyCloseTransport(); ptyTarget = null; ptyState = "idle";
   ptyHideTerm(false); ptyHideTerm(true);
@@ -1551,6 +1586,7 @@ function ptyLegacyFallback(seq, home) {
 }
 function ptyFallback(seq, home, reason) {
   if (seq !== ptyConnSeq) return;
+  ptyResetRetry();
   const key = ptyTarget ? ptyTarget.key : ptyCurrentKey(home);
   ptyFailKey = key;
   ptyConnSeq++;
@@ -1951,7 +1987,7 @@ function ptyOnMessage(seq, home, data) {
     if (!m || typeof m !== "object") return;
     if (m.type === "ready") {
       ptyReady = true;
-      ptyState = "open"; ptyRetryKey = "";
+      ptyState = "open"; ptyResetRetry();
       clearTimeout(ptyConnectTimer); ptyConnectTimer = 0;
       const ro = m.readonly === true;
       ptyReadonly = ro;
@@ -2001,20 +2037,9 @@ function ptyOnClose(seq, home, ev) {
   }
   const target = ptyTarget;
   const key = target ? target.key : ptyCurrentKey(home);
-  // 已连接过的会话意外断开（如面板重启/短暂抖动）：静音自动重连 1 次（1s 后），失败才降级回原始屏幕
-  if (ptyState === "open" && target && key && ptyRetryKey !== key && viewMode === "term") {
-    ptyRetryKey = key;
-    ptyReady = false;
-    ptyState = "connecting";
-    syncTermAskBar();
-    const {project, name} = target;
-    clearTimeout(ptyRetryTimer);
-    ptyRetryTimer = setTimeout(() => {
-      ptyRetryTimer = 0;
-      if (seq !== ptyConnSeq || viewMode !== "term") return;
-      ptyStart(ptyConnSeq, project, name, home);
-    }, 1000);
-    return;
+  // 已连接过的会话意外断开（如面板重启/短暂抖动）：静音自动重连 2 次（1s、2s 退避），失败才降级回原始屏幕
+  if ((ptyState === "open" || ptyRetryActive(key)) && target && key && viewMode === "term") {
+    if (ptyScheduleRetry(seq, home, key)) return;
   }
   ptyFallback(seq, home, tr("终端连接已关闭，已切回原始屏幕"));
 }
@@ -2038,6 +2063,12 @@ function ptyOpenWs(seq, project, name, home, ticket, cols, rows, takeover) {
   ws.onerror = () => {
     if (seq !== ptyConnSeq || ptyWs !== ws) return;
     if (ptyState === "conflict" || ptyState === "taken") return;
+    const key = ptyTarget ? ptyTarget.key : "";
+    if (ptyState === "open" || ptyRetryActive(key)) {
+      try { ws.close(); } catch (e) {}
+      ptyOnClose(seq, home, null);
+      return;
+    }
     ptyFallback(seq, home, tr("终端连接失败，已切回原始屏幕"));
   };
   ws.onclose = ev => { if (seq !== ptyConnSeq || ptyWs !== ws) return; ptyOnClose(seq, home, ev); };
@@ -2051,6 +2082,8 @@ async function ptyStart(seq, project, name, home) {
   if (!info) return;
   if (info.state === "old" || info.state === "missing") { ptyLegacyFallback(seq, home); return; }
   if (info.state === "unavailable") {
+    const key = ptyTarget ? ptyTarget.key : "";
+    if (info.reason === "network" && ptyRetryActive(key) && ptyScheduleRetry(seq, home, key)) return;
     ptyFallback(seq, home, info.reason === "unsupported_platform"
       ? tr("当前系统不支持内嵌终端，已切回原始屏幕") : tr("终端暂不可用，已切回原始屏幕"));
     return;
@@ -2071,7 +2104,14 @@ async function ptyStart(seq, project, name, home) {
   ptyState = "ticket";
   const tk = await ptyTicket(seq, project, name);
   if (seq !== ptyConnSeq || !ptyTarget) return;
-  if (!tk.ok) { if (!tk.stale) ptyFallback(seq, home, tk.message || tr("终端连接失败，已切回原始屏幕")); return; }
+  if (!tk.ok) {
+    if (!tk.stale) {
+      const key = ptyTarget ? ptyTarget.key : "";
+      if (ptyRetryActive(key) && ptyScheduleRetry(seq, home, key)) return;
+      ptyFallback(seq, home, tk.message || tr("终端连接失败，已切回原始屏幕"));
+    }
+    return;
+  }
   ptyOpenWs(seq, project, name, home, tk.ticket, c, r, false);
 }
 function ptyEnsureOpen(project, name, home) {
@@ -2108,7 +2148,14 @@ function ptyTakeoverClick(home) {
     try {
       const tk = await ptyTicket(seq, t.project, t.name);
       if (seq !== ptyConnSeq || !ptyTarget) return;
-      if (!tk.ok) { if (!tk.stale) ptyFallback(seq, home, tk.message || tr("终端连接失败，已切回原始屏幕")); return; }
+      if (!tk.ok) {
+    if (!tk.stale) {
+      const key = ptyTarget ? ptyTarget.key : "";
+      if (ptyRetryActive(key) && ptyScheduleRetry(seq, home, key)) return;
+      ptyFallback(seq, home, tk.message || tr("终端连接失败，已切回原始屏幕"));
+    }
+    return;
+  }
       const cols = ptyClampCols(ptyTerm ? ptyTerm.cols : 100);
       const rows = ptyClampRows(ptyTerm ? ptyTerm.rows : 30);
       ptyOpenWs(seq, t.project, t.name, home, tk.ticket, cols, rows, true);
@@ -2699,16 +2746,26 @@ function riskLabel(k) {
 function sidebarShouldCollapse(width, manual, current) {
   return manual ? !!current : Number(width) < 900;
 }
+function pendingRedCountFor(projectName, fallback) {
+  if (typeof PENDING_CENTER !== "undefined" && PENDING_CENTER && PENDING_CENTER.loaded &&
+      Array.isArray(PENDING_CENTER.pending)) {
+    const name = String(projectName == null ? "" : projectName);
+    return PENDING_CENTER.pending.filter(it => it &&
+      (it.category === "ask" || it.category === "review") &&
+      String(it.project || "") === name).length;
+  }
+  return Number(fallback || 0);
+}
 function sidebarDot(p, deliverd = true) {
   if (!p) return "gray";
-  if (Number(p.pending || 0) > 0) return "red";             // 红色只留给“等你确认”
+  if (sidebarPending(p) > 0) return "red";                  // 红点只留给“需要人确认/验收”
   const sts = p.statuses || [];
   if (sts.some(s => s === "ask" || s === "menu")) return "red";
   if (sts.some(s => s === "quota" || s === "needs_login")) return "warn";  // 额度用完/需要登录：橙色
   if (sts.some(s => s === "busy")) return "green";
   return "gray";
 }
-function sidebarPending(p) { return Number(p && p.pending || 0); }
+function sidebarPending(p) { return pendingRedCountFor(p && p.name, p && p.pending); }
 function sidebarArchived(list, open) { return open ? (list || []) : []; }
 function agentDot(a) {
   const st = (a && typeof a === "object") ? a.st : a;
@@ -3283,14 +3340,14 @@ function projectCounts(projects) {
   const list = projects || [];
   return {
     all: list.length,
-    waiting: list.filter(p => Number(p && p.pending || 0) > 0).length,
+    waiting: list.filter(p => sidebarPending(p) > 0).length,
     quota: list.filter(p => Number(p && p.quota || 0) > 0 || ((p && p.statuses) || []).includes("quota")).length,
     running: list.filter(projectRunning).length,
   };
 }
 function projectMatchesFilter(p, f) {
   if (!f || f === "all") return true;
-  if (f === "waiting") return Number(p && p.pending || 0) > 0;
+  if (f === "waiting") return sidebarPending(p) > 0;
   if (f === "quota") return Number(p && p.quota || 0) > 0 || ((p && p.statuses) || []).includes("quota");
   if (f === "running") return projectRunning(p);
   return true;
@@ -7795,6 +7852,7 @@ function pcMarkPendingRequestFailed(status) {
   pendingRequestError = status ? String(status) : "offline";
   const err = status ? "HTTP " + status : "";
   PENDING_CENTER.stale = true;
+  PENDING_CENTER.loaded = true;
   PENDING_CENTER.sources = Object.assign({}, PENDING_CENTER.sources || {}, {
     request: {ok: false, stale: true, error: err}
   });
@@ -7809,6 +7867,7 @@ function pcMarkPendingRequestFailed(status) {
   const oldItems = Array.isArray(window._pendingItems) ? window._pendingItems.map(mark) : [];
   window._pendingItems = oldItems;
   updatePendingBadges();
+  if (typeof SIDEBAR !== "undefined" && SIDEBAR) renderSidebar();
   if (oldItems.length) renderPending(oldItems);
   if (pcOpen) renderPendingCenter();
 }
@@ -7950,7 +8009,7 @@ async function pendingAct(i, kind) {
 // ---------- v2.0.0 B5 统一待处理中心 ----------
 const PC_CATS = ["ask", "review", "blocked", "quota", "failed"];
 let PENDING_CENTER = {pending: [], counts: {ask: 0, review: 0, blocked: 0, quota: 0, failed: 0, all: 0, total: 0},
-  projects: [], reports: [], sources: {}, stale: false, history: []};
+  projects: [], reports: [], sources: {}, stale: false, history: [], loaded: false};
 let pcOpen = false, pcTab = "pending", pcProject = "all", pcKind = "all", pcDetailKey = "", pcBusy = {};
 let pcScrollPos = {};
 let homePendingTabCur = "pending";
@@ -8041,13 +8100,19 @@ function applyPendingCenter(data, asks, menus) {
   const stale = !!(data && data.stale) || Object.keys(sources).some(k => sources[k] && sources[k].ok === false);
   PENDING_CENTER = {pending: rows, counts, projects, reports, sources, stale,
     history: Array.isArray(data && data.history) ? data.history : [],
-    report_count: reports.length};
+    report_count: reports.length, loaded: true};
   if (pcProject !== "all" && !projects.some(p => String(p.name) === String(pcProject))) pcProject = "all";
   updatePendingBadges();
+  if (typeof SIDEBAR !== "undefined" && SIDEBAR) renderSidebar();
   if (pcOpen) renderPendingCenter();
 }
+function pendingRedCount() {
+  const c = PENDING_CENTER.counts || {};
+  if (c.ask !== undefined || c.review !== undefined) return Number(c.ask || 0) + Number(c.review || 0);
+  return (PENDING_CENTER.pending || []).filter(it => it && (it.category === "ask" || it.category === "review")).length;
+}
 function updatePendingBadges() {
-  const n = Number((PENDING_CENTER.counts || {}).total || PENDING_CENTER.pending.length || 0);
+  const n = pendingRedCount();
   for (const id of ["pendingCenterCount", "sbPendingCenterCount"]) {
     const el = $(id); if (!el) continue;
     el.textContent = n ? String(n) : "";
@@ -10314,7 +10379,7 @@ for (const id of ["pendingBox","banner","hqBanner"]) {
       if (pre.dataset.folded || !pre.clientHeight) continue;
       const css = getComputedStyle(pre);
       const lineH = parseFloat(css.lineHeight) || 18;
-      const maxH = lineH * 6 + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
+      const maxH = lineH * 8 + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
       if (pre.scrollHeight <= maxH + 1) continue;
       const hiddenLines = Math.max(1, Math.round((pre.scrollHeight - maxH) / lineH));
       pre.dataset.folded = "1";
