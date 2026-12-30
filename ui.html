@@ -812,6 +812,87 @@
   body.view-term #keys span { font-size:12px; }
   body.view-term #keysMore { gap:4px; }
   body.view-term #statusbar:not(.claude-style) { display:none !important; }
+
+  /* v2.2.0 B3 三栏工作台：右侧可收起检查器（任务 / 文件 / 差异快照） */
+  body { --wb-w: 340px; }
+  body.wb-open { grid-template-columns: var(--sidebar-w) minmax(0,1fr) var(--wb-w); }
+  #wbInspectorBtn.on { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border-color: var(--accent); color: var(--text); }
+  #wbInspector { grid-column: 3; grid-row: 3; min-width: 0; min-height: 0; display: none; flex-direction: column;
+                 background: var(--panel); border-left: 1px solid var(--line); overflow: hidden; }
+  body.wb-open #wbInspector { display: flex; }
+  .wb-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); flex: none; min-width: 0; }
+  .wb-tabs { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; padding: 2px;
+             background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+  .wbtab { flex: 1 1 0; min-width: 0; padding: 4px 6px; border: 1px solid transparent; border-radius: 6px;
+           background: transparent; color: var(--muted); font-size: 12px; line-height: 1.35; white-space: nowrap; }
+  .wbtab:hover { color: var(--text); background: var(--surface-hover); }
+  .wbtab.on { color: var(--text); background: var(--panel); border-color: var(--line); font-weight: 600; }
+  .wb-count, .wb-badge { display: inline-block; min-width: 16px; padding: 0 5px; border-radius: 999px;
+             border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+             font-size: 10px; line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+  .wb-close { flex: none; padding: 2px 7px; font-size: 12px; border: 1px solid var(--line); border-radius: 6px;
+              background: var(--panel); color: var(--muted); }
+  .wb-close:hover { color: var(--text); background: var(--surface-hover); }
+  .wb-body { flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 8px; }
+  .wb-sec-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 6px;
+                 color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; }
+  .wb-empty { color: var(--muted); font-size: 12px; padding: 8px 4px; white-space: pre-wrap; }
+  .wb-error { color: var(--quota); font-size: 12px; padding: 8px; border: 1px solid color-mix(in srgb, var(--quota) 40%, var(--line));
+              border-radius: 8px; background: color-mix(in srgb, var(--quota) 10%, var(--panel)); white-space: pre-wrap; word-break: break-word; }
+  .wb-task { display: block; width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 8px;
+             background: var(--bg); color: var(--text); padding: 8px 9px; margin: 0 0 6px; cursor: pointer; }
+  .wb-task:hover { border-color: var(--accent); }
+  .wb-task.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+  .wb-task-head { display: flex; align-items: center; gap: 5px; min-width: 0; flex-wrap: wrap; }
+  .wb-tid { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .wb-round { margin-left: auto; font-size: 10px; color: var(--muted); white-space: nowrap; }
+  .wb-task-title { font-size: 12.5px; font-weight: 600; line-height: 1.4; margin-top: 4px; word-break: break-word; }
+  .wb-task-meta { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; color: var(--muted); min-width: 0; }
+  .wb-task-meta > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
+  .wb-link { flex: none; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--accent);
+             font-size: 11px; padding: 1px 7px; line-height: 1.45; white-space: nowrap; }
+  .wb-link:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+  .wb-file { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; border: 1px solid transparent;
+             border-radius: 6px; background: transparent; color: var(--text); padding: 4px 6px; font: 12px/1.4 var(--mono); }
+  .wb-file:hover { background: var(--surface-hover); }
+  .wb-file.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+  .wb-fstat { flex: none; width: 14px; text-align: center; font-weight: 700; font-size: 10.5px; color: var(--muted); }
+  .wb-fstat.A { color: var(--idle); }
+  .wb-fstat.D { color: var(--quota); }
+  .wb-fstat.M { color: var(--ask); }
+  .wb-fpath { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wb-fchange { flex: none; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .wb-diff-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted);
+                  padding: 6px 8px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .wb-diff-head .wb-diff-meta { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wb-diff-box { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); margin-bottom: 8px; }
+  .wb-diff-file { display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--panel);
+                  border-bottom: 1px solid var(--line); font: 600 11.5px/1.45 var(--mono); color: var(--text); word-break: break-all; }
+  .wb-diff-file .wb-fchange { margin-left: auto; }
+  .wb-dline { display: grid; grid-template-columns: 34px 18px minmax(0, 1fr); padding: 0 6px; font: 11.5px/1.55 var(--mono); }
+  .wb-dline.add { background: color-mix(in srgb, var(--idle) 16%, transparent); }
+  .wb-dline.del { background: color-mix(in srgb, var(--quota) 14%, transparent); }
+  .wb-dline .wb-ln { color: var(--muted); text-align: right; padding-right: 6px; user-select: none; font-variant-numeric: tabular-nums; }
+  .wb-dline .wb-sg { color: var(--muted); text-align: center; user-select: none; }
+  .wb-dline.add .wb-sg, .wb-dline.add .wb-ln { color: var(--idle); }
+  .wb-dline.del .wb-sg, .wb-dline.del .wb-ln { color: var(--quota); }
+  .wb-dline .wb-tx { white-space: pre-wrap; word-break: break-word; min-width: 0; }
+  .wb-hunk { padding: 1px 8px; color: var(--muted); background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+             font: 11px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; }
+  .wb-meta { padding: 1px 8px; color: var(--muted); font: 10.5px/1.45 var(--mono); white-space: pre-wrap; word-break: break-all; }
+  .wb-selected-file { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font: 11px/1.4 var(--mono); color: var(--muted); }
+  .wb-selected-file span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #wbBackdrop { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.3); z-index: 44; }
+  @media (min-width: 1440px) { body { --wb-w: 380px; } }
+  @media (max-width: 1320px) { body { --wb-w: 310px; } }
+  /* <=1060px 窄屏：检查器改为覆盖抽屉，主栏保持单滚动区与底部输入框布局 */
+  @media (max-width: 1060px) {
+    body.wb-open { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
+    body.wb-open #wbInspector { display: flex; position: fixed; top: 0; right: 0; bottom: 0; z-index: 45;
+                                width: min(360px, 90vw); max-width: 100vw; border-left: 1px solid var(--line);
+                                box-shadow: var(--shadow); }
+    body.wb-open #wbBackdrop { display: block; }
+  }
 </style>
 </head>
 <body>
@@ -825,6 +906,7 @@
   <div id="vendorBar" class="vbar" style="display:none"></div>
   <button id="taskSummary" hidden aria-haspopup="dialog" onclick="$('tasks').showModal()">任务板</button>
   <button id="pendingCenterBtn" class="pendbtn" aria-haspopup="dialog" aria-expanded="false" onclick="togglePendingCenter(event)" title="待处理"><span>待处理</span><span id="pendingCenterCount" class="pcbadge" style="display:none"></span></button>
+  <button id="wbInspectorBtn" type="button" aria-controls="wbInspector" aria-expanded="false" onclick="toggleWorkbenchInspector()" title="检查器（⌘I）">检查器</button>
   <button class="primary" onclick="openTask()">＋ 新任务</button>
   <button onclick="openAgent()">＋ 新会话</button>
   <span class="sp"></span>
@@ -1044,6 +1126,18 @@
   </dialog>
 </main>
 
+<aside id="wbInspector" aria-label="检查器" aria-hidden="true">
+  <div class="wb-head">
+    <div class="wb-tabs insp-tabs" role="tablist" aria-label="检查器">
+      <button type="button" class="wbtab itab on" data-wbtab="tasks" data-tab="tasks" role="tab" aria-selected="true" onclick="wbSetTab('tasks')">任务 <span class="wb-count num" id="wbTaskCount">0</span></button>
+      <button type="button" class="wbtab itab" data-wbtab="files" data-tab="files" role="tab" aria-selected="false" onclick="wbSetTab('files')">文件</button>
+      <button type="button" class="wbtab itab" data-wbtab="diff" data-tab="diff" role="tab" aria-selected="false" onclick="wbSetTab('diff')">差异</button>
+    </div>
+    <button type="button" id="wbCloseBtn" class="wb-close" onclick="toggleWorkbenchInspector(false)" title="收起检查器" aria-label="收起检查器">✕</button>
+  </div>
+  <div id="wbInspectorBody" class="wb-body rail-scroll scroll" role="tabpanel"></div>
+</aside>
+<div id="wbBackdrop" onclick="toggleWorkbenchInspector(false)" aria-hidden="true"></div>
 
 <dialog id="dAgent">
   <h3>新建会话</h3>
@@ -5378,6 +5472,7 @@ function drawBoard() {
       ${showDone ? ts.map(card).join("") : ""}</div>`;
     return `<div class="col"><h3>${esc(c)} <span>${ts.length}</span></h3>${ts.map(card).join("")}</div>`;
   }).join("");
+  if (typeof wbRender === "function") wbRender();
 }
 const card = t => `<div class="card" draggable="true" ondragstart="event.dataTransfer.setData('text','${t.id}')" onclick="openCard(${t.id})">
   #${t.id} ${escRaw(t.title)}<div class="o">${esc(t.owner_label || dispOwner(t.owner, S.agents))}</div></div>`;
@@ -5672,6 +5767,9 @@ document.addEventListener("keydown", e => {
   const menuOpen = (sm && sm.style.display !== "none") || (am && am.style.display !== "none");
   if (menuOpen) { closeProjectMenu(); closeAgentMenu(); return; }
   if ($("drawer") && $("drawer").classList.contains("open")) closeDrawer();
+  if (typeof wbOpen !== "undefined" && wbOpen && typeof toggleWorkbenchInspector === "function") {
+    toggleWorkbenchInspector(false);
+  }
 });
 // ---------- 会话标签条 + 显示名（不改英文名） ----------
 function drawTabs() {
@@ -8255,6 +8353,7 @@ function resetProjectUI() {
   curCard = null;
   const askBar = $("termAskBar"); if (askBar) askBar.style.display = "none";
   closeSplitPane();
+  if (typeof wbResetForProject === "function") wbResetForProject();
   resetItermHint();
   const tabs = $("tabs"); if (tabs) { tabs.innerHTML = ""; tabs.classList.remove("on"); }
   const ahead = $("ahead"); if (ahead) ahead.innerHTML = "";
@@ -9700,6 +9799,7 @@ async function refreshHqState() {
   if (HQ_STATE && HQ_STATE.user_unread !== undefined) setUserUnread(HQ_STATE.user_unread);
   renderHqBanner();
   if (wasUnknown) drawHqScreen();  // 第一次拿到确切状态：立刻从“正在读取”换成真实画面/启动按钮
+  if (typeof wbRender === "function") wbRender();
 }
 function askTarget() {
   const a = HOME_VIEW ? (!chiefPaused() ? (HQ_STATE && HQ_STATE.agents || []).find(x => x.boss) : null)
@@ -10418,7 +10518,10 @@ function toggleSplitPane(force) {
   if (!want) { closeSplitPane(); return; }
   if (HOME_VIEW) return;
   const wasOn = splitOn;
-  if (!wasOn) splitProject = CUR_PROJECT || (S && S.project) || "";
+  if (!wasOn) {
+    if (typeof wbOpen !== "undefined" && wbOpen && typeof toggleWorkbenchInspector === "function") toggleWorkbenchInspector(false);
+    splitProject = CUR_PROJECT || (S && S.project) || "";
+  }
   splitOn = true;
   document.body.classList.add("split-on");
   const pane = $("splitPane"); if (pane) { pane.style.display = "flex"; pane.style.flexBasis = (Number(splitPct) || 50) + "%"; }
@@ -10628,6 +10731,302 @@ async function pollHiddenAskNotifications() {
   finally { hiddenAskBusy = false; }
 }
 // ---------- v1.6.0 全局命令面板（Cmd+K / Ctrl+K）+ Cmd+1..9 切标签 ----------
+// ---------- v2.2.0 B3 三栏工作台：右侧可收起检查器（任务 / 文件 / 差异快照） ----------
+let wbOpen = false, wbTab = "tasks", wbSelectedTaskId = null, wbSelectedFile = "";
+let wbDiffCache = null, wbDiffLoading = false, wbDiffLoadKey = "", wbDiffError = "", wbDiffFailedKey = "";
+let wbDiffSeq = 0, wbDiffPromise = null;
+
+function wbIsNarrow() {
+  return typeof window !== "undefined" && Number(window.innerWidth || 0) <= 1060;
+}
+function wbProject() {
+  if (HOME_VIEW) return String((META && META.project) || "hq");
+  return String((S && S.project != null ? S.project : (CUR_PROJECT || "")) || "");
+}
+function wbTasks() {
+  if (HOME_VIEW) return Array.isArray(HQ_STATE && HQ_STATE.tasks) ? HQ_STATE.tasks : [];
+  return Array.isArray(S && S.tasks) ? S.tasks : [];
+}
+function wbFindTask(id) {
+  if (id === null || id === undefined) return null;
+  return wbTasks().find(t => t && String(t.id) === String(id)) || null;
+}
+function wbTaskHasSnapshot(t) {
+  return !!(t && (t.delivery_snapshot || t.delivery_round || t.snapshot_gen || t.done_ts ||
+                  t.status === "完成" || t.status === "Done"));
+}
+function wbTaskGen(t) {
+  return t ? pcTaskCurrentRound(t) : 0;
+}
+function wbEnsureSelectedTask() {
+  const tasks = wbTasks();
+  if (!tasks.length) { wbSelectedTaskId = null; wbSelectedFile = ""; return null; }
+  let t = wbSelectedTaskId != null ? wbFindTask(wbSelectedTaskId) : null;
+  if (!t) {
+    const rev = tasks.slice().reverse();
+    t = rev.find(x => wbTaskHasSnapshot(x)) || tasks[tasks.length - 1] || null;
+    wbSelectedTaskId = t ? String(t.id) : null;
+    wbSelectedFile = "";
+  }
+  return t;
+}
+function wbDiffKey(t) {
+  return [wbProject(), t && t.id != null ? String(t.id) : "", wbTaskHasSnapshot(t) ? "snap" : "live",
+          wbTaskGen(t)].join("|");
+}
+function wbSyncInspectorUI() {
+  const panel = $("wbInspector");
+  if (panel) panel.setAttribute("aria-hidden", wbOpen ? "false" : "true");
+  const btn = $("wbInspectorBtn");
+  if (btn) {
+    btn.setAttribute("aria-expanded", wbOpen ? "true" : "false");
+    btn.classList.toggle("on", wbOpen);
+  }
+  document.querySelectorAll("#wbInspector .wbtab").forEach(b => {
+    const on = b.dataset.wbtab === wbTab;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+}
+function wbSetTab(tab) {
+  if (!["tasks", "files", "diff"].includes(tab)) return;
+  const changed = wbTab !== tab;
+  wbTab = tab;
+  wbSyncInspectorUI();
+  if (!wbOpen) { toggleWorkbenchInspector(true); return; }
+  const body = $("wbInspectorBody");
+  if (changed && body) body.scrollTop = 0;
+  wbRender();
+  if (wbTab !== "tasks") wbEnsureDiff();
+}
+function toggleWorkbenchInspector(force) {
+  const want = force === undefined ? !wbOpen : !!force;
+  if (want === wbOpen) { wbSyncInspectorUI(); return wbOpen; }
+  if (want && typeof splitOn !== "undefined" && splitOn && typeof closeSplitPane === "function") closeSplitPane();
+  wbOpen = want;
+  document.body.classList.toggle("wb-open", wbOpen);
+  wbSyncInspectorUI();
+  if (wbOpen) {
+    wbEnsureSelectedTask();
+    wbRender();
+    if (wbTab !== "tasks") wbEnsureDiff();
+  }
+  return wbOpen;
+}
+function wbResetForProject() {
+  wbDiffSeq++;
+  wbDiffCache = null; wbDiffLoading = false; wbDiffLoadKey = ""; wbDiffError = "";
+  wbDiffFailedKey = ""; wbDiffPromise = null;
+  wbSelectedTaskId = null; wbSelectedFile = "";
+  if (wbOpen) {
+    const body = $("wbInspectorBody");
+    if (body) body.innerHTML = `<div class="wb-empty">${esc(tr("加载中…"))}</div>`;
+  }
+}
+function wbRetryDiff() {
+  wbDiffFailedKey = ""; wbDiffError = ""; wbDiffCache = null;
+  wbEnsureDiff(true);
+}
+function wbEnsureDiff(force) {
+  const t = wbEnsureSelectedTask();
+  if (!t) {
+    wbDiffSeq++; wbDiffLoading = false; wbDiffLoadKey = ""; wbDiffError = "";
+    wbDiffCache = null; wbDiffFailedKey = ""; wbDiffPromise = null;
+    return Promise.resolve(null);
+  }
+  const key = wbDiffKey(t);
+  if (wbDiffLoading && wbDiffLoadKey === key && wbDiffPromise) return wbDiffPromise;
+  if (!force) {
+    if (wbDiffCache && wbDiffCache.key === key) return Promise.resolve(wbDiffCache.data);
+    if (wbDiffFailedKey === key) return Promise.resolve(null);
+  }
+  const seq = ++wbDiffSeq, project = wbProject(), taskId = String(t.id);
+  const snapOnly = wbTaskHasSnapshot(t), gen = wbTaskGen(t);
+  let url = "/api/task_diff?id=" + encodeURIComponent(taskId);
+  if (snapOnly) url += "&snapshot_only=1&gen=" + encodeURIComponent(gen);
+  wbDiffLoading = true; wbDiffLoadKey = key; wbDiffError = ""; wbDiffFailedKey = "";
+  if (wbOpen) wbRender();
+  const p = fetchJSON(url).then(res => {
+    if (seq !== wbDiffSeq || wbProject() !== project || String(wbSelectedTaskId || "") !== taskId) return null;
+    wbDiffLoading = false; wbDiffLoadKey = ""; wbDiffPromise = null;
+    if (!res || !res.ok || !res.data) {
+      wbDiffError = tr("读取差异失败"); wbDiffFailedKey = key; wbDiffCache = null;
+    } else {
+      wbDiffCache = {key, project, taskId, gen, snapshotOnly: snapOnly, data: res.data};
+      wbDiffError = ""; wbDiffFailedKey = "";
+    }
+    if (wbOpen) wbRender();
+    return res && res.data;
+  }).catch(() => {
+    if (seq !== wbDiffSeq) return null;
+    wbDiffLoading = false; wbDiffLoadKey = ""; wbDiffPromise = null;
+    wbDiffError = tr("读取差异失败"); wbDiffFailedKey = key; wbDiffCache = null;
+    if (wbOpen) wbRender();
+    return null;
+  });
+  wbDiffPromise = p;
+  return p;
+}
+function wbSelectTask(id) {
+  const t = wbFindTask(id);
+  if (!t) return;
+  wbSelectedTaskId = String(t.id);
+  wbSelectedFile = "";
+  wbTab = "diff";
+  wbSyncInspectorUI();
+  const body = $("wbInspectorBody");
+  if (body) body.scrollTop = 0;
+  if (!wbOpen) { toggleWorkbenchInspector(true); return; }
+  wbRender();
+  wbEnsureDiff(true);
+}
+function wbSelectFile(path) {
+  wbSelectedFile = String(path || "");
+  wbTab = "diff";
+  wbSyncInspectorUI();
+  const body = $("wbInspectorBody");
+  if (body) body.scrollTop = 0;
+  wbRender();
+  wbEnsureDiff();
+}
+function wbClearFile() {
+  wbSelectedFile = ""; wbRender();
+}
+function wbOpenTaskDrawer(id) {
+  const t = wbFindTask(id);
+  if (!t) { toast(tr("对象已失效，请刷新")); return; }
+  if (HOME_VIEW) { toast(tr("对象已失效，请刷新")); return; }
+  if (wbIsNarrow()) toggleWorkbenchInspector(false);
+  const opts = {project: CUR_PROJECT, snapshotOnly: wbTaskHasSnapshot(t)};
+  if (opts.snapshotOnly) opts.gen = wbTaskGen(t);
+  openCard(t.id, opts);
+}
+function wbAgentList() {
+  return (HOME_VIEW ? (HQ_STATE && HQ_STATE.agents) : (S && S.agents)) || [];
+}
+function wbSnapshotLabel(d, t) {
+  const gen = d && d.snapshot_gen != null ? d.snapshot_gen : (t ? wbTaskGen(t) : "");
+  if (d && d.snapshot) return tr("快照 #{}", gen) + " · " + tr("已固定");
+  return tr("当前目录（实时）");
+}
+function wbParsedFiles(d) {
+  const metaMap = rvMetaFileMap((d && d.files) || [], (d && d.untracked) || []);
+  return rvParseDiff((d && d.diff) || "", metaMap, (d && d.untracked) || []);
+}
+function wbFileStat(f) {
+  if (f && f.meta && f.meta.untracked) return "A";
+  if (f && Number(f.deleted || 0) > 0 && Number(f.added || 0) === 0) return "D";
+  if (f && Number(f.added || 0) > 0 && Number(f.deleted || 0) === 0) return "A";
+  return "M";
+}
+function wbTasksHtml(tasks) {
+  if (!tasks.length) return `<div class="wb-empty">${esc(tr("暂无任务"))}</div>`;
+  const agents = wbAgentList();
+  return `<div class="wb-sec-head"><span>${esc(tr("任务"))}</span><span class="wb-count num">${tasks.length}</span></div>` +
+    tasks.map(t => {
+      const id = String(t.id);
+      const sel = wbSelectedTaskId != null && String(wbSelectedTaskId) === id;
+      const owner = t.owner_label || dispOwner(t.owner, agents);
+      const openBtn = HOME_VIEW ? "" :
+        `<button type="button" class="wb-link" data-wb-open-task="${escRaw(id)}" onclick="event.stopPropagation();wbOpenTaskDrawer(this.dataset.wbOpenTask)">${esc(tr("打开验收"))}</button>`;
+      return `<div class="wb-task tcard${sel ? " sel" : ""}" role="button" tabindex="0" data-wbtask="${escRaw(id)}" onclick="wbSelectTask(this.dataset.wbtask)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();wbSelectTask(this.dataset.wbtask);}">
+        <div class="wb-task-head tcard-head"><span class="wb-tid num">#${escRaw(id)}</span><span class="wb-badge">${esc(L(t.status || ""))}</span><span class="wb-round">${esc(tr("第 {} 轮", pcTaskCurrentRound(t)))}</span></div>
+        <div class="wb-task-title tcard-title">${escRaw(t.title || "")}</div>
+        <div class="wb-task-meta tcard-meta"><span>${esc(tr("负责："))}${escRaw(owner || "")}</span>${openBtn}</div>
+      </div>`;
+    }).join("");
+}
+function wbFilesHtml(t) {
+  if (!t) return `<div class="wb-empty">${esc(tr("暂无任务"))}</div>`;
+  if (wbDiffError) return `<div class="wb-error" role="alert">${esc(wbDiffError)} <button type="button" class="wb-link" onclick="wbRetryDiff()">${esc(tr("重试"))}</button></div>`;
+  if (wbDiffLoading || (!wbDiffCache && !wbDiffFailedKey)) return `<div class="wb-empty">${esc(tr("正在加载差异…"))}</div>`;
+  if (!wbDiffCache) return `<div class="wb-empty">${esc(tr("读取差异失败"))} <button type="button" class="wb-link" onclick="wbRetryDiff()">${esc(tr("重试"))}</button></div>`;
+  const d = wbDiffCache.data || {};
+  if (d.error) return `<div class="wb-error" role="alert">${esc(L(d.error))}</div>`;
+  const files = wbParsedFiles(d);
+  if (!files.length) return `<div class="wb-empty">${esc(tr("暂无改动文件"))}</div>`;
+  return `<div class="wb-sec-head"><span>${esc(wbSnapshotLabel(d, t))}</span><span class="wb-count num">${files.length}</span></div>` +
+    files.map(f => {
+      const stat = wbFileStat(f);
+      const sel = wbSelectedFile && String(wbSelectedFile) === String(f.path) ? " sel" : "";
+      return `<button type="button" class="wb-file file-row${sel}" data-wb-file="${escRaw(f.path)}" onclick="wbSelectFile(this.dataset.wbFile)">
+        <span class="wb-fstat fstat ${stat}">${stat}</span><span class="wb-fpath path">${escRaw(f.path)}</span>
+        <span class="wb-fchange"><span class="add">+${Number(f.added || 0)}</span> <span class="del">-${Number(f.deleted || 0)}</span></span>
+      </button>`;
+    }).join("");
+}
+function wbDiffLinesHtml(f) {
+  if (!f || !f.lines || !f.lines.length) return `<div class="wb-empty">${esc(tr("没有差异内容"))}</div>`;
+  return f.lines.map(ln => {
+    if (ln.type === "hunk") return `<div class="wb-hunk">${escRaw(ln.text || "")}</div>`;
+    if (ln.type === "meta") return `<div class="wb-meta">${escRaw(ln.content || "")}</div>`;
+    const n = ln.new != null ? ln.new : (ln.old != null ? ln.old : "");
+    const sg = ln.type === "add" ? "+" : (ln.type === "del" ? "-" : " ");
+    const cls = ln.type === "add" ? " add" : (ln.type === "del" ? " del" : "");
+    return `<div class="wb-dline dline${cls}"><span class="wb-ln ln num">${escRaw(String(n))}</span><span class="wb-sg sg">${sg}</span><span class="wb-tx tx">${escRaw(ln.content || "")}</span></div>`;
+  }).join("");
+}
+function wbDiffHtml(t) {
+  if (!t) return `<div class="wb-empty">${esc(tr("暂无任务"))}</div>`;
+  if (wbDiffError) return `<div class="wb-error" role="alert">${esc(wbDiffError)} <button type="button" class="wb-link" onclick="wbRetryDiff()">${esc(tr("重试"))}</button></div>`;
+  if (wbDiffLoading || (!wbDiffCache && !wbDiffFailedKey)) return `<div class="wb-empty">${esc(tr("正在加载差异…"))}</div>`;
+  if (!wbDiffCache) return `<div class="wb-empty">${esc(tr("读取差异失败"))} <button type="button" class="wb-link" onclick="wbRetryDiff()">${esc(tr("重试"))}</button></div>`;
+  const d = wbDiffCache.data || {};
+  if (d.error) return `<div class="wb-error" role="alert">${esc(L(d.error))}</div>`;
+  if (wbDiffCache.snapshotOnly && (d.snapshot === false || d.source === "current" || d.live === true || d.snapshot_missing === true)) {
+    return `<div class="wb-error" role="alert">${esc(tr("本轮没有保存交付快照，不能显示当前目录代替"))}</div>`;
+  }
+  const files = wbParsedFiles(d);
+  const snap = wbSnapshotLabel(d, t);
+  const openBtn = HOME_VIEW ? "" :
+    `<button type="button" class="wb-link" data-wb-open-task="${escRaw(String(t.id))}" onclick="wbOpenTaskDrawer(this.dataset.wbOpenTask)">${esc(tr("打开验收"))}</button>`;
+  let h = `<div class="wb-diff-head diff-meta"><span class="wb-diff-meta" title="${escRaw(snap)}">${escRaw(snap)}</span>${openBtn}</div>`;
+  if (wbSelectedFile) {
+    h += `<div class="wb-selected-file"><span>${escRaw(wbSelectedFile)}</span><button type="button" class="wb-link" onclick="wbClearFile()">${esc(tr("全部文件"))}</button></div>`;
+  }
+  const show = wbSelectedFile ? files.filter(f => String(f.path) === String(wbSelectedFile)) : files;
+  if (!show.length) {
+    h += `<div class="wb-empty">${esc(tr("没有差异内容"))}</div>`;
+  } else {
+    h += show.map(f => {
+      const stat = wbFileStat(f);
+      return `<div class="wb-diff-box diff-box" data-wb-diff-file="${escRaw(f.path)}">
+        <div class="wb-diff-file diff-file"><span class="wb-fstat fstat ${stat}">${stat}</span><span>${escRaw(f.path)}</span>
+          <span class="wb-fchange"><span class="add">+${Number(f.added || 0)}</span> <span class="del">-${Number(f.deleted || 0)}</span></span></div>
+        ${wbDiffLinesHtml(f)}
+      </div>`;
+    }).join("");
+  }
+  if (d.has_more || d.truncated) h += `<div class="wb-empty">${esc(diffTruncLabel(d))}</div>`;
+  return h;
+}
+function wbRender() {
+  if (!wbOpen) return;
+  const tasks = wbTasks();
+  const count = $("wbTaskCount");
+  if (count) count.textContent = String(tasks.length);
+  wbSyncInspectorUI();
+  const body = $("wbInspectorBody");
+  if (!body) return;
+  const prevTop = body.scrollTop;
+  let html = "";
+  if (wbTab === "tasks") {
+    html = wbTasksHtml(tasks);
+  } else {
+    const t = wbEnsureSelectedTask();
+    if (t) {
+      const key = wbDiffKey(t);
+      if (!(wbDiffLoading && wbDiffLoadKey === key) && !(wbDiffCache && wbDiffCache.key === key) &&
+          wbDiffFailedKey !== key && !wbDiffError) {
+        wbEnsureDiff();
+      }
+    }
+    html = wbTab === "files" ? wbFilesHtml(t) : wbDiffHtml(t);
+  }
+  if (body.innerHTML !== html) body.innerHTML = html;
+  if (prevTop) { try { body.scrollTop = prevTop; } catch (e) {} }
+}
+
 let cmdPaletteOpen = false, cmdPaletteActive = 0, cmdPaletteMatches = [];
 function cmdPaletteSessionItems() {
   const out = [], seen = new Set();
@@ -10770,6 +11169,13 @@ function closeCmdPalette() {
 })();
 document.addEventListener("keydown", e => {
   if (e.keyCode === 229 || e.isComposing) return;
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && String(e.key || "").toLowerCase() === "i") {
+    const otherWbDialog = [...document.querySelectorAll("dialog[open]")].some(d => d.id !== "cmdPalette");
+    if (otherWbDialog || cmdPaletteOpen) return;
+    e.preventDefault(); e.stopPropagation();
+    toggleWorkbenchInspector();
+    return;
+  }
   const mac = platformIsMac(PLATFORM);
   const mod = mac ? (e.metaKey && !e.ctrlKey && !e.altKey) : (e.ctrlKey && !e.metaKey && !e.altKey);
   if (!mod) return;

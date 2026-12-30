@@ -1711,5 +1711,17 @@
   "没有这条批注": "Commentaire introuvable",
   "批注代次超过当前交付，请刷新": "La génération du commentaire est plus récente que la livraison actuelle ; actualisez",
   "批注已变更或被删除，请刷新": "Des commentaires ont été modifiés ou supprimés ; actualisez",
-  "写入批注失败：{}": "Échec d’écriture du commentaire : {}"
+  "写入批注失败：{}": "Échec d’écriture du commentaire : {}",
+  "读取差异失败": "Échec de lecture du diff",
+  "快照 #{}": "Instantané #{}",
+  "已固定": "figé",
+  "暂无任务": "Aucune tâche",
+  "任务": "Tâches",
+  "打开验收": "Ouvrir la revue",
+  "正在加载差异…": "Chargement du diff…",
+  "暂无改动文件": "Aucun fichier modifié",
+  "检查器": "Inspecteur",
+  "差异": "Diff",
+  "检查器（⌘I）": "Inspecteur (⌘I)",
+  "收起检查器": "Réduire l’inspecteur"
 }

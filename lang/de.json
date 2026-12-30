@@ -1711,5 +1711,17 @@
   "没有这条批注": "Kommentar nicht gefunden",
   "批注代次超过当前交付，请刷新": "Kommentargeneration ist neuer als die aktuelle Lieferung; bitte aktualisieren",
   "批注已变更或被删除，请刷新": "Kommentare wurden geändert oder gelöscht; bitte aktualisieren",
-  "写入批注失败：{}": "Kommentar konnte nicht geschrieben werden: {}"
+  "写入批注失败：{}": "Kommentar konnte nicht geschrieben werden: {}",
+  "读取差异失败": "Diff konnte nicht gelesen werden",
+  "快照 #{}": "Snapshot #{}",
+  "已固定": "fixiert",
+  "暂无任务": "Keine Aufgaben",
+  "任务": "Aufgaben",
+  "打开验收": "Prüfung öffnen",
+  "正在加载差异…": "Diff wird geladen…",
+  "暂无改动文件": "Keine geänderten Dateien",
+  "检查器": "Inspektor",
+  "差异": "Diff",
+  "检查器（⌘I）": "Inspektor (⌘I)",
+  "收起检查器": "Inspektor einklappen"
 }
