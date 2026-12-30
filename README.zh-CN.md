@@ -50,7 +50,7 @@ sh bootstrap.sh
 
 ### Mac
 
-想用轻量桌面外壳？从 [GitHub Releases](https://github.com/quarkcreate/thub/releases/latest) 下载 macOS `.dmg`，打开后把 **THub** 拖进“应用程序”即可。它只是约 13 MB 的 Tauri v2 外壳，复用系统自带 WKWebView（不是 Electron，也不自带浏览器），本身不跑服务：需先用下方一条命令安装后台面板并启动（`hub ui`，或安装脚本注册的后台面板服务），再打开 THub。
+想用轻量桌面外壳？从 [GitHub Releases](https://github.com/quarkcreate/thub/releases/latest) 下载 macOS `.dmg`，打开后把 **THub** 拖进“应用程序”即可。它只是约 13 MB 的 Tauri v2 外壳，复用系统自带 WKWebView（不是 Electron，也不自带浏览器），本身不跑服务：需先用下方一条命令安装后台面板并启动（`hub ui`，或安装脚本注册的后台面板服务），再打开 THub。桌面壳会自动读取 `~/tmuxhub/.ui_port` 的面板端口（兼容 `~/agenthub/.ui_port`；文件缺失或损坏时回退 8766）。
 
 或者用命令行安装后台面板：
 
@@ -199,7 +199,7 @@ hub migrate-home              # 真正搬
 
 ## 排错
 
-- **打不开面板**：运行 `hub doctor`；端口记在 `~/tmuxhub/.ui_port`，默认 8765。
+- **打不开面板**：运行 `hub doctor`；端口记在 `~/tmuxhub/.ui_port`，面板安装脚本/`hub ui` 默认 8765；桌面壳读取同一份 `.ui_port`（也兼容 `~/agenthub/.ui_port`），只有文件缺失或损坏时才回退 8766。
 - **消息一直“已排队”**：先看对方是不是没启动。面板顶部如果出现「消息送不出去，点这里恢复」，点一下。对方在忙时，消息会等它空闲再送。
 - **新目录弹“是否信任”**：这是 Claude Code 的安全提示，在面板上点「信任此文件夹」。
 - **Mac 外接盘读不了**：系统设置 → 隐私与安全 → 完全磁盘访问，给终端和 python 授权，或把目录换到本机。

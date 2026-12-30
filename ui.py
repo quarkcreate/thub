@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """hub 图形界面：本机网页 http://127.0.0.1:8765
 只监听本机；所有操作都转给 hub 命令或 tmux，和终端里用的是同一批会话。"""
-import atexit, fcntl, importlib.util, json, os, re, secrets, shutil, signal, stat, subprocess, sys, tempfile, threading, time, unicodedata, urllib.request
+import atexit, fcntl, hashlib, importlib.util, json, os, re, secrets, shutil, signal, stat, subprocess, sys, tempfile, threading, time, unicodedata, urllib.request
 from contextlib import contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -1597,7 +1597,42 @@ def browse_dirs(path=None):
     return {"path": str(p), "parent": parent, "dirs": dirs}
 
 
-def task_diff(tid, offset=0, limit=None, gen=None):
+def task_diff(tid, offset=0, limit=None, gen=None, snapshot_only=False):
+    gen_i = None
+    if gen not in (None, ""):
+        try:
+            gen_i = int(gen)
+            if gen_i <= 0:
+                gen_i = None
+        except (TypeError, ValueError):
+            gen_i = None
+
+    def missing(err):
+        return {"cwd": "", "start_head": "", "done_head": "", "summary": "", "diff": "",
+                "files": [], "untracked": [], "snapshot": True, "source": "snapshot",
+                "snapshot_missing": True, "error": err, "notice": "",
+                "has_more": False, "next_offset": None, "diff_total_chars": 0,
+                "diff_offset": 0, "diff_truncated": False, "truncated": False,
+                "snapshot_gen": gen_i}
+
+    if snapshot_only:
+        if gen_i is None:
+            return missing(_t("缺少快照代次"))
+        t = _task(str(tid).lstrip("#"))
+        if not t:
+            return missing(_t("出错：没有任务 #{}", tid))
+        meta = t.get("delivery_snapshot")
+        if not isinstance(meta, dict):
+            return missing(_t("本轮没有保存交付快照，不能显示当前目录代替"))
+        try:
+            meta_gen = int(meta.get("gen") or 0)
+        except (TypeError, ValueError):
+            meta_gen = 0
+        if meta_gen != gen_i:
+            return missing(_t("快照文件已更新，请重新加载差异"))
+        if meta.get("mode") == "error":
+            return missing(str(meta.get("error") or _t("任务交付快照文件缺失或损坏，无法读取固定差异")))
+
     args = [HUB, "task", "diff", str(tid)]
     try:
         off_i = int(offset or 0)
@@ -1607,17 +1642,26 @@ def task_diff(tid, offset=0, limit=None, gen=None):
             lim_i = int(limit)
             if lim_i > 0:
                 args += ["--limit", str(lim_i)]
-        if gen not in (None, ""):
-            gen_i = int(gen)
-            if gen_i > 0:
-                args += ["--gen", str(gen_i)]
+        if gen_i is not None:
+            args += ["--gen", str(gen_i)]
     except (TypeError, ValueError):
         pass
     out = sh(*args, timeout=30).strip()
     try:
-        return json.loads(out)
+        d = json.loads(out)
     except ValueError:
         return {"error": out or _t("无法计算 diff")}
+    if snapshot_only and isinstance(d, dict) and (
+            d.get("snapshot_missing") or d.get("snapshot") is False
+            or d.get("source") == "current" or d.get("live")):
+        if not d.get("error"):
+            d["error"] = _t("本轮没有保存交付快照，不能显示当前目录代替")
+        d.update({"diff": "", "files": [], "untracked": [], "summary": "",
+                  "has_more": False, "next_offset": None, "diff_total_chars": 0,
+                  "diff_offset": 0, "diff_truncated": False, "truncated": False,
+                  "snapshot_missing": True, "snapshot": True, "source": "snapshot",
+                  "notice": ""})
+    return d
 
 
 _key_cache = {}
@@ -2089,6 +2133,7 @@ def raw_ask_payload(name):
 
 _PENDING_CACHE = {"ts": 0.0, "items": [], "menus": [], "ver": 0}
 _LAST_MENUS = []  # 上一次扫描时停在菜单上的会话：不算待确认，只给大总管页那一行用
+_PENDING_SCAN_ERRORS = []  # 本次 ask-info 扫描里的超时/失败；聚合层据此标明来源过期
 
 
 def invalidate_pending_cache():
@@ -2096,6 +2141,10 @@ def invalidate_pending_cache():
     with _PENDING_LOCK:
         _PENDING_CACHE["ts"] = 0.0
         _PENDING_CACHE["ver"] = int(_PENDING_CACHE.get("ver") or 0) + 1
+    try:
+        invalidate_pending_center_cache()
+    except NameError:
+        pass
 
 
 def pending_cached(ttl=2.0):
@@ -2124,6 +2173,8 @@ def pending_cached(ttl=2.0):
 def pending_items():
     """所有项目的待确认项（以屏幕为准）；risk 复用 ask-info 规则判断。
     认不出选项的确认框（只有“回车确认”页脚、没有识别的选项）也要列出来，但不给允许只给拒绝。"""
+    global _PENDING_SCAN_ERRORS
+    _PENDING_SCAN_ERRORS = []
     out = []
     menus = []
     names = list(projects.active().keys()) if MULTI else [None]
@@ -2160,7 +2211,8 @@ def pending_items():
                 else:
                     try:
                         info = hubi18n.loads(sh(HUB, "ask-info", n, timeout=15))
-                    except Exception:
+                    except Exception as e:
+                        _PENDING_SCAN_ERRORS.append(f"{n}: {str(e)[:120]}")
                         continue
                     if info.get("action") == "none":
                         continue
@@ -2194,6 +2246,1152 @@ def pending_items():
                 out.append(item)
     _LAST_MENUS[:] = menus
     return out
+
+
+# ---------- v2.0.0 B5 统一待处理中心（只读聚合读取层） ----------
+_PENDING_CENTER_LOCK = threading.RLock()
+_PENDING_CENTER_SCAN_LOCK = threading.Lock()
+_PENDING_CENTER_CACHE = {"ts": 0.0, "data": None, "ver": 0}
+_PENDING_CENTER_STATE = {
+    "ask": {},          # (project, session_instance, ask_sig) -> {first_seen, occ, seen_ts}
+    "ask_occ": 0,
+    "blocked": {},      # (project, task_id) -> first_seen (本次进入阻塞)
+    "history": [],      # 已解决的失败历史（内存；人工结案另存 state/pending_center.json）
+}
+
+
+def _pc_parse_ts(value):
+    if isinstance(value, bool) or value is None:
+        return 0.0
+    if isinstance(value, (int, float)):
+        v = float(value)
+        if not v:
+            return 0.0
+        if v > 1e12:
+            v /= 1000.0
+        return v
+    s = str(value or "").strip()
+    if not s:
+        return 0.0
+    try:
+        v = float(s)
+        if v > 1e12:
+            v /= 1000.0
+        return v if v else 0.0
+    except ValueError:
+        pass
+    try:
+        t = s[:19].replace("T", " ")
+        return time.mktime(time.strptime(t, "%Y-%m-%d %H:%M:%S"))
+    except (ValueError, OverflowError):
+        return 0.0
+
+
+def _pc_iso(ts):
+    try:
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(float(ts or 0)))
+    except (ValueError, OverflowError, OSError):
+        return ""
+
+
+def _pc_hash(*parts):
+    raw = "\x1f".join(str(x if x is not None else "") for x in parts)
+    return hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def _pc_status_is(value, zh):
+    if value == zh:
+        return True
+    return value in {"完成": ("Done",), "受阻": ("Blocked",)}.get(zh, ())
+
+
+def _pc_read_json(path, default):
+    """读一个 JSON 文件：缺失算正常空数据；读不了/坏 JSON 明确报错（用于标明数据过期）。"""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return default, True, ""
+    except (OSError, UnicodeDecodeError) as e:
+        return default, False, _t("读取失败：{}", e)
+    try:
+        data = json.loads(text)
+    except (ValueError, UnicodeDecodeError) as e:
+        return default, False, _t("读取失败：{}", e)
+    return data, True, ""
+
+
+def _pc_project_refs():
+    if not MULTI:
+        return [{"name": _project() or "", "title": _project() or "", "dir": _home(), "meta": {}}]
+    try:
+        active = projects.active()
+    except Exception:
+        return []
+    out = []
+    for name, meta in active.items():
+        try:
+            pdir = projects.project_dir(name)
+        except Exception:
+            continue
+        out.append({"name": name, "title": (meta or {}).get("title") or name,
+                    "dir": pdir, "meta": meta or {}})
+    return out
+
+
+def _pc_instance(agent, name):
+    a = agent if isinstance(agent, dict) else {}
+    sid = a.get("session_id")
+    if sid:
+        return str(sid)
+    launched = a.get("launched_at")
+    if launched:
+        return f"{name}@{launched}"
+    return str(name or "")
+
+
+def _pc_first_line(text, limit=160):
+    s = str(text or "").strip()
+    if not s:
+        return ""
+    line = next((x.strip() for x in s.splitlines() if x.strip()), "")
+    return line[:limit]
+
+
+_PC_REDACT = (
+    (re.compile(r"(?i)(?<![A-Za-z0-9_])sk-[A-Za-z0-9_-]{6,}"), "***"),
+    (re.compile(r"(?i)(?<![A-Za-z0-9_])(?:gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|xox[baprs]-[A-Za-z0-9-]{8,})"), "***"),
+    (re.compile(r"(?i)(?<![A-Za-z0-9_])(bearer\s+)[A-Za-z0-9._~+/=-]{6,}"), r"\1***"),
+    (re.compile(r"(?i)((?:api[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|passwd|authorization)\s*[:=]\s*)[^\s,;\"']{3,}"), r"\1***"),
+    (re.compile(r"(?i)((?:--?(?:token|api-key|password|secret))\s+)\S+"), r"\1***"),
+)
+
+
+def _pc_redact_secrets(value):
+    s = str(value or "")
+    for rx, repl in _PC_REDACT:
+        s = rx.sub(repl, s)
+    return s
+
+
+def _pc_sanitize_text(value, limit=160):
+    """列表只下发脱敏后的单行摘要：去控制符/ANSI、遮常见密钥、限长。"""
+    s = str(value or "")
+    s = re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", s)
+    s = _pc_redact_secrets(s)
+    s = re.sub(r"[\x00-\x1f\x7f]+", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    limit = max(16, int(limit or 160))
+    return (s[: limit - 1] + "…") if len(s) > limit else s
+
+
+def _pc_clip_text(value, limit=4000):
+    s = _pc_redact_secrets(value)
+    return s if len(s) <= limit else s[: limit - 1] + "…"
+
+
+def _pc_note_parts(note):
+    s = str(note or "")
+    m = re.match(r"^(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d)\s+([^:：]+?)\s*[:：]\s*(.*)$", s)
+    if m:
+        return m.group(1).replace("T", " "), m.group(2), m.group(3)
+    return "", "", s
+
+
+def _pc_task_round(t):
+    for key in ("delivery_round", "snapshot_gen", "round"):
+        try:
+            n = int((t or {}).get(key))
+            if n > 0:
+                return n
+        except (TypeError, ValueError):
+            pass
+    vals = []
+    for r in (t or {}).get("reviews") or []:
+        if not isinstance(r, dict):
+            continue
+        for key in ("round", "gen"):
+            try:
+                n = int(r.get(key))
+                if n > 0:
+                    vals.append(n)
+            except (TypeError, ValueError):
+                pass
+    return max(vals) if vals else 1
+
+
+def _pc_delivered_round(t):
+    for key in ("delivery_round", "snapshot_gen"):
+        try:
+            n = int((t or {}).get(key))
+            if n > 0:
+                return n
+        except (TypeError, ValueError):
+            pass
+    return 1 if (t or {}).get("done_ts") else 0
+
+
+def _pc_review_round(r):
+    for key in ("round", "gen"):
+        try:
+            n = int((r or {}).get(key))
+            if n > 0:
+                return n
+        except (TypeError, ValueError):
+            pass
+    return 1
+
+
+def _pc_review_authorized(t, r, project, project_boss="", chief_boss=""):
+    if not isinstance(r, dict):
+        return False
+    reviewer = str(r.get("reviewer") or "").strip()
+    owner = str((t or {}).get("owner") or "").strip()
+    if not reviewer:
+        return False
+    rp = str(r.get("reviewer_project") or "")
+    if owner and (rp, reviewer) == (project, owner):
+        return False
+    role = str(r.get("reviewer_role") or "").strip().lower()
+    if role:
+        if role == "user":
+            return True
+        if role == "boss":
+            return rp == project if rp else reviewer == project_boss
+        if role == "chief":
+            return rp == "hq" if rp else reviewer == chief_boss
+        return False
+    if reviewer in ("我", "终端"):
+        return True
+    if owner and reviewer == owner and (not rp or rp == project):
+        return False
+    if project_boss and reviewer == project_boss and rp in ("", project):
+        return True
+    if chief_boss and reviewer == chief_boss and rp in ("", "hq"):
+        return True
+    return False
+
+
+def _pc_snapshot_info(t, state_dir, rnd):
+    meta = (t or {}).get("delivery_snapshot")
+    info = {"present": False, "missing": False, "mode": "", "gen": rnd, "ts": "",
+            "error": "", "notice": "", "file": "", "diff_chars": 0, "truncated": False}
+    if not isinstance(meta, dict):
+        info["missing"] = True
+        info["error"] = _t("本轮没有保存交付快照，不能显示当前目录代替")
+        return info
+    try:
+        gen = int(meta.get("gen") or rnd)
+        if gen <= 0:
+            gen = rnd
+    except (TypeError, ValueError):
+        gen = rnd
+    info["gen"] = gen
+    info["mode"] = str(meta.get("mode") or "")
+    info["ts"] = str(meta.get("ts") or "")
+    info["diff_chars"] = int(meta.get("diff_chars") or 0)
+    info["truncated"] = bool(meta.get("snapshot_truncated"))
+    if meta.get("mode") == "error":
+        info["missing"] = True
+        info["error"] = str(meta.get("error") or _t("任务交付快照文件缺失或损坏，无法读取固定差异"))
+        return info
+    path = state_dir / "task_snapshots" / f"{(t or {}).get('id')}-r{gen}.json"
+    try:
+        if not path.is_file():
+            info["missing"] = True
+            info["error"] = _t("任务交付快照文件缺失或损坏，无法读取固定差异")
+            return info
+    except OSError:
+        info["missing"] = True
+        info["error"] = _t("任务交付快照文件缺失或损坏，无法读取固定差异")
+        return info
+    info["present"] = True
+    info["file"] = f"state/task_snapshots/{path.name}"
+    if meta.get("notice"):
+        info["notice"] = str(meta.get("notice") or "")
+    return info
+
+
+def _pc_item_id(category, project, *parts):
+    return _pc_hash(category, project, *parts)
+
+
+def _pc_mark_stale(item, err, now):
+    x = dict(item)
+    x["stale"] = True
+    x["actions_disabled"] = True
+    x["can_act"] = False
+    x["source_error"] = str(err or "")
+    if x.get("first_seen"):
+        x["waiting_sec"] = max(0, int(now - float(x.get("first_seen") or now)))
+    return x
+
+
+def _pc_prev_items(prev, category, project=None, failure_kind=None):
+    if not isinstance(prev, dict):
+        return []
+    rows = prev.get("pending")
+    if not isinstance(rows, list):
+        rows = prev.get("items") if isinstance(prev.get("items"), list) else []
+    out = []
+    for it in rows:
+        if not isinstance(it, dict):
+            continue
+        if it.get("category") != category:
+            continue
+        if project is not None and str(it.get("project") or "") != str(project):
+            continue
+        if failure_kind is not None and str(it.get("failure_kind") or "") != str(failure_kind):
+            continue
+        out.append(dict(it))
+    return out
+
+
+def _pc_ledger_path():
+    return _ui_state_base() / "state" / "pending_center.json"
+
+
+def _pc_ledger_load():
+    data, ok, _err = _pc_read_json(_pc_ledger_path(), {})
+    return data if isinstance(data, dict) else {}
+
+
+def _pc_save_ledger(data):
+    p = _pc_ledger_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as out:
+        json.dump(data, out, ensure_ascii=False, indent=2)
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(tmp, p)
+
+
+def invalidate_pending_center_cache():
+    with _PENDING_CENTER_LOCK:
+        _PENDING_CENTER_CACHE["ts"] = 0.0
+        _PENDING_CENTER_CACHE["ver"] = int(_PENDING_CENTER_CACHE.get("ver") or 0) + 1
+
+
+def pending_center_cached(ttl=2.0):
+    with _PENDING_CENTER_LOCK:
+        now = time.time()
+        if now - float(_PENDING_CENTER_CACHE.get("ts") or 0) < ttl and isinstance(_PENDING_CENTER_CACHE.get("data"), dict):
+            return _PENDING_CENTER_CACHE["data"]
+    with _PENDING_CENTER_SCAN_LOCK:
+        with _PENDING_CENTER_LOCK:
+            now = time.time()
+            if now - float(_PENDING_CENTER_CACHE.get("ts") or 0) < ttl and isinstance(_PENDING_CENTER_CACHE.get("data"), dict):
+                return _PENDING_CENTER_CACHE["data"]
+            ver = int(_PENDING_CENTER_CACHE.get("ver") or 0)
+        data = pending_center_items()
+        with _PENDING_CENTER_LOCK:
+            if int(_PENDING_CENTER_CACHE.get("ver") or 0) == ver:
+                _PENDING_CENTER_CACHE["ts"] = time.time()
+                _PENDING_CENTER_CACHE["data"] = data
+        return data
+
+
+def _pc_source_status(ok, errors):
+    errs = [str(x) for x in errors if x]
+    return {"ok": bool(ok), "stale": not bool(ok), "error": "；".join(errs)}
+
+
+def pending_center_items(now=None):
+    """聚合五类待处理事项：授权/验收/阻塞/额度/失败；全部只读，不写业务状态。
+    合并键以项目 + 类型 + 业务轮次/实例为前缀；来源读失败时保留上次结果并标 stale。"""
+    now = time.time() if now is None else float(now)
+    with _PENDING_CENTER_LOCK:
+        prev = _PENDING_CENTER_CACHE.get("data")
+    refs = _pc_project_refs()
+    ctx_by = {}
+    tasks_errors, agents_errors = {}, {}
+    chief_boss = ""
+    for ref in refs:
+        pname, pdir = ref["name"], ref["dir"]
+        ad, aok, aerr = _pc_read_json(pdir / "agents.json", {"boss": "", "agents": {}})
+        agents = ad.get("agents") if isinstance(ad, dict) and isinstance(ad.get("agents"), dict) else {}
+        boss = str(ad.get("boss") or "") if isinstance(ad, dict) else ""
+        boss_since = _pc_parse_ts(ad.get("boss_since")) if isinstance(ad, dict) else 0.0
+        ctx_by[pname] = {"ref": ref, "agents": agents, "boss": boss, "boss_since": boss_since,
+                         "agents_ok": aok, "agents_err": aerr}
+        if not aok:
+            agents_errors[pname] = aerr
+        if MULTI and pname == "hq" and boss:
+            chief_boss = boss
+        td, tok, terr = _pc_read_json(pdir / "tasks.json", {"items": []})
+        tasks = td.get("items") if isinstance(td, dict) and isinstance(td.get("items"), list) else []
+        ctx_by[pname]["tasks"] = tasks
+        ctx_by[pname]["tasks_ok"] = tok
+        ctx_by[pname]["tasks_err"] = terr
+        if not tok:
+            tasks_errors[pname] = terr
+    if not MULTI:
+        for c in ctx_by.values():
+            if c.get("boss"):
+                chief_boss = ""
+
+    # 1) 授权：复用现有扫描与缓存
+    ask_err = ""
+    try:
+        raw_asks = pending_cached()
+        if raw_asks is None:
+            raise RuntimeError(_t("读取失败：{}", "pending"))
+        if not isinstance(raw_asks, list):
+            raw_asks = list(raw_asks)
+        scan_errs = list(_PENDING_SCAN_ERRORS or [])
+        if scan_errs:
+            ask_err = "；".join(scan_errs)
+    except Exception as e:
+        ask_err = str(e)
+        raw_asks = []
+    ask_items = []
+    active_ask_keys = set()
+    if not ask_err:
+        new_seen = {}
+        with _PENDING_CENTER_LOCK:
+            seen_snapshot = dict(_PENDING_CENTER_STATE.get("ask") or {})
+            occ_counter = int(_PENDING_CENTER_STATE.get("ask_occ") or 0)
+        for raw in raw_asks:
+            if not isinstance(raw, dict) or raw.get("menu"):
+                continue
+            project = str(raw.get("project") or "")
+            name = str(raw.get("name") or "")
+            if not name:
+                continue
+            ctx = ctx_by.get(project) or {}
+            a = (ctx.get("agents") or {}).get(name) or {}
+            instance = _pc_instance(a, name)
+            ask_sig = str(raw.get("ask_sig") or "") or hubstate.dialog_id(str(raw.get("ask_text") or ""))
+            key = (project, instance, ask_sig)
+            active_ask_keys.add(key)
+            rec = seen_snapshot.get(key)
+            if not isinstance(rec, dict):
+                occ_counter += 1
+                rec = {"first_seen": now, "occ": occ_counter}
+            rec = {"first_seen": float(rec.get("first_seen") or now),
+                   "occ": int(rec.get("occ") or occ_counter), "seen_ts": now}
+            new_seen[key] = rec
+            first_seen = rec["first_seen"]
+            reason = str(raw.get("reason") or raw.get("ask_text") or "")
+            label = str(raw.get("label") or "")
+            title = label or name
+            item = {
+                "id": _pc_item_id("ask", project, instance, ask_sig, rec["occ"]),
+                "category": "ask", "kind": raw.get("kind") or a.get("kind") or "", "type": "ask",
+                "project": project,
+                "project_title": str((ctx.get("ref") or {}).get("title") or project),
+                "object_type": "session", "object_id": instance,
+                "name": name, "label": _pc_redact_secrets(label), "title": _pc_redact_secrets(title),
+                "session_instance": instance,
+                "reason": _pc_sanitize_text(reason, 240), "summary": _pc_sanitize_text(reason, 160) or _t("等你确认"),
+                "ask_text": _pc_clip_text(raw.get("ask_text") or ""),
+                "ask_choice": raw.get("ask_choice") or "",
+                "ask_sig": ask_sig,
+                "ask_raw_sig": str(raw.get("ask_raw_sig") or ""),
+                "session_kind": raw.get("kind") or a.get("kind") or "",
+                "kind_name": raw.get("kind") or a.get("kind") or "",
+                "action": raw.get("action") or "ask_user",
+                "risk": raw.get("risk") or "medium",
+                "first_seen": first_seen,
+                "waiting_since": _pc_iso(first_seen),
+                "waiting_sec": max(0, int(now - first_seen)),
+                "next_step": _t("等你确认"),
+                "dedupe_key": f"ask|{project}|{instance}|{ask_sig}|{rec['occ']}",
+                "occurrence": rec["occ"],
+                "menu": False,
+                "stale": False, "actions_disabled": False, "can_act": True,
+                "locate": {"project": project, "type": "session", "name": name,
+                           "session_instance": instance},
+            }
+            ask_items.append(item)
+        with _PENDING_CENTER_LOCK:
+            _PENDING_CENTER_STATE["ask"] = new_seen
+            _PENDING_CENTER_STATE["ask_occ"] = occ_counter
+    else:
+        ask_items = [_pc_mark_stale(x, ask_err, now)
+                     for x in _pc_prev_items(prev, "ask")]
+
+    # 2) 任务类：验收 / 阻塞
+    review_items, blocked_items = [], []
+    review_failed, blocked_failed = {}, {}
+    blocked_track = {}
+    for ref in refs:
+        pname = ref["name"]
+        ctx = ctx_by.get(pname) or {}
+        if not ctx.get("tasks_ok", True):
+            err = ctx.get("tasks_err") or _tasks_err_text()
+            review_failed[pname] = err
+            blocked_failed[pname] = err
+            continue
+        agents = ctx.get("agents") or {}
+        boss = ctx.get("boss") or ""
+        boss_since = ctx.get("boss_since") or 0.0
+        for t in ctx.get("tasks") or []:
+            if not isinstance(t, dict):
+                continue
+            tid = t.get("id")
+            if tid is None:
+                continue
+            owner = str(t.get("owner") or "")
+            owner_agent = agents.get(owner) or {}
+            owner_label = str(owner_agent.get("label") or owner)
+            title = str(t.get("title") or f"#{tid}")
+            notes = [str(x) for x in (t.get("notes") or []) if isinstance(x, (str, int, float))]
+            # --- 验收 ---
+            if _pc_status_is(t.get("status"), "完成"):
+                rnd = _pc_delivered_round(t)
+                if rnd > 0:
+                    reviews = t.get("reviews") if isinstance(t.get("reviews"), list) else []
+                    cur = [r for r in reviews if isinstance(r, dict) and _pc_review_round(r) == rnd]
+                    latest = cur[-1] if cur else None
+                    done_ts = _pc_parse_ts(t.get("done_ts"))
+                    if not done_ts:
+                        note_ts = [_pc_parse_ts(_pc_note_parts(n)[0]) for n in notes]
+                        done_ts = max([x for x in note_ts if x] or [0.0])
+                    accepted = bool(latest and str(latest.get("verdict") or "").lower() == "accept"
+                                    and _pc_review_authorized(t, latest, pname, boss, chief_boss))
+                    reworked = bool(latest and str(latest.get("verdict") or "").lower() == "rework"
+                                    and _pc_review_authorized(t, latest, pname, boss, chief_boss))
+                    # A4 历史兼容：冻结的 legacy 结论；旧任务没有 reviews 字段时才看备注文字
+                    if not accepted and not reworked and not latest:
+                        legacy = t.get("legacy")
+                        if isinstance(legacy, dict) and int(legacy.get("round") or 1) == rnd:
+                            if legacy.get("accepted") or legacy.get("needs_accept") is False:
+                                accepted = True
+                    if "reviews" not in t and not accepted and not reworked:
+                        for n in reversed(notes):
+                            _ts_s, who, body = _pc_note_parts(n)
+                            if re.search(r"验收通过", body) or re.search(
+                                    r"\bACCEPTED\b(?!\s*\?)", body):
+                                if who != owner or (boss and who == boss):
+                                    accepted = True
+                                    break
+                            if re.search(r"返工[：:]|(?:\bREWORK\b)\s*[:：]", body):
+                                if (who != owner or (boss and who == boss)) and (
+                                        not done_ts or _pc_parse_ts(_ts_s) >= done_ts):
+                                    reworked = True
+                                    break
+                    if accepted or reworked:
+                        continue
+                    if boss_since and done_ts and done_ts < boss_since:
+                        continue
+                    first_seen = done_ts or _pc_parse_ts(t.get("created")) or now
+                    snap = _pc_snapshot_info(t, ref["dir"] / "state", rnd)
+                    delivery_note = ""
+                    for n in reversed(notes):
+                        ts_s, who, body = _pc_note_parts(n)
+                        if body.strip():
+                            delivery_note = body.strip()
+                            break
+                    safe_reviews = []
+                    for r in cur:
+                        safe_reviews.append({
+                            "round": _pc_review_round(r),
+                            "gen": r.get("gen") if r.get("gen") is not None else _pc_review_round(r),
+                            "reviewer": str(r.get("reviewer") or ""),
+                            "reviewer_project": str(r.get("reviewer_project") or ""),
+                            "reviewer_role": str(r.get("reviewer_role") or ""),
+                            "verdict": str(r.get("verdict") or ""),
+                            "reason": _pc_sanitize_text(r.get("reason") or "", 200),
+                            "ts": str(r.get("ts") or ""),
+                            "authorized": _pc_review_authorized(t, r, pname, boss, chief_boss),
+                        })
+                    item = {
+                        "id": _pc_item_id("review", pname, str(tid), str(rnd)),
+                        "category": "review", "kind": "review", "type": "review",
+                        "project": pname, "project_title": ref["title"],
+                        "object_type": "task", "object_id": str(tid),
+                        "task_id": tid, "round": rnd,
+                        "title": _pc_redact_secrets(title), "owner": owner, "owner_label": owner_label,
+                        "reason": _t("待验收"),
+                        "summary": _pc_sanitize_text(delivery_note, 160) or _t("待验收"),
+                        "first_seen": first_seen, "waiting_since": _pc_iso(first_seen),
+                        "waiting_sec": max(0, int(now - first_seen)),
+                        "next_step": _t("验收"),
+                        "done_ts": str(t.get("done_ts") or ""),
+                        "snapshot": snap, "snapshot_missing": bool(snap.get("missing")),
+                        "reviews": safe_reviews, "review_record": safe_reviews[-1] if safe_reviews else None,
+                        "notes": [_pc_sanitize_text(n, 160) for n in notes[-5:]],
+                        "dedupe_key": f"review|{pname}|{tid}|{rnd}",
+                        "stale": False, "actions_disabled": False, "can_act": True,
+                        "locate": {"project": pname, "type": "task", "task_id": tid,
+                                   "round": rnd, "category": "review"},
+                    }
+                    if not snap.get("present"):
+                        item["snapshot_error"] = snap.get("error") or ""
+                    review_items.append(item)
+            # --- 阻塞 ---
+            if _pc_status_is(t.get("status"), "受阻"):
+                explicit_raw = ""
+                explicit_ts = 0.0
+                for key in ("blocked_since", "blocked_at", "blocked_ts", "blocked_on"):
+                    if t.get(key):
+                        explicit_raw = str(t.get(key))
+                        explicit_ts = _pc_parse_ts(t.get(key))
+                        break
+                if not explicit_ts and isinstance(t.get("blocked"), dict):
+                    b = t.get("blocked") or {}
+                    raw_b = b.get("since") or b.get("ts") or b.get("at") or ""
+                    explicit_raw, explicit_ts = str(raw_b), _pc_parse_ts(raw_b)
+                elif not explicit_ts and isinstance(t.get("blocked"), str):
+                    explicit_raw, explicit_ts = str(t.get("blocked")), _pc_parse_ts(t.get("blocked"))
+                tkey = (pname, str(tid))
+                tracked = _PENDING_CENTER_STATE.get("blocked", {}).get(tkey)
+                note_ts = [_pc_parse_ts(_pc_note_parts(n)[0]) for n in notes]
+                last_note_ts = max([x for x in note_ts if x] or [0.0])
+                entry_ts = float(tracked or explicit_ts or last_note_ts or now)
+                blocked_track[tkey] = entry_ts
+                entry_token = explicit_raw or str(entry_ts)
+                last_note_body = ""
+                for n in reversed(notes):
+                    _ts, _who, body = _pc_note_parts(n)
+                    if body.strip():
+                        last_note_body = body.strip()
+                        break
+                reason = str(t.get("blocked_reason") or t.get("block_reason") or "").strip() or last_note_body or title
+                item = {
+                    "id": _pc_item_id("blocked", pname, str(tid), entry_token),
+                    "category": "blocked", "kind": "blocked", "type": "blocked",
+                    "project": pname, "project_title": ref["title"],
+                    "object_type": "task", "object_id": str(tid),
+                    "task_id": tid, "round": _pc_task_round(t),
+                    "title": _pc_redact_secrets(title), "owner": owner, "owner_label": owner_label,
+                    "reason": _pc_sanitize_text(reason, 240), "summary": _pc_sanitize_text(reason, 160),
+                    "first_seen": entry_ts, "waiting_since": _pc_iso(entry_ts),
+                    "waiting_sec": max(0, int(now - entry_ts)),
+                    "next_step": _t("受阻"),
+                    "notes": [_pc_sanitize_text(n, 160) for n in notes[-5:]],
+                    "blocked_at": _pc_iso(entry_ts),
+                    "dedupe_key": f"blocked|{pname}|{tid}|{entry_token}",
+                    "stale": False, "actions_disabled": False, "can_act": True,
+                    "locate": {"project": pname, "type": "task", "task_id": tid,
+                               "round": _pc_task_round(t), "category": "blocked"},
+                }
+                blocked_items.append(item)
+    # 清理不再阻塞的任务跟踪；只在任务读取成功的项目上清理
+    with _PENDING_CENTER_LOCK:
+        old_track = dict(_PENDING_CENTER_STATE.get("blocked") or {})
+        merged_track = dict(old_track)
+        for key, ts in blocked_track.items():
+            merged_track[key] = ts
+        ok_projects = {p for p, c in ctx_by.items() if c.get("tasks_ok", True)}
+        for (p, _tid) in list(merged_track):
+            if p in ok_projects and (p, _tid) not in blocked_track:
+                merged_track.pop((p, _tid), None)
+        _PENDING_CENTER_STATE["blocked"] = merged_track
+    if review_failed:
+        for pname, err in review_failed.items():
+            review_items.extend(_pc_mark_stale(x, err, now)
+                                for x in _pc_prev_items(prev, "review", pname))
+    if blocked_failed:
+        for pname, err in blocked_failed.items():
+            blocked_items.extend(_pc_mark_stale(x, err, now)
+                                 for x in _pc_prev_items(prev, "blocked", pname))
+
+    # 3) 额度
+    quota_items = []
+    quota_failed = {}
+    for ref in refs:
+        pname = ref["name"]
+        ctx = ctx_by.get(pname) or {}
+        if not ctx.get("agents_ok", True):
+            quota_failed[pname] = ctx.get("agents_err") or _t("读取失败")
+            continue
+        state_dir = ref["dir"] / "state"
+        for n, a in (ctx.get("agents") or {}).items():
+            if not isinstance(a, dict):
+                continue
+            try:
+                prov_id = a.get("provider") or {"claude": "claude", "ollama": "ollama", "agy": "agy", "codex": "codex"}.get(a.get("kind"), "")
+                prov = provider_config(prov_id) if prov_id else {}
+                family = (hubquota.model_family(a.get("model"), prov.get("model_families") or {})
+                          if prov.get("quota_by_model") else None)
+                context = quota_context_for_agent(a, prov, prov_id)
+                qi = hubquota.quota_info(state_dir, n, family=family, context=context) or {}
+                raw_q_path = state_dir / f"{n}.quota.json"
+                raw_q, raw_ok, raw_err = _pc_read_json(raw_q_path, {})
+                if not raw_ok:
+                    raise RuntimeError(raw_err)
+                if not isinstance(raw_q, dict):
+                    raw_q = {}
+            except Exception as e:
+                quota_failed[pname] = str(e)
+                continue
+            if qi.get("maybe_recovered") or raw_q.get("usage_recovered"):
+                continue
+            # 家族/上下文不匹配的旧周期不算当前限制
+            raw_family = raw_q.get("family")
+            if family and raw_family and raw_family != family:
+                continue
+            if family and raw_q.get("family_ignored_for") == family:
+                continue
+            raw_context = raw_q.get("context")
+            if context and raw_context and raw_context != context:
+                continue
+            if context and raw_q.get("context_ignored_for") == context:
+                continue
+            hook_q = None
+            if not qi and not raw_q:
+                try:
+                    st_data = hubstate.read_state_file(state_dir, n)
+                    if isinstance(st_data, dict):
+                        st_name = str(st_data.get("state") or "").lower()
+                        detail = str(st_data.get("detail") or st_data.get("error") or "").lower()
+                        if (st_name in ("quota", "rate_limit")
+                                or (st_name == "off" and ("rate_limit" in detail or "quota" in detail))):
+                            hook_q = st_data
+                except Exception:
+                    hook_q = None
+            if not qi and not raw_q and not hook_q:
+                continue
+            instance = _pc_instance(a, n)
+            first_seen = (_pc_parse_ts(qi.get("first_seen")) or _pc_parse_ts(raw_q.get("first_seen"))
+                          or _pc_parse_ts((hook_q or {}).get("since")))
+            if not first_seen:
+                try:
+                    first_seen = raw_q_path.stat().st_mtime if raw_q_path.exists() else now
+                except OSError:
+                    first_seen = now
+            fam_label = str(family or qi.get("family") or raw_q.get("family") or prov_id or "")
+            cycle_raw = raw_q.get("first_seen") or qi.get("first_seen") or (hook_q or {}).get("since") or first_seen
+            try:
+                cycle = f"{float(cycle_raw):.3f}"
+            except (TypeError, ValueError):
+                cycle = str(cycle_raw)
+            reset_at = qi.get("reset_at") if qi.get("reset_at") is not None else raw_q.get("reset_at")
+            try:
+                reset_at = float(reset_at) if reset_at not in (None, "") else None
+            except (TypeError, ValueError):
+                reset_at = None
+            needs_recheck = bool(qi.get("recovering")) or bool(reset_at and now >= reset_at)
+            try:
+                auto_resume = hubquota.auto_resume_enabled(state_dir, n)
+            except Exception:
+                auto_resume = qi.get("auto_resume", raw_q.get("auto_resume", True))
+            if isinstance(qi.get("auto_resume"), bool):
+                auto_resume = qi["auto_resume"]
+            reason = _t("额度预计已恢复，等待复核") if needs_recheck else _t("额度用完")
+            label = str(a.get("label") or "")
+            corr = (raw_q.get("correlation_id") or raw_q.get("quota_correlation_id")
+                    or raw_q.get("quota_id") or "")
+            item = {
+                "id": _pc_item_id("quota", pname, instance, fam_label, cycle),
+                "category": "quota", "kind": "quota", "type": "quota",
+                "project": pname, "project_title": ref["title"],
+                "object_type": "session", "object_id": instance,
+                "name": n, "label": label, "title": label or n,
+                "session_instance": instance,
+                "reason": reason, "summary": reason,
+                "first_seen": first_seen, "waiting_since": _pc_iso(first_seen),
+                "waiting_sec": max(0, int(now - first_seen)),
+                "next_step": _t("额度"),
+                "quota_family": fam_label, "family": fam_label, "cycle": cycle,
+                "reset_at": reset_at,
+                "needs_recheck": needs_recheck, "recovering": bool(qi.get("recovering")),
+                "auto_resume": bool(auto_resume),
+                "resume_skipped": qi.get("resume_skipped") or raw_q.get("resume_skipped"),
+                "resume_failed": qi.get("resume_failed") or raw_q.get("resume_failed"),
+                "resume_exhausted": bool(qi.get("resume_exhausted") or raw_q.get("resume_exhausted")),
+                "resume_task_id": qi.get("resume_task_id") or raw_q.get("resume_task_id"),
+                "correlation_id": str(corr or ""),
+                "dedupe_key": f"quota|{pname}|{instance}|{fam_label}|{cycle}",
+                "stale": False, "actions_disabled": False, "can_act": True,
+                "locate": {"project": pname, "type": "session", "name": n,
+                           "session_instance": instance, "quota_family": fam_label},
+            }
+            quota_items.append(item)
+    if quota_failed:
+        for pname, err in quota_failed.items():
+            quota_items = [x for x in quota_items if str(x.get("project") or "") != pname]
+            quota_items.extend(_pc_mark_stale(x, err, now)
+                               for x in _pc_prev_items(prev, "quota", pname))
+
+    # 4) 失败：投递消息 / 启动尝试组 / 备份批次
+    ledger = _pc_ledger_load()
+    closed_raw = ledger.get("closed_failures") if isinstance(ledger.get("closed_failures"), list) else []
+    closed_pairs = set()
+    closed_history = []
+    for x in closed_raw:
+        if not isinstance(x, dict):
+            continue
+        closed_pairs.add((str(x.get("project") or ""), str(x.get("id") or "")))
+        if x.get("dedupe_key"):
+            closed_pairs.add((str(x.get("project") or ""), str(x.get("dedupe_key"))))
+        closed_history.append(dict(x))
+    failed_items = []
+    fail_failed = {"delivery": {}, "start": {}, "backup": {}}
+    for ref in refs:
+        pname = ref["name"]
+        ctx = ctx_by.get(pname) or {}
+        state_dir = ref["dir"] / "state"
+        # 投递失败
+        try:
+            inbox_dir = ref["dir"] / "inbox"
+            if inbox_dir.is_dir():
+                for p in sorted(inbox_dir.glob("*.jsonl")):
+                    try:
+                        text = p.read_text(encoding="utf-8")
+                    except (OSError, UnicodeDecodeError) as e:
+                        raise RuntimeError(_t("读取失败：{}", e))
+                    for line in text.splitlines():
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            e = json.loads(line)
+                        except ValueError:
+                            raise RuntimeError(_t("读取失败：{}", p.name))
+                        if not isinstance(e, dict) or e.get("status") != "failed":
+                            continue
+                        mid = str(e.get("id") or "").strip()
+                        if not mid:
+                            continue
+                        key = f"failed|{pname}|delivery|{mid}"
+                        iid = _pc_item_id("failed", pname, "delivery", mid)
+                        if ((pname, mid) in closed_pairs or (pname, key) in closed_pairs
+                                or (pname, iid) in closed_pairs):
+                            continue
+                        to = str(e.get("to") or p.stem)
+                        first_seen = (_pc_parse_ts(e.get("last_error_ts")) or _pc_parse_ts(e.get("ts"))
+                                      or _pc_parse_ts(e.get("delivered_ts")) or now)
+                        reason = str(e.get("last_error") or "").strip() or _t("失败")
+                        item = {
+                            "id": _pc_item_id("failed", pname, "delivery", mid),
+                            "category": "failed", "kind": "failed", "type": "failed",
+                            "failure_kind": "delivery",
+                            "project": pname, "project_title": ref["title"],
+                            "object_type": "queue", "object_id": mid,
+                            "name": to, "title": to,
+                            "message_id": mid, "from": str(e.get("from") or ""),
+                            "to": to,
+                            "tries": int(e.get("tries") or 0),
+                            "reason": _pc_sanitize_text(reason, 240),
+                            "summary": _pc_sanitize_text(e.get("text") or reason, 160) or _t("失败"),
+                            "first_seen": first_seen, "waiting_since": _pc_iso(first_seen),
+                            "waiting_sec": max(0, int(now - first_seen)),
+                            "next_step": _t("失败"),
+                            "correlation_id": str(e.get("quota_correlation_id") or e.get("quota_id")
+                                                  or e.get("correlation_id") or ""),
+                            "dedupe_key": key,
+                            "stale": False, "actions_disabled": False, "can_act": True,
+                            "locate": {"project": pname, "type": "queue", "name": to,
+                                       "message_id": mid},
+                        }
+                        failed_items.append(item)
+        except Exception as exc:
+            fail_failed["delivery"][pname] = str(exc)
+        # 启动尝试组失败
+        try:
+            if state_dir.is_dir():
+                for p in sorted(state_dir.glob("auto-start-*.json")):
+                    d, ok, err = _pc_read_json(p, {})
+                    if not ok:
+                        raise RuntimeError(err)
+                    if not isinstance(d, dict) or not d.get("failed") or d.get("running_seen"):
+                        continue
+                    name = p.name[len("auto-start-"):-len(".json")]
+                    attempt = _pc_parse_ts(d.get("last_attempt")) or _pc_parse_ts(d.get("ts"))
+                    if not attempt:
+                        try:
+                            attempt = p.stat().st_mtime
+                        except OSError:
+                            attempt = now
+                    key = f"failed|{pname}|start|{name}|{attempt:.3f}"
+                    iid = _pc_item_id("failed", pname, "start", name, f"{attempt:.3f}")
+                    if ((pname, key) in closed_pairs or (pname, iid) in closed_pairs
+                            or (pname, f"start-{name}") in closed_pairs):
+                        continue
+                    reason = str(d.get("last_error") or "").strip() or _t("启动失败")
+                    item = {
+                        "id": _pc_item_id("failed", pname, "start", name, f"{attempt:.3f}"),
+                        "category": "failed", "kind": "failed", "type": "failed",
+                        "failure_kind": "start",
+                        "project": pname, "project_title": ref["title"],
+                        "object_type": "session", "object_id": f"{name}@{attempt:.3f}",
+                        "name": name, "title": name,
+                        "attempt": attempt, "attempt_group": f"{attempt:.3f}",
+                        "reason": _pc_sanitize_text(reason, 240), "summary": _pc_sanitize_text(reason, 160),
+                        "first_seen": attempt, "waiting_since": _pc_iso(attempt),
+                        "waiting_sec": max(0, int(now - attempt)),
+                        "next_step": _t("失败"),
+                        "correlation_id": str(d.get("quota_correlation_id") or d.get("quota_id")
+                                              or d.get("correlation_id") or ""),
+                        "dedupe_key": key,
+                        "stale": False, "actions_disabled": False, "can_act": True,
+                        "locate": {"project": pname, "type": "session", "name": name,
+                                   "attempt": attempt},
+                    }
+                    failed_items.append(item)
+        except Exception as exc:
+            fail_failed["start"][pname] = str(exc)
+        # 备份批次失败
+        try:
+            bpath = state_dir / "backup.json"
+            bd, bok, berr = _pc_read_json(bpath, {})
+            if not bok:
+                raise RuntimeError(berr)
+            if isinstance(bd, dict) and bd.get("since"):
+                since = _pc_parse_ts(bd.get("since")) or _pc_parse_ts(bd.get("ts")) or now
+                batch = bd.get("batch") or bd.get("batch_id") or bd.get("since") or f"{since:.3f}"
+                key = f"failed|{pname}|backup|{batch}"
+                iid = _pc_item_id("failed", pname, "backup", batch)
+                if ((pname, key) not in closed_pairs and (pname, batch) not in closed_pairs
+                        and (pname, iid) not in closed_pairs):
+                    try:
+                        interval = max(1, int(hubconfig.load().get("backup_interval_min") or 5)) * 60
+                    except (TypeError, ValueError):
+                        interval = 300
+                    overdue = (now - since) >= 2 * interval
+                    reason = str(bd.get("reason") or "").strip() or _t("备份失败：")
+                    item = {
+                        "id": _pc_item_id("failed", pname, "backup", batch),
+                        "category": "failed", "kind": "failed", "type": "failed",
+                        "failure_kind": "backup",
+                        "project": pname, "project_title": ref["title"],
+                        "object_type": "backup", "object_id": str(batch),
+                        "name": pname, "title": pname,
+                        "batch": str(batch), "count": int(bd.get("count") or 0),
+                        "backup_kind": str(bd.get("kind") or ""),
+                        "last_success": str(bd.get("last_success") or ""),
+                        "overdue": bool(overdue),
+                        "reason": _pc_sanitize_text(reason, 240), "summary": _pc_sanitize_text(reason, 160),
+                        "first_seen": since, "waiting_since": _pc_iso(since),
+                        "waiting_sec": max(0, int(now - since)),
+                        "next_step": _t("失败"),
+                        "correlation_id": str(bd.get("quota_correlation_id") or bd.get("quota_id")
+                                              or bd.get("correlation_id") or ""),
+                        "dedupe_key": key,
+                        "stale": False, "actions_disabled": False, "can_act": True,
+                        "locate": {"project": pname, "type": "backup", "batch": str(batch)},
+                    }
+                    failed_items.append(item)
+        except Exception as exc:
+            fail_failed["backup"][pname] = str(exc)
+    # 分来源替换失败来源：读取失败时保留上次结果并标 stale
+    for fkind in ("delivery", "start", "backup"):
+        if not fail_failed[fkind]:
+            continue
+        keep = [x for x in failed_items if x.get("failure_kind") != fkind]
+        for pname, err in fail_failed[fkind].items():
+            prev_rows = _pc_prev_items(prev, "failed", pname, failure_kind=fkind)
+            stale_rows = [_pc_mark_stale(x, err, now) for x in prev_rows]
+            # 同一项目同一子来源只保留去重后的上次结果
+            keep = [x for x in keep if not (str(x.get("project") or "") == pname and x.get("failure_kind") == fkind)]
+            keep.extend(stale_rows)
+        failed_items = keep
+
+    # 明确关联编号：失败挂在对应额度项下，不单独计数
+    quota_by_corr = {}
+    for q in quota_items:
+        for val in (q.get("correlation_id"), q.get("dedupe_key"), q.get("id")):
+            if val:
+                quota_by_corr[str(val)] = q
+    final_failed = []
+    attached_ids = set()
+    for f in failed_items:
+        cid = str(f.get("correlation_id") or "").strip()
+        q = quota_by_corr.get(cid) if cid else None
+        if q is not None and str(q.get("project") or "") == str(f.get("project") or ""):
+            q.setdefault("related_failures", []).append({
+                "id": f.get("id"), "failure_kind": f.get("failure_kind"),
+                "reason": f.get("reason"), "first_seen": f.get("first_seen"),
+                "object_type": f.get("object_type"), "message_id": f.get("message_id"),
+                "name": f.get("name"), "stale": bool(f.get("stale")),
+            })
+            attached_ids.add(f.get("id"))
+            continue
+        final_failed.append(f)
+    failed_items = final_failed
+
+    # 5) 汇报：按任务与轮次归并任务备注，不增加待办数字
+    report_items = []
+    report_failed = {}
+    for ref in refs:
+        pname = ref["name"]
+        ctx = ctx_by.get(pname) or {}
+        if not ctx.get("tasks_ok", True):
+            report_failed[pname] = ctx.get("tasks_err") or _t("读取失败")
+            continue
+        agents = ctx.get("agents") or {}
+        for t in ctx.get("tasks") or []:
+            if not isinstance(t, dict) or t.get("id") is None:
+                continue
+            notes = t.get("notes") or []
+            entries = []
+            for idx, raw_note in enumerate(notes):
+                ts_s, who, body = _pc_note_parts(raw_note)
+                if not body.strip():
+                    continue
+                if who in ("系统",):
+                    continue
+                entries.append({
+                    "index": idx, "ts": ts_s or "", "who": who or "",
+                    "text": _pc_sanitize_text(body, 200),
+                    "link": f"#task-{t.get('id')}-note-{idx}",
+                })
+            if not entries:
+                continue
+            rnd = _pc_task_round(t)
+            last_ts = max([_pc_parse_ts(x["ts"]) for x in entries] or [0.0])
+            owner = str(t.get("owner") or "")
+            owner_label = str((agents.get(owner) or {}).get("label") or owner)
+            report_items.append({
+                "id": _pc_hash("report", pname, str(t.get("id")), str(rnd)),
+                "project": pname, "project_title": ref["title"],
+                "task_id": t.get("id"), "round": rnd,
+                "title": _pc_redact_secrets(t.get("title") or f"#{t.get('id')}"),
+                "owner": owner, "owner_label": owner_label,
+                "status": str(t.get("status") or ""),
+                "entries": entries,
+                "updates": len(entries),
+                "latest_ts": last_ts, "latest": _pc_sanitize_text(entries[-1]["text"], 160),
+                "link": entries[-1]["link"],
+                "dedupe_key": f"report|{pname}|{t.get('id')}|{rnd}",
+                "stale": False,
+            })
+    if report_failed:
+        prev_reports = (prev or {}).get("reports") if isinstance(prev, dict) else []
+        for pname, err in report_failed.items():
+            report_items = [r for r in report_items if str(r.get("project") or "") != pname]
+            for r in prev_reports or []:
+                if isinstance(r, dict) and str(r.get("project") or "") == pname:
+                    x = dict(r)
+                    x["stale"] = True
+                    x["source_error"] = str(err)
+                    report_items.append(x)
+
+    # 同一事件重复出现（重复上报/补录/重复队列行）只保留一项：更新次数和最近时间，不重排首次等待
+    merged_items = {}
+    for it in ask_items + review_items + blocked_items + quota_items + failed_items:
+        key = it.get("dedupe_key") or it.get("id")
+        if key in merged_items:
+            keep = merged_items[key]
+            keep["occurrences"] = int(keep.get("occurrences") or 1) + 1
+            keep["last_seen"] = max(float(keep.get("last_seen") or keep.get("first_seen") or 0),
+                                    float(it.get("first_seen") or keep.get("first_seen") or now))
+            if it.get("stale"):
+                keep["stale"] = True
+                keep["actions_disabled"] = True
+                keep["can_act"] = False
+            continue
+        it["occurrences"] = int(it.get("occurrences") or 1)
+        it["last_seen"] = float(it.get("last_seen") or it.get("first_seen") or now)
+        merged_items[key] = it
+    # 分类排序：授权置顶，同类等待最久在前
+    cat_order = {"ask": 0, "review": 1, "blocked": 2, "quota": 3, "failed": 4}
+    all_items = list(merged_items.values())
+    all_items.sort(key=lambda x: (cat_order.get(x.get("category"), 9),
+                                  float(x.get("first_seen") or now),
+                                  str(x.get("dedupe_key") or x.get("id") or "")))
+    for it in all_items:
+        it.setdefault("key", it.get("dedupe_key") or it.get("id"))
+
+    counts = {"ask": 0, "review": 0, "blocked": 0, "quota": 0, "failed": 0}
+    for it in all_items:
+        c = it.get("category")
+        if c in counts:
+            counts[c] += 1
+    counts["all"] = len(all_items)
+    counts["total"] = len(all_items)
+
+    proj_rows = []
+    by_proj = {r["name"]: {"name": r["name"], "title": r["title"],
+                           "count": 0, "counts": {"ask": 0, "review": 0, "blocked": 0, "quota": 0, "failed": 0}}
+               for r in refs}
+    for it in all_items:
+        pname = str(it.get("project") or "")
+        row = by_proj.get(pname)
+        if row is None:
+            row = {"name": pname, "title": it.get("project_title") or pname,
+                   "count": 0, "counts": {"ask": 0, "review": 0, "blocked": 0, "quota": 0, "failed": 0}}
+            by_proj[pname] = row
+        c = it.get("category")
+        if c in row["counts"]:
+            row["counts"][c] += 1
+            row["count"] += 1
+    for r in refs:
+        proj_rows.append(by_proj[r["name"]])
+    # 项目列表保持 active 顺序
+    proj_rows.sort(key=lambda r: [x["name"] for x in refs].index(r["name"]) if r["name"] in [x["name"] for x in refs] else 999)
+
+    sources = {
+        "ask": _pc_source_status(not ask_err, [ask_err] if ask_err else []),
+        "review": _pc_source_status(not review_failed, list(review_failed.values())),
+        "blocked": _pc_source_status(not blocked_failed, list(blocked_failed.values())),
+        "quota": _pc_source_status(not quota_failed, list(quota_failed.values())),
+        "failed": _pc_source_status(not any(fail_failed.values()),
+                                    [e for d in fail_failed.values() for e in d.values()]),
+        "reports": _pc_source_status(not report_failed, list(report_failed.values())),
+    }
+    stale = any(not s["ok"] for s in sources.values())
+
+    # 失败历史：人工结案 + 本次自然消失的失败项（只读聚合不改业务文件）
+    history = list(closed_history)
+    with _PENDING_CENTER_LOCK:
+        mem_hist = list(_PENDING_CENTER_STATE.get("history") or [])
+        prev_failed = _pc_prev_items(prev, "failed")
+        current_keys = {(str(x.get("project") or ""), str(x.get("id") or "")) for x in failed_items}
+        failed_source_ok = {r["name"]: all(r["name"] not in d for d in fail_failed.values()) for r in refs}
+        existing_hist_keys = {(str(x.get("project") or ""), str(x.get("id") or ""))
+                              for x in history + mem_hist if isinstance(x, dict)}
+        for old in prev_failed:
+            pname = str(old.get("project") or "")
+            oid = str(old.get("id") or "")
+            if (pname, oid) in current_keys or not failed_source_ok.get(pname, True):
+                continue
+            if (pname, oid) in existing_hist_keys:
+                continue
+            rec = {
+                "project": pname, "project_title": old.get("project_title") or pname,
+                "id": oid, "dedupe_key": old.get("dedupe_key") or "",
+                "category": "failed", "failure_kind": old.get("failure_kind") or "",
+                "reason": old.get("reason") or "", "summary": old.get("summary") or "",
+                "title": old.get("title") or old.get("name") or "",
+                "first_seen": old.get("first_seen"),
+                "resolved_at": now, "resolved_iso": _pc_iso(now),
+                "resolution": "resolved",
+            }
+            mem_hist.append(rec)
+            existing_hist_keys.add((pname, oid))
+        mem_hist = mem_hist[-100:]
+        _PENDING_CENTER_STATE["history"] = mem_hist
+    seen_hist = set()
+    merged_history = []
+    for x in history + mem_hist:
+        if not isinstance(x, dict):
+            continue
+        hk = (str(x.get("project") or ""), str(x.get("id") or x.get("dedupe_key") or x.get("reason") or ""), str(x.get("resolution") or "closed"))
+        if hk in seen_hist:
+            continue
+        seen_hist.add(hk)
+        merged_history.append(x)
+    merged_history.sort(key=lambda x: float(x.get("resolved_at") or x.get("closed_at") or 0), reverse=True)
+    merged_history = merged_history[:100]
+
+    data = {
+        "items": all_items,
+        "pending": all_items,
+        "asks": ask_items,
+        "counts": counts,
+        "categories": dict(counts),
+        "total": counts["total"],
+        "projects": proj_rows,
+        "reports": report_items,
+        "report_count": len(report_items),
+        "history": merged_history,
+        "sources": sources,
+        "stale": stale,
+        "stale_sources": [k for k, v in sources.items() if not v.get("ok")],
+        "generated_at": now,
+        "generated_iso": _pc_iso(now),
+    }
+    with _PENDING_CENTER_LOCK:
+        _PENDING_CENTER_CACHE["data"] = data
+    return data
+
+
+def _tasks_err_text():
+    return _t("读取失败")
 
 
 # ---------- 数据接口 ----------
@@ -2432,7 +3630,8 @@ def state(refresh_agy_usage=False, poll_agy_usage=False):
         row = {"name": n, "kind": a["kind"], "provider": a.get("provider"),
                "model": a.get("model") or _t("默认"), "effort": a.get("effort") or "",
                "role": a.get("role", ""),
-               "cwd": a.get("cwd"), "session": (a.get("session_id") or "")[:8], "st": st, "status_label": label,
+               "cwd": a.get("cwd"), "session": (a.get("session_id") or "")[:8],
+               "session_instance": _pc_instance(a, n), "st": st, "status_label": label,
                "started": started,
                "menu": bool(menu_sig) and st != "ask", "menu_sig": menu_sig if st != "ask" else "",
                "ask_text": ask_text, "ask_choice": ask_choice, "ask_sig": ask_sig, "ask_raw_sig": ask_raw_sig,
@@ -2628,6 +3827,7 @@ def _sidebar_project(pname, meta, pending, deliverd, with_agents=False):
                 boss_status = st
                 boss_status_label = label
             row = {"name": n, "st": st, "status_label": label, "boss": n == reg.get("boss"),
+                   "session_instance": _pc_instance(a, n),
                    "kind": a.get("kind") or "", "model": a.get("model") or _t("默认"),
                    "effort": a.get("effort") or "",
                    "switch_suspect": a.get("switch_suspect") or "",
@@ -2703,10 +3903,14 @@ def invalidate_sidebar_cache():
 def _sidebar_payload_fresh():
     """左侧项目栏一次取完：项目状态圆点数据、待确认数、当前项目会话、归档。"""
     names = list(projects.active().keys()) if MULTI else []
-    pending = pending_cached(ttl=3.0)
+    try:
+        center = pending_center_cached(ttl=2.0)
+        pending = center.get("pending") if isinstance(center, dict) else pending_cached(ttl=3.0)
+    except Exception:
+        pending = pending_cached(ttl=3.0)
     counts = {}
-    for it in pending:
-        if it.get("menu"):
+    for it in pending or []:
+        if not isinstance(it, dict) or it.get("menu"):
             continue
         counts[it.get("project") or ""] = counts.get(it.get("project") or "", 0) + 1
     deliverd = deliverd_running()
@@ -2731,6 +3935,7 @@ def _sidebar_payload_fresh():
     return {"multi": MULTI, "project": current, "deliverd": deliverd,
             "platform": hubplat.platform_kind(), "tmux_session": _session(),
             "hq": hq, "projects": rows, "archived": archived,
+            "pending_total": sum(counts.values()),
             "chief": chief, "chief_hint": chief_hint_ui(chief),
             "user_unread": user_inbox_unread()}
 
@@ -3054,16 +4259,16 @@ def _approval_screen(name):
     return raw or vis
 
 
-def _panel_approve(name, seen=None, trust=True):
+def _panel_approve(name, seen=None, trust=True, ask_sig=None):
     """同会话的允许/自动代批排队，包住从读屏幕到按完键。"""
     with _session_locked(name):
-        return _panel_approve_locked(name, seen=seen, trust=trust)
+        return _panel_approve_locked(name, seen=seen, trust=trust, ask_sig=ask_sig)
 
 
-def _panel_approve_locked(name, seen=None, trust=True):
+def _panel_approve_locked(name, seen=None, trust=True, ask_sig=None):
     """面板“允许”：在 ui 进程内（token 已校验）选纯 Yes 并发键，绕过 CLI 旁路。
     看不到开头时必须用户先“点一下看全”并把看到的完整内容作为 seen 传来；回车前重读屏幕，
-    还是同一个完整框才按。"""
+    还是同一个完整框才按。ask_sig 在同一把会话锁内核对，对不上/没签名绝不发键。"""
     if agent_exited(name):
         return _t("会话 {} 已退出，屏幕上的确认框是残留，没有替你按。", name)
     vis = screen(name, 0, fresh=True)
@@ -3078,6 +4283,12 @@ def _panel_approve_locked(name, seen=None, trust=True):
     now = _approval_screen(name)
     if hubstate.question_dialog(now):
         return hubstate.ASK_QUESTION_TIP
+    if ask_sig is not None:
+        active = (hubstate.has_active_dialog(now) or hubstate.question_dialog(now)
+                  or hubstate.unread_dialog(now))
+        sig_now = hubstate.dialog_id(hubstate.dialog_text(now)) if active and not hubstate.key_menu(now) else ""
+        if not sig_now or sig_now != str(ask_sig or ""):
+            return hubstate.Msg(_t("确认框已经变了，这次没按"), "ask_gone")
     if _ask_choice(now, name) == "unknown_top":  # 普通路径永远不放行没认出标题/codex/agy 的框
         changed = seen and hubstate.dialog_choice(now) == "ok" and hubstate.dialog_id(seen) != hubstate.dialog_id(hubstate.dialog_text(now))
         if changed:
@@ -3190,6 +4401,11 @@ def _action_unlocked(d):
                 now = hubstate.key_menu(screen(n, 0, fresh=True))
                 if not now or now != d["menu_sig"]:
                     return hubstate.Msg(_t("菜单已经关了，这次没按"), "menu_gone")
+            elif key_name == "esc" and not d.get("manual"):
+                visible = screen(n, 0, fresh=True)
+                if (visible.strip() and not hubstate.question_dialog(visible)
+                        and not hubstate.key_menu(visible)):
+                    return hubstate.Msg(_t("确认框已经变了，这次没按"), "ask_gone")
             tmux("send-keys", "-t", f"{_session()}:{n}", KEYS[key_name])
         return {"esc": _t("已按 Esc"), "enter": _t("已按回车"), "up": _t("已按 ↑"), "down": _t("已按 ↓"),
                 "left": _t("已按 ←"), "right": _t("已按 →"),
@@ -3198,11 +4414,21 @@ def _action_unlocked(d):
     if act == "approve_raw":
         return _panel_approve_raw(n, d.get("raw_sig"))
     if act == "approve":
-        return _panel_approve(n, seen=str(d.get("seen") or ""))
+        strict_sig = bool(MULTI or d.get("force") or "ask_sig" in d
+                          or d.get("project") or getattr(_UI_TLS, "http_action", False))
+        return _panel_approve(n, seen=str(d.get("seen") or ""),
+                              ask_sig=(str(d.get("ask_sig") or "") if strict_sig else None))
     if act == "deny":
         with _session_locked(n):
             if agent_exited(n):
                 return _t("会话 {} 已退出，屏幕上的确认框是残留，没有代为拒绝。", n)
+            ask_sig = str(d.get("ask_sig") or "")
+            visible = screen(n, 0, fresh=True)
+            active = (hubstate.has_active_dialog(visible) or hubstate.question_dialog(visible)
+                      or hubstate.unread_dialog(visible))
+            cur_sig = hubstate.dialog_id(hubstate.dialog_text(visible)) if active and not hubstate.key_menu(visible) else ""
+            if not ask_sig or not cur_sig or cur_sig != ask_sig:
+                return hubstate.Msg(_t("确认框已经变了，这次没按"), "ask_gone")
             tmux("send-keys", "-t", f"{_session()}:{n}", "Escape")
         return hubstate.Msg(_t("已拒绝"), "denied")
     if act == "up":
@@ -3376,6 +4602,62 @@ def _action_unlocked(d):
         return _t("已暂不提示")
     if act == "task_output":
         return sh(HUB, "task", "output", str(d["id"]), str(d.get("dir", "")), panel=True)
+    if act == "task_review":
+        tid = str(d.get("id") or d.get("task_id") or "").lstrip("#")
+        verdict = str(d.get("verdict") or "").strip().lower()
+        if verdict not in ("accept", "rework"):
+            return _t("用法: hub task review <任务id> --verdict accept|rework [--reason 原因] [--round N]")
+        t = _task(tid)
+        if not t:
+            return _t("出错：没有任务 #{}", tid)
+        rnd = d.get("round")
+        if rnd not in (None, ""):
+            try:
+                rnd_i = int(rnd)
+            except (TypeError, ValueError):
+                return _t("操作失败")
+            if rnd_i != _pc_delivered_round(t):
+                return _t("验收轮次已变化，请刷新")
+            args = [HUB, "task", "review", tid, "--verdict", verdict, "--round", str(rnd_i)]
+        else:
+            args = [HUB, "task", "review", tid, "--verdict", verdict]
+        reason = str(d.get("reason") or "").strip()
+        if reason:
+            args += ["--reason", reason]
+        return sh(*args, panel=True)
+    if act == "pending_failure_close":
+        eid = str(d.get("id") or "").strip()
+        if not eid:
+            return _t("缺少消息 id")
+        p = _pc_ledger_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        lf = open(p.parent / ".pending_center.lock", "w")
+        try:
+            fcntl.flock(lf, fcntl.LOCK_EX)
+            ledger = _pc_ledger_load()
+            closed = ledger.get("closed_failures") if isinstance(ledger.get("closed_failures"), list) else []
+            closed = [x for x in closed if isinstance(x, dict)]
+            proj = str(d.get("project") if d.get("project") is not None else (_project() or ""))
+            key = str(d.get("key") or "")
+            if not any(str(x.get("project") or "") == proj and str(x.get("id") or "") == eid for x in closed):
+                closed.append({
+                    "project": proj, "id": eid, "dedupe_key": key,
+                    "category": "failed", "failure_kind": str(d.get("failure_kind") or ""),
+                    "reason": _pc_sanitize_text(d.get("reason") or "", 240),
+                    "summary": _pc_sanitize_text(d.get("summary") or "", 160),
+                    "title": str(d.get("title") or d.get("name") or ""),
+                    "first_seen": d.get("first_seen"),
+                    "closed_at": time.time(), "closed_iso": _pc_iso(time.time()),
+                    "resolution": "closed",
+                })
+            ledger["closed_failures"] = closed[-200:]
+            _pc_save_ledger(ledger)
+        finally:
+            try:
+                fcntl.flock(lf, fcntl.LOCK_UN)
+            finally:
+                lf.close()
+        return _t("已结案")
     if act in ("assign", "done", "block", "note"):
         if act == "assign" and not known_agent(d.get("to")):
             return _t("没有会话 {}（可能已改名/删除）", d.get('to'))
@@ -3725,10 +5007,13 @@ class H(BaseHTTPRequestHandler):
                         refresh_agy_usage=q.get("refresh_agy_usage") == ["1"],
                         poll_agy_usage=should_poll_agy_usage(q))))
                 elif u.path == "/api/pending":
-                    pending = pending_cached()
+                    center = (pending_center_items() if (q.get("fresh") or [""])[0] == "1"
+                              else pending_center_cached())
                     with _PENDING_LOCK:
                         menus = list(_PENDING_CACHE.get("menus") or [])
-                    self.reply(_dumps({"items": [it for it in pending if not it.get("menu")], "menus": menus}))
+                    out = dict(center)
+                    out["menus"] = menus
+                    self.reply(_dumps(out))
                 elif u.path == "/api/screen":
                     nm = q["name"][0]
                     if q.get("only") == ["suggest"]:  # 总管页只要灰字，不抓整屏
@@ -3790,7 +5075,8 @@ class H(BaseHTTPRequestHandler):
                     self.reply(_dumps(task_diff((q.get("id") or [""])[0],
                                                 (q.get("offset") or ["0"])[0],
                                                 (q.get("limit") or [""])[0] or None,
-                                                (q.get("gen") or [""])[0] or None)))
+                                                (q.get("gen") or [""])[0] or None,
+                                                snapshot_only=(q.get("snapshot_only") or [""])[0] == "1")))
                 elif u.path == "/api/path_info":
                     self.reply(_dumps(path_info((q.get("path") or [""])[0], (q.get("name") or [""])[0])))
                 elif u.path == "/api/find_file":
@@ -3871,7 +5157,11 @@ class H(BaseHTTPRequestHandler):
             proj = pick_project(None, d)
             ctx = use_project(proj) if proj else nullcontext()
             with ctx:
-                msg = action(d)
+                _UI_TLS.http_action = True
+                try:
+                    msg = action(d)
+                finally:
+                    _UI_TLS.http_action = False
             if isinstance(msg, dict) and "ok" in msg:
                 ok = bool(msg.get("ok"))
             elif (isinstance(d, dict) and isinstance(msg, str)

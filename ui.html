@@ -334,6 +334,8 @@
   #hqScreen, #hqConv { flex: 1; margin: 0; padding: 10px; overflow: auto; font: 12.5px/1.45 var(--mono); white-space: pre-wrap;
               background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-height: 200px; }
   #hqViewKeys { display: flex; gap: 6px; align-items: center; margin-top: 6px; color: var(--muted); font-size: 12px; }
+  #hqViewKeys button[aria-pressed="true"], #keys button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border-color: var(--accent); color: var(--text); font-weight: 600; }
   #hqRow { display: flex; gap: 8px; margin-top: 8px; align-items: flex-start; }
   #hqSendBtn { align-self: stretch; }
   #hqInput { flex: 1; height: 56px; resize: none; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }
@@ -510,6 +512,7 @@
   }
   #pendingBox { margin-bottom: 10px; }
   .pendcard { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 8px 10px; margin: 6px 0; }
+  .pendcard.stale { opacity: .72; }
   .pendcard .prisk { font-size: 11px; padding: 0 5px; border-radius: 6px; margin-left: 6px; }
   .pendcard .prisk.low { color: var(--idle); border: 1px solid var(--idle); }
   .pendcard .prisk.medium { color: var(--ask); border: 1px solid var(--ask); }
@@ -551,7 +554,58 @@
   .fold > summary::before { content:"▸ "; }
   .fold[open] > summary::before { content:"▾ "; }
   #pendingFold > summary, .queued-box summary, #taskSummary.stuck { color:var(--ask); }
-  #pendingFold:has(#pendingBox:empty) { display:none; }
+  #pendingFold:not(.pc-has-content):has(#pendingBox:empty) { display:none; }
+  #pendingCenterExtra:empty, #homeReportsBox:empty { display:none; }
+  /* v2.0.0 B5 统一待处理中心：顶栏/侧栏紧凑角标 + 弹层 */
+  .pendbtn { display:inline-flex; align-items:center; gap:4px; padding:4px 8px; }
+  .pendbtn .pcbadge, .sbpendbtn .sbcount { background:var(--ask); color:#fff; border-radius:999px; padding:0 6px; font-size:11px; line-height:17px; min-width:17px; text-align:center; }
+  .sbpendbtn { display:flex; align-items:center; gap:6px; margin:3px 7px 6px; padding:5px 8px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); cursor:pointer; min-width:0; text-align:left; }
+  .sbpendbtn:hover { border-color:var(--accent); }
+  .sbpendbtn .sbtext { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  body.sidebar-collapsed .sbpendbtn { justify-content:center; padding:5px 2px; }
+  body.sidebar-collapsed .sbpendbtn .sbtext { display:none; }
+  .pcpop { position:fixed; z-index:70; top:48px; right:16px; width:min(420px, calc(100vw - 24px)); max-height:min(74vh, 680px); display:flex; flex-direction:column; overflow:hidden;
+           background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow); }
+  .pchead { display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid var(--line); flex:none; }
+  .pchead strong { flex:1; font-size:14px; }
+  .pctabs { display:flex; gap:6px; padding:6px 10px 0; flex:none; align-items:center; }
+  .pctabs button { padding:3px 9px; font-size:12px; border-radius:999px; }
+  .pctabs button[aria-pressed="true"] { border-color:var(--accent); color:var(--text); font-weight:600; }
+  .pcfilters { display:flex; gap:6px; padding:6px 10px; flex:none; flex-wrap:wrap; }
+  .pcfilters select { flex:1 1 120px; min-width:0; padding:3px 6px; font-size:12px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); }
+  .pcstale { margin:0 10px 4px; padding:5px 8px; border-radius:6px; font-size:12px; color:var(--quota); background:color-mix(in srgb, var(--quota) 12%, var(--panel)); flex:none; }
+  .pclist { flex:1 1 auto; min-height:0; overflow:auto; padding:0 10px 10px; }
+  .pcitem { border:1px solid var(--line); border-radius:8px; padding:7px 8px; margin:6px 0; background:var(--bg); cursor:pointer; }
+  .pcitem:hover { border-color:var(--accent); }
+  .pcitem.stale { opacity:.72; }
+  .pcitem.pcsel { border-color:var(--accent); }
+  .pcrow1 { display:flex; align-items:center; gap:5px; min-width:0; font-size:12px; flex-wrap:wrap; }
+  .pcrow1 .pcobj { font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }
+  .pcrow1 .pcwait { margin-left:auto; color:var(--muted); font-size:11px; white-space:nowrap; }
+  .pccat { font-size:10px; padding:0 5px; border-radius:5px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .pccat.cat-ask { color:var(--quota); border-color:var(--quota); }
+  .pccat.cat-review { color:var(--accent); border-color:var(--accent); }
+  .pccat.cat-blocked { color:var(--ask); border-color:var(--ask); }
+  .pccat.cat-quota { color:var(--ask); border-color:var(--ask); }
+  .pccat.cat-failed { color:var(--quota); border-color:var(--quota); }
+  .pcreason { font-size:12px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:3px; }
+  .pcrow2 { display:flex; align-items:center; gap:6px; margin-top:4px; font-size:11px; color:var(--muted); }
+  .pcrow2 .pcnext { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pcrow2 button, .pcdetail button { padding:1px 8px; font-size:11px; }
+  .pcdetail { flex:1 1 auto; min-height:0; overflow:auto; padding:8px 10px 12px; }
+  .pcdetail h4 { margin:10px 0 4px; font-size:12px; color:var(--muted); }
+  .pcdetail pre { white-space:pre-wrap; word-break:break-word; font:12px/1.4 var(--mono); background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:6px; max-height:180px; overflow:auto; }
+  .pcdetail textarea { width:100%; box-sizing:border-box; min-height:44px; font:inherit; font-size:12px; padding:5px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); }
+  .pcmeta { font-size:12px; color:var(--muted); margin:3px 0; }
+  .pcactions { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; }
+  .pcnote { font-size:12px; padding:3px 0; border-bottom:1px solid var(--line); white-space:pre-wrap; word-break:break-word; }
+  .pcreport { border:1px solid var(--line); border-radius:8px; padding:7px 8px; margin:6px 0; background:var(--bg); }
+  .pcreport .pcmeta { margin:0 0 3px; }
+  .pcpop.detail-open { top:48px; }
+  @media (max-width: 600px) {
+    .pcpop { top:6px; left:6px; right:6px; bottom:6px; width:auto; max-height:none; }
+    .pcpop.detail-open { top:6px; }
+  }
   body.sidebar-collapsed .pfilters { display:none; }
 
   #screen, #hqScreen, #hqConv { overflow-anchor:none; }
@@ -727,6 +781,7 @@
   <span id="wdWarn" class="tag" style="display:none;color:var(--quota)">自动提醒已停止</span>
   <div id="vendorBar" class="vbar" style="display:none"></div>
   <button id="taskSummary" hidden aria-haspopup="dialog" onclick="$('tasks').showModal()">任务板</button>
+  <button id="pendingCenterBtn" class="pendbtn" aria-haspopup="dialog" aria-expanded="false" onclick="togglePendingCenter(event)" title="待处理"><span>待处理</span><span id="pendingCenterCount" class="pcbadge" style="display:none"></span></button>
   <button class="primary" onclick="openTask()">＋ 新任务</button>
   <button onclick="openAgent()">＋ 新会话</button>
   <span class="sp"></span>
@@ -746,6 +801,20 @@
 <div id="deliverdBar" style="display:none">
   <button id="deliverdBtn" onclick="act({act:'ensure-deliverd'})" title="消息送不出去，点这里恢复">消息送不出去，点这里恢复</button>
 </div>
+<div id="pendingCenterPop" class="pcpop" role="dialog" aria-label="待处理" style="display:none">
+  <div class="pchead"><strong>待处理</strong><button type="button" id="pcCloseBtn" onclick="closePendingCenter()" title="关闭" aria-label="关闭">✕</button></div>
+  <div id="pcTabs" class="pctabs" role="tablist">
+    <button type="button" data-pctab="pending" aria-pressed="true" onclick="pcSetTab('pending')">待处理 <span id="pcTabPendingCount"></span></button>
+    <button type="button" data-pctab="reports" aria-pressed="false" onclick="pcSetTab('reports')">汇报 <span id="pcTabReportCount"></span></button>
+  </div>
+  <div class="pcfilters">
+    <select id="pcProjectFilter" aria-label="项目" onchange="pcSetProject(this.value)"></select>
+    <select id="pcKindFilter" aria-label="类别" onchange="pcSetKind(this.value)"></select>
+  </div>
+  <div id="pcStale" class="pcstale" role="alert" style="display:none"></div>
+  <div id="pcList" class="pclist"></div>
+  <div id="pcDetail" class="pcdetail" style="display:none"></div>
+</div>
 <div id="vendorPop" class="vpop" style="display:none"></div>
 <div id="quotaPop" class="qpop" role="dialog" aria-label="额度详情" style="display:none"></div>
 <div id="quotaDetail" class="qdetail" role="dialog" aria-label="模型家族额度" style="display:none"></div>
@@ -762,6 +831,7 @@
 
 <aside id="sidebar">
   <div id="sbHead"><button id="sbToggle" onclick="toggleSidebar()" title="收起/展开项目栏">☰</button><span id="sbTitle" data-en="Projects">项目</span></div>
+  <button type="button" id="sbPendingCenterBtn" class="sbpendbtn" aria-haspopup="dialog" onclick="togglePendingCenter(event)" title="待处理"><span class="sbtext">待处理</span><span id="sbPendingCenterCount" class="sbcount" style="display:none"></span></button>
   <div id="sbScroll">
     <div class="sbitem" id="sbHq" onclick="location.hash='#/'">
       <span class="sbdot gray" id="sbHqDot"></span><span class="sbinitial">★</span>
@@ -811,7 +881,15 @@
     </div>
     <div id="shareHint" class="hint"></div>
     <div id="hqQueuedBox" class="queued-box" style="display:none"></div>
-    <details class="fold" id="pendingFold"><summary id="pendingBrief"></summary><div id="pendingBox"></div></details>
+    <details class="fold" id="pendingFold"><summary id="pendingBrief"></summary>
+      <div id="homePendingTabs" class="pctabs" role="tablist" style="display:none">
+        <button type="button" id="homePendingTabPending" data-hometab="pending" aria-pressed="true" onclick="homePendingTab('pending')">待处理 <span id="homePendingTabPendingCount"></span></button>
+        <button type="button" id="homePendingTabReports" data-hometab="reports" aria-pressed="false" onclick="homePendingTab('reports')">汇报 <span id="homePendingTabReportsCount"></span></button>
+      </div>
+      <div id="pendingBox"></div>
+      <div id="pendingCenterExtra"></div>
+      <div id="homeReportsBox"></div>
+    </details>
     <details id="userInboxBox" class="fold" style="display:none">
       <summary>给你的消息 <span id="userInboxUnread" class="sbtag" style="display:none"></span></summary>
       <div id="userInboxList"></div>
@@ -820,7 +898,7 @@
       <h2 id="chiefTitle" style="margin-left:0">与大总管对话（hq）</h2>
       <button id="chiefPauseBtn" onclick="pauseChief()">暂停大总管</button>
     </div>
-    <div id="hqViewKeys"><span>视图：</span><button onclick="setHqView('chat')">对话</button><button onclick="setHqView('raw')">原始屏幕</button><button onclick="setHqView('term')">终端</button><button id="hqTermQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button></div>
+    <div id="hqViewKeys"><span>视图：</span><button data-view="chat" aria-pressed="false" onclick="setHqView('chat')" style="display:none">对话</button><button data-view="raw" aria-pressed="false" onclick="setHqView('raw')">原始屏幕</button><button data-view="term" aria-pressed="false" onclick="setHqView('term')">终端</button><button id="hqTermQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button></div>
     <div id="hqTermHint" class="term-hint" role="status" style="display:none"></div>
     <div id="hqRawTag" class="raw-tag" style="display:none">原始屏幕</div>
     <pre id="hqScreen">（加载中…）</pre>
@@ -901,7 +979,7 @@
         <button onclick="key('tab')" title="Shift+Tab，切换模式">切换模式</button>
       </span>
       <button onclick="key('ctrlc')" title="打断它正在做的事">中断</button>
-      <span>视图：</span><button onclick="setView('chat')" style="display:none">对话</button><button onclick="setView('raw')">原始屏幕</button><button onclick="setView('term')">终端</button><button id="termQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button>
+      <span>视图：</span><button data-view="chat" aria-pressed="false" onclick="setView('chat')" style="display:none">对话</button><button data-view="raw" aria-pressed="false" onclick="setView('raw')">原始屏幕</button><button data-view="term" aria-pressed="false" onclick="setView('term')">终端</button><button id="termQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button>
       <button id="splitBtn" type="button" onclick="toggleSplitPane()" aria-pressed="false" title="分屏对照终端">分屏</button>
       <span id="termInlineQuota" class="term-inline-quota" onclick="openQuotaPop()" style="display:none"></span>
     </div>
@@ -991,6 +1069,7 @@
   <div class="dhead"><h3 id="cTitle"></h3><button onclick="closeDrawer()">关闭</button></div>
   <div class="hint" id="cMeta"></div>
   <h4>时间线</h4><div id="notes"></div>
+  <h4>验收</h4><div id="reviewBox" class="hint"></div>
   <h4>改动（负责人工作目录的 git diff）</h4><div id="diffBox" class="hint">加载中…</div>
   <h4>操作</h4>
   <label>指派给</label><select id="cTo"></select>
@@ -1270,10 +1349,17 @@ let CUR_PROJECT = null, HOME_VIEW = false, META = {multi: false, projects: [], b
 let PLATFORM = "mac", PLATFORM_APPLIED = false;  // #256 平台名来自 /api/projects /api/state /api/sidebar；缺省按 Mac
 let HQ_STATE = null;
 let screenSeq = 0, screenTarget = null, hqSeq = 0, screenFlight = null, stateSeq = 0, diffSeq = 0, quickSeq = 0, hqStateSeq = 0;
-let diffMore = null;
+let diffMore = null, drawerSnapshotOnly = false, drawerRound = null, drawerGen = null;
+let drawerProject = "", drawerEpoch = 0, projectEpoch = 0;
+let pcReviewDrafts = {}, drawerReviewDrafts = {};
+let pendingRequestSeq = 0, pendingRequestError = "", pcComposingEl = null;
 let pendingRedraw = false, hqPendingRedraw = false, lastHqScreen = "";
 let storedViewPref = ""; try { storedViewPref = localStorage.viewMode || ""; } catch (e) {}
 let viewMode = (storedViewPref === "chat" || storedViewPref === "raw") ? storedViewPref : "term";  // v1.5.0 默认内嵌真终端，显式选过 chat/raw 才尊重旧选择
+// v1.9.3 A5：旧 chat 入口统一隐藏——启动时把 chat/未知偏好迁移为 term，raw 保留，并写回归一值
+if (viewMode === "chat") viewMode = "term";
+storedViewPref = viewMode;
+try { localStorage.viewMode = storedViewPref; } catch (e) {}
 let lastRecTs = "";
 let itermHintBusy = false, itermHintSeq = 0, itermHintSuppress = {project: "", until: 0};
 const $ = id => document.getElementById(id);
@@ -1350,14 +1436,13 @@ function ptyInitTheme() {
   } catch (e) {}
 }
 function ptyEffectiveMode() {
-  if (viewMode !== "term") return viewMode;
+  if (viewMode !== "term") return viewMode === "raw" ? "raw" : "term";
   if (PTY_SCRIPTS_OK) {
-    if (ptyInfoCache && ptyInfoCache.state === "unavailable") return "raw";
-    if (ptyInfoCache && ptyInfoCache.state === "old") return storedViewPref === "raw" ? "raw" : "chat";
+    if (ptyInfoCache && (ptyInfoCache.state === "unavailable" || ptyInfoCache.state === "old")) return "raw";
     if (ptyFailKey && ptyFailKey === ptyCurrentKey(HOME_VIEW)) return "raw";
     return "term";
   }
-  return storedViewPref === "raw" ? "raw" : "chat";  // 降级环境：脚本没加载回退到旧对话/原始屏幕
+  return "raw";  // 降级环境/旧后端：旧 chat 入口已隐藏，统一回退原始屏幕
 }
 function ptyShowHint(home, text) {
   const el = ptyEls(home).hint; if (!el) return;
@@ -1461,6 +1546,7 @@ function ptyLegacyFallback(seq, home) {
   ptyHideTerm(false); ptyHideTerm(true);
   ptyHideHint(false); ptyHideHint(true);
   ptyClearNotice(false); ptyClearNotice(true);
+  syncTermComposerUI();  // 旧后端/不可用回退 raw：立即重算 view-term/按钮选中态
   if (home) drawHqScreen(); else drawScreen();
 }
 function ptyFallback(seq, home, reason) {
@@ -1472,6 +1558,7 @@ function ptyFallback(seq, home, reason) {
   ptyHideTerm(false); ptyHideTerm(true);
   ptyClearNotice(false); ptyClearNotice(true);
   ptyShowHint(home, reason || tr("终端暂不可用，已切回原始屏幕"));
+  syncTermComposerUI();  // 断开/不可用回退 raw：立即重算 view-term/按钮选中态
   if (home) drawHqScreen(); else drawScreen();
 }
 async function ptyInfo(seq) {
@@ -1791,7 +1878,8 @@ function ptyCreateTerminal(home, cols, rows) {
     term = new window.Terminal({
       cols, rows, cursorBlink: true, scrollback: isLowMemMode() ? 800 : 1500,
       fontFamily: '"SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace', fontSize: 13, lineHeight: 1.15,
-      allowTransparency: false, convertEol: false, macOptionIsMeta: true, rightClickSelectsWord: true,
+      allowTransparency: false, convertEol: false, macOptionIsMeta: true,
+      macOptionClickForcesSelection: true, rightClickSelectsWord: true,
       theme: ptyTheme()
     });
     fit = new window.FitAddon.FitAddon();
@@ -2376,7 +2464,11 @@ function askQuestionKeysHtml(project, name) {
 }
 async function sendAskQuestionKey(btn) {
   if (!btn || btn.disabled) return;
-  await sendQuestionKey(btn.dataset.project || CUR_PROJECT || "", btn.dataset.name || sel || "", btn.dataset.qkey || "");
+  const project = btn.dataset.project || CUR_PROJECT || "";
+  const name = btn.dataset.name || sel || "";
+  const cur = askCurrentAgent(project, name) || {};
+  if (pendingAskStale(cur)) { toast(tr("来源读取失败，数据可能已过期")); return; }
+  await sendQuestionKey(project, name, btn.dataset.qkey || "");
 }
 async function sendQuestionKey(project, name, k) {
   if (!name || !k) return;
@@ -3946,9 +4038,24 @@ function actNamed(el) {
   const d = {act: a, name: n};
   if (el.dataset.force) d.force = true;
   if (a === "approve") d.seen = el.dataset.seen || "";  // 点的时候看到的是哪个确认框：后台对不上就不按
+  if (a === "approve" || a === "deny") d.ask_sig = el.dataset.askSig || "";
   act(d);
 }
 
+function currentProjectName() {
+  return String((CUR_PROJECT != null ? CUR_PROJECT : ((META && META.project) || "")) || "");
+}
+function stateProject() {
+  if (S && S.project != null) return String(S.project);
+  if (!(META && META.multi)) return currentProjectName();
+  return "";
+}
+function drawerProjectValid(project, epoch) {
+  return !!(curCard && !HOME_VIEW &&
+    currentProjectName() === String(project || "") &&
+    stateProject() === String(project || "") &&
+    projectEpoch === epoch);
+}
 async function refresh() {
   if (!TOKEN) return;
   const mySeq = ++stateSeq, targetProject = CUR_PROJECT;
@@ -3958,7 +4065,12 @@ async function refresh() {
   if (!res.ok) return;                                              // 4xx/5xx：保留上一份 S，不覆盖
   const d = res.data;
   if (!d || !Array.isArray(d.agents)) { netProblem(500); return; }
+  if (META && META.multi) {
+    const gotProj = d.project != null ? String(d.project) : "";
+    if (gotProj !== String(targetProject != null ? targetProject : "")) { netProblem(500); return; }
+  }
   S = d;
+  if (S.project == null) S.project = targetProject != null ? String(targetProject) : ((META && META.project) || "");
   setPlatform(S.platform);
   trackAskTransitions(S.project != null ? S.project : (CUR_PROJECT || ""), S.agents);
   renderStatus(selectedStatusAgent(S.agents, sel));
@@ -4336,7 +4448,7 @@ function drawHead() {
       return;
     }
     if (raw.ok) {
-      const deny = `<button data-act="deny" data-name="${esc(a.name)}" onclick="event.stopPropagation(); actNamed(this)">${tr("拒绝")}</button>`;
+      const deny = `<button data-act="deny" data-name="${esc(a.name)}" data-ask-sig="${esc(a.ask_sig || "")}" onclick="event.stopPropagation(); actNamed(this)">${tr("拒绝")}</button>`;
       const allow = askRawAllowVisible(raw)
         ? `<button type="button" class="warn askrawallow" data-project="${esc(CUR_PROJECT || "")}" data-name="${esc(a.name)}" onclick="event.stopPropagation(); approveRawAsk(this)">${tr("我看过了，允许")}</button>`
         : `<div class="hint">${esc(askRawNoAllowText(raw))}</div>`;
@@ -4344,11 +4456,11 @@ function drawHead() {
     } else {
       const tip = canRaw ? tr("面板看不准这个确认框，点“看原始屏幕”看完再决定。") : g.tip;
       b.innerHTML = `${isTrust ? tr("它要你确认是否信任这个工作文件夹：") : tr("它卡在确认框，等你决定：")}<pre class="askbox">${esc(av.text || tr("（看下面屏幕最后几行）"))}</pre>
-        ${g.allow ? `<button class="warn" data-act="approve" data-name="${esc(a.name)}" data-force="1" data-seen="${esc(seen)}" onclick="actNamed(this)">${lb[0]}</button>` : ""}
+        ${g.allow ? `<button class="warn" data-act="approve" data-name="${esc(a.name)}" data-force="1" data-seen="${esc(seen)}" data-ask-sig="${esc(a.ask_sig || "")}" onclick="actNamed(this)">${lb[0]}</button>` : ""}
         ${fullBtn}
         ${rawBtn}
         ${rawMsg}
-        <button data-act="deny" data-name="${esc(a.name)}" onclick="actNamed(this)">${lb[1]}</button>
+        <button data-act="deny" data-name="${esc(a.name)}" data-ask-sig="${esc(a.ask_sig || "")}" onclick="actNamed(this)">${lb[1]}</button>
         ${av.err ? `<div class="field-err" role="alert">${esc(av.err)}</div>` : ""}
         <div class="hint${g.allow ? " canhide" : ""}">${esc(tip)}</div>
         <span class="hint">${tr("按钮由你决定；输入框为空时也可用键盘 ↑/↓/回车/Esc 操作确认框。")}</span>`;
@@ -4387,7 +4499,8 @@ async function toggleQuotaClock() {
 
 let termComposerOpen = false;
 function syncTermComposerUI() {
-  const isTerm = viewMode === "term";
+  const effective = ptyEffectiveMode();
+  const isTerm = effective === "term";
   if (document.body) {
     document.body.classList.toggle("view-term", isTerm);
     document.body.classList.toggle("term-composer-open", isTerm && termComposerOpen);
@@ -4395,6 +4508,12 @@ function syncTermComposerUI() {
   const b1 = $("termQueueBtn"), b2 = $("hqTermQueueBtn");
   if (b1) b1.setAttribute("aria-expanded", (isTerm && termComposerOpen) ? "true" : "false");
   if (b2) b2.setAttribute("aria-expanded", (isTerm && termComposerOpen) ? "true" : "false");
+  for (const box of [$("hqViewKeys"), $("keys")]) {
+    if (!box) continue;
+    box.querySelectorAll("button[data-view]").forEach(b => {
+      b.setAttribute("aria-pressed", b.dataset.view === effective ? "true" : "false");
+    });
+  }
   syncTermAskBar();
 }
 function toggleTermComposer() {
@@ -4405,14 +4524,29 @@ function toggleTermComposer() {
     if (inp) inp.focus();
   }
 }
-function setView(m) {
-  viewMode = m; storedViewPref = m; try { localStorage.viewMode = m; } catch (e) {}
+// v1.9.3 A5：项目/首页共用视图切换逻辑；旧 chat 入口统一隐藏（chat/未知兜底为 term，raw 保留）
+function applyViewMode(m, home) {
+  const mode = m === "raw" ? "raw" : "term";
+  viewMode = mode; storedViewPref = mode; try { localStorage.viewMode = mode; } catch (e) {}
+  if (home) {
+    lastHqScreen = ""; ptyStop(); ptyHideHint(true); ptyFailKey = "";
+    if (mode === "term") { hqSeq++; if (ptyInfoCache && ptyInfoCache.state === "unavailable") ptyInfoCache = null; }
+    if (mode !== "term") closeQuotaPop();
+    syncTermComposerUI();
+    drawHqScreen();
+    return;
+  }
   lastScreen = ""; ptyStop(); ptyHideHint(false); ptyFailKey = "";
-  if (m === "term") { screenSeq++; if (ptyInfoCache && ptyInfoCache.state === "unavailable") ptyInfoCache = null; }
+  if (mode === "term") { screenSeq++; if (ptyInfoCache && ptyInfoCache.state === "unavailable") ptyInfoCache = null; }
   else closeQuotaPop();
   syncTermComposerUI();
   if (typeof S !== "undefined" && S && Array.isArray(S.agents)) renderStatus(selectedStatusAgent(S.agents, sel));
   drawScreen();
+}
+function setView(m) {
+  // 共用 applyViewMode(m, false)：ptyStop(); ptyFailKey = ""; if (m === "term") { screenSeq++; ... }
+  // renderStatus(selectedStatusAgent(S.agents, sel)); drawScreen();
+  return applyViewMode(m, false);
 }
 let keysOpen = false, keysAskAuto = false;
 let keysAskExpanded = {};   // 按 项目|会话|这次确认框 记住是否已自动展开过
@@ -4658,11 +4792,8 @@ document.addEventListener("keydown", e => {
   }
 }, true);
 function setHqView(m) {
-  viewMode = m; storedViewPref = m; try { localStorage.viewMode = m; } catch (e) {}
-  lastHqScreen = ""; ptyStop(); ptyHideHint(true); ptyFailKey = "";
-  if (m === "term") { hqSeq++; if (ptyInfoCache && ptyInfoCache.state === "unavailable") ptyInfoCache = null; }
-  syncTermComposerUI();
-  drawHqScreen();
+  // 共用 applyViewMode(m, true)：ptyStop(); ptyFailKey = ""; if (m === "term") { hqSeq++; ... } drawHqScreen();
+  return applyViewMode(m, true);
 }
 // 不在 ResizeObserver 的布局通知期写回 DOM。每个观察器每帧最多更新一次，
 // 执行时重新读取尺寸，避免使用同一帧中间状态的高度。
@@ -5250,10 +5381,12 @@ function renderSidebarQuotaStrip() {
   return true;
 }
 function refreshQuotaStrip() {
+  if (HOME_VIEW) { refreshHome(); return; }  // 首页刷新走 /api/projects → refreshHqState，不碰旧项目 S
   const a = selectedStatusAgent((S && S.agents) || [], sel);
   if (a && showAgyRefresh(a)) refreshAgyUsage(); else refresh();
 }
 function refreshQuotaVendor(key) {
+  if (HOME_VIEW) { refreshHome(); return; }
   if (key === "agy") refreshAgyUsage(); else refresh();
 }
 function quotaRowHtml(k, v) {
@@ -5538,7 +5671,7 @@ function pick(n) {
 }
 async function key(k) {
   if (!sel) return;
-  const r = await actRes({act: "key", name: sel, key: k}, {toast: false});
+  const r = await actRes({act: "key", name: sel, key: k, manual: true}, {toast: false});
   if (!r.httpOk || !r.ok) { toast(r.msg || tr("按键没发出去")); return; }
   toast(keyToastText(k));
 }
@@ -6506,7 +6639,13 @@ async function addAgent(mkdir = false) {
   }
 }
 
-function agentOptions(first) { return first + S.agents.map(a => `<option value="${esc(a.name)}">${esc(disp(a))}${tr("（{}）", esc(a.model))}</option>`).join(""); }
+function taskContextAgents() {
+  return HOME_VIEW ? ((HQ_STATE && HQ_STATE.agents) || []) : ((S && S.agents) || []);
+}
+function agentOptions(first, agents) {
+  const list = agents || taskContextAgents();
+  return first + list.map(a => `<option value="${esc(a.name)}">${esc(disp(a))}${tr("（{}）", esc(a.model))}</option>`).join("");
+}
 let tModelTouched = false, tAgyRows = null, taskOpenSeq = 0;
 function currentProjectWorkdir() {
   const name = (HOME_VIEW ? ((META && META.project) || CUR_PROJECT) : ((S && S.project) || (META && META.project)))
@@ -6630,7 +6769,7 @@ async function openTask() {
   $("tMore").open = false;  // 每次打开都是折叠的
   // 目录都是现成数据，打开时就填好，不等模型清单，免得冲掉用户已选的
   const outTasks = HOME_VIEW ? ((HQ_STATE && HQ_STATE.tasks) || []) : (S.tasks || []);
-  const outAgents = HOME_VIEW ? ((HQ_STATE && HQ_STATE.agents) || []) : (S.agents || []);
+  const outAgents = taskContextAgents();
   const choices = outputDirChoices(currentProjectWorkdir(), outAgents, outTasks);
   $("tOutSel").innerHTML = `<option value="">${tr("不登记")}</option>${choices.map(d =>
     `<option value="${esc(d)}" title="${esc(d)}">${esc(shortenPathLabel(d))}</option>`).join("")}<option value="${OUT_OTHER}">${tr("其他…")}</option>`;
@@ -6655,7 +6794,7 @@ async function addTask() {
   }
   $("tTitleErr").style.display = "none";
   const to = $("tTo").value;
-  const toAgent = to ? (S.agents || []).find(x => x.name === to) : null;
+  const toAgent = to ? taskContextAgents().find(x => x.name === to) : null;
   const outSel = $("tOutSel");
   const outputDir = outSel.value === OUT_OTHER ? $("tOut").value.trim() : outSel.value;
   const suggest = taskSuggestModel($("tModelSel").value, $("tModel").value, tModelTouched);
@@ -6669,27 +6808,111 @@ async function addTask() {
   if (sw.note) toast([msg, sw.note].filter(Boolean).join("\n"));
 }
 
-function openCard(id) {
+function openCard(id, opts = {}) {
   if ($("tasks").open) $("tasks").close();
-  const t = S.tasks.find(x => x.id === id); if (!t) return; curCard = t;
+  const wantProject = (opts.project !== undefined && opts.project !== null)
+    ? String(opts.project) : currentProjectName();
+  if (HOME_VIEW || stateProject() !== wantProject || !S || !Array.isArray(S.tasks)) {
+    toast(tr("对象已失效，请刷新")); return false;
+  }
+  const t = S.tasks.find(x => String(x.id) === String(id));
+  if (!t) { toast(tr("对象已失效，请刷新")); return false; }
+  curCard = t;
+  drawerProject = wantProject;
+  drawerEpoch = projectEpoch;
+  drawerSnapshotOnly = !!opts.snapshotOnly;
+  drawerRound = (opts.round !== undefined && opts.round !== null && opts.round !== "") ? Number(opts.round) : null;
+  if (opts.gen !== undefined && opts.gen !== null && opts.gen !== "") drawerGen = Number(opts.gen);
+  else if (drawerRound !== null && !isNaN(drawerRound)) drawerGen = drawerRound;
+  else if (t.delivery_snapshot && t.delivery_snapshot.gen != null) drawerGen = Number(t.delivery_snapshot.gen);
+  else if (t.delivery_round != null) drawerGen = Number(t.delivery_round);
+  else if (t.snapshot_gen != null) drawerGen = Number(t.snapshot_gen);
+  else drawerGen = pcTaskCurrentRound(t);
+  if (isNaN(drawerGen)) drawerGen = pcTaskCurrentRound(t);
   $("cTitle").textContent = `#${t.id} ${t.title}`;
   const bits = [L(t.status), `${tr("负责：")}${t.owner_label || dispOwner(t.owner, S.agents)}`, `${L(t.by)} ${tr("创建于")} ${t.created}`];
   if (t.started_ts) bits.push(`${tr("开始")} ${t.started_ts}`);
   if (t.done_ts) bits.push(`${tr("完成")} ${t.done_ts}`);
   $("cMeta").textContent = bits.join(" · ");
-  $("notes").innerHTML = t.notes.length ? t.notes.map(renderNote).join("") : '<div class="hint">' + tr("（还没有记录）") + '</div>';
+  $("notes").innerHTML = (t.notes || []).length ? t.notes.map(renderNote).join("") : '<div class="hint">' + tr("（还没有记录）") + '</div>';
   $("cTo").innerHTML = agentOptions(""); $("cTo").value = t.owner || "";
   $("cText").value = ""; $("cOut").value = "";
   $("cOutList").textContent = (t.output_dirs && t.output_dirs.length)
     ? `${tr("已登记：")}${t.output_dirs.join(tr("、"))}` : tr("（未登记产出目录）");
+  const rb = $("reviewBox"); if (rb) rb.innerHTML = "";
+  renderReviewBox(t, opts);
   $("drawer").classList.add("open");
   loadDiff(t.id);
+  return true;
+}
+function reviewRoundOf(r) {
+  const n = Number(r && (r.round || r.gen));
+  return n > 0 ? n : 1;
+}
+function drawerDraftKey(t, round) {
+  let r = (round !== undefined && round !== null && round !== "") ? round : drawerRound;
+  if (r === null || r === undefined || r === "" || isNaN(Number(r))) r = pcTaskCurrentRound(t);
+  return [String(drawerProject || currentProjectName()), String(t && t.id != null ? t.id : ""), String(r)].join("|");
+}
+function drawerRememberReviewDraft(value, round) {
+  if (!curCard) return;
+  drawerReviewDrafts[drawerDraftKey(curCard, round)] = String(value == null ? "" : value);
+}
+function renderReviewBox(t, opts = {}) {
+  const box = $("reviewBox"); if (!box) return;
+  const rnd = (drawerRound !== null && !isNaN(drawerRound)) ? drawerRound : pcTaskCurrentRound(t);
+  const dkey = drawerDraftKey(t, rnd);
+  const oldReason = $("cReviewReason");
+  if (oldReason) drawerReviewDrafts[dkey] = String(oldReason.value || "");
+  const rs = (t.reviews || []).filter(r => reviewRoundOf(r) === rnd);
+  const meta = t.delivery_snapshot;
+  let h = `<div class="hint">${esc(tr("第 {} 轮", rnd))}</div>`;
+  if (!meta) h += `<div class="field-err">${esc(tr("本轮没有保存交付快照，不能显示当前目录代替"))}</div>`;
+  else if (meta.mode === "error") h += `<div class="field-err">${esc(L(meta.error || tr("任务交付快照文件缺失或损坏，无法读取固定差异")))}</div>`;
+  else h += `<div class="hint">${esc(tr("完成快照"))}${meta.ts ? " · " + esc(meta.ts) : ""}${meta.mode ? " · " + esc(meta.mode) : ""}</div>`;
+  h += rs.length ? rs.map(r => `<div class="note">${escRaw((r.ts || "") + " " + (r.reviewer || "") + " · " + (r.verdict || "") + (r.reason ? "：" + r.reason : ""))}</div>`).join("")
+    : `<div class="hint">${esc(tr("还没有验收记录"))}</div>`;
+  if (t.status === "完成" || t.status === "Done") {
+    const draft = drawerReviewDrafts[dkey] || "";
+    h += `<label>${tr("验收说明（可选）")}</label><textarea id="cReviewReason" data-round="${esc(String(rnd))}" rows="2" placeholder="${esc(tr("返工原因"))}" oninput="drawerRememberReviewDraft(this.value,this.dataset.round)">${escRaw(draft)}</textarea>`;
+    h += `<div class="row" style="justify-content:flex-start"><button type="button" class="primary" onclick="cardReview('accept')">${tr("通过")}</button><button type="button" class="warn" onclick="cardReview('rework')">${tr("返工")}</button></div>`;
+  }
+  box.innerHTML = h;
+}
+async function cardReview(verdict) {
+  if (!curCard) return;
+  const id = curCard.id;
+  const project = drawerProject;
+  const epoch = drawerEpoch;
+  if (!drawerProjectValid(project, epoch)) { toast(tr("对象已失效，请刷新")); return; }
+  const round = (drawerRound !== null && !isNaN(drawerRound)) ? drawerRound : pcTaskCurrentRound(curCard);
+  const dkey = drawerDraftKey(curCard, round);
+  const reasonEl = $("cReviewReason");
+  const reason = reasonEl ? String(reasonEl.value || "").trim() : String(drawerReviewDrafts[dkey] || "").trim();
+  const btns = document.querySelectorAll("#reviewBox button");
+  btns.forEach(b => { b.disabled = true; });
+  const r = await actRes({act: "task_review", project, id, round, verdict, reason}, {toast: false, skipRefresh: true});
+  if (r && r.msg) toast(r.msg);
+  const actionOk = !!(r && r.httpOk && r.ok);
+  if (actionOk) delete drawerReviewDrafts[dkey];
+  await refresh();
+  loadPending(); loadSidebar();
+  if (!drawerProjectValid(project, epoch) || !curCard || String(curCard.id) !== String(id)) return;
+  const t = (S.tasks || []).find(x => String(x.id) === String(id));
+  if (t) {
+    curCard = t;
+    if (actionOk) { const rb = $("reviewBox"); if (rb) rb.innerHTML = ""; }
+    renderReviewBox(t, {round});
+  }
 }
 async function cardOut() {
   const v = $("cOut").value.trim();
   if (!v) return toast(tr("先填产出目录"));
-  const id = curCard && curCard.id;
-  await act({act: "task_output", id, dir: v});
+  if (!curCard) return;
+  const id = curCard.id, project = drawerProject, epoch = drawerEpoch;
+  if (!drawerProjectValid(project, epoch)) { toast(tr("对象已失效，请刷新")); return; }
+  await act({act: "task_output", project, id, dir: v});
+  if (!drawerProjectValid(project, epoch)) return;
   $("cOut").value = "";
   // 立刻记到本地任务对象：不等 2 秒轮询，刚登记的目录马上出现在新任务下拉里
   for (const tasks of [S.tasks, HQ_STATE && HQ_STATE.tasks]) {
@@ -6702,7 +6925,12 @@ async function cardOut() {
   const t = S.tasks.find(x => String(x.id) === String(id));
   if (t) { curCard = t; $("cOutList").textContent = t.output_dirs && t.output_dirs.length ? `${tr("已登记：")}${t.output_dirs.join(tr("、"))}` : tr("（未登记产出目录）"); }
 }
-function closeDrawer() { diffSeq++; diffMore = null; curCard = null; $("drawer").classList.remove("open"); }
+function closeDrawer() {
+  diffSeq++; diffMore = null; curCard = null;
+  drawerSnapshotOnly = false; drawerRound = null; drawerGen = null;
+  drawerProject = ""; drawerEpoch = 0;
+  $("drawer").classList.remove("open");
+}
 function knownPrefixes() {
   const out = [];
   for (const a of S.agents || []) if (a.cwd) out.push(a.cwd);
@@ -6731,9 +6959,11 @@ async function loadMoreDiff() {
   m.busy = true;
   try {
     const genQ = (m.gen === null || m.gen === undefined) ? "" : String(m.gen);
-    const res = await fetchJSON("/api/task_diff?id=" + encodeURIComponent(m.id) + "&offset=" + encodeURIComponent(m.nextOffset) + "&gen=" + encodeURIComponent(genQ));
+    let url = "/api/task_diff?id=" + encodeURIComponent(m.id) + "&offset=" + encodeURIComponent(m.nextOffset) + "&gen=" + encodeURIComponent(genQ);
+    if (m.snapshotOnly) url += "&snapshot_only=1";
+    const res = await fetchJSON(url);
     m.busy = false;
-    if (diffMore !== m || m.seq !== diffSeq) return;
+    if (diffMore !== m || m.seq !== diffSeq || !drawerProjectValid(m.project, m.epoch)) return;
     const btn = $("diffMore");
     if (!res.ok || !res.data) { if (btn) btn.style.display = "none"; toast(tr("读取失败")); return; }
     if (res.data.error) { if (btn) btn.style.display = "none"; m.hasMore = false; toast(L(res.data.error)); return; }
@@ -6760,11 +6990,15 @@ async function loadMoreDiff() {
 }
 async function loadDiff(id) {
   const mySeq = ++diffSeq;
+  const project = drawerProject, epoch = drawerEpoch, snapOnly = drawerSnapshotOnly;
+  const gen = (drawerGen === null || drawerGen === undefined || isNaN(drawerGen)) ? "" : String(drawerGen);
   diffMore = null;
   $("diffBox").innerHTML = tr("加载中…");
-  const res = await fetchJSON("/api/task_diff?id=" + encodeURIComponent(id));
-  // 快速切换任务卡时旧 diff 晚到：序号或当前任务对不上就丢弃
-  if (mySeq !== diffSeq || !curCard || String(curCard.id) !== String(id)) return;
+  let url = "/api/task_diff?id=" + encodeURIComponent(id);
+  if (snapOnly) url += "&snapshot_only=1&gen=" + encodeURIComponent(gen);
+  const res = await fetchJSON(url);
+  // 快速切换任务卡时旧 diff 晚到：序号、项目或当前任务对不上就丢弃
+  if (mySeq !== diffSeq || !drawerProjectValid(project, epoch) || !curCard || String(curCard.id) !== String(id)) return;
   if (!res.ok || !res.data) { $("diffBox").textContent = tr("读取失败"); return; }
   const d = res.data;
   if (d.error) { $("diffBox").textContent = L(d.error) + (d.notice ? "\n" + L(d.notice) : ""); return; }
@@ -6783,7 +7017,8 @@ async function loadDiff(id) {
   $("diffBox").innerHTML = h;
   diffMore = {seq: mySeq, id: String(id), nextOffset: d.next_offset, hasMore: !!d.has_more,
                busy: false, source: d.source || "", snapshot: !!d.snapshot,
-               gen: d.snapshot_gen !== undefined ? d.snapshot_gen : null};
+               gen: d.snapshot_gen !== undefined && d.snapshot_gen !== null ? d.snapshot_gen : (snapOnly ? drawerGen : null),
+               snapshotOnly: snapOnly, project, epoch};
 }
 async function openFile(p) {
   const owner = curCard ? curCard.owner || "" : "";
@@ -6796,20 +7031,25 @@ async function openFile(p) {
   $("dFile").showModal();
 }
 async function cardAct(a) {
-  const d = {act: a, id: curCard.id, text: $("cText").value.trim(), to: $("cTo").value};
+  if (!curCard) return;
+  const id = curCard.id, project = drawerProject, epoch = drawerEpoch;
+  if (!drawerProjectValid(project, epoch)) { toast(tr("对象已失效，请刷新")); return; }
+  const d = {act: a, project, id, text: $("cText").value.trim(), to: $("cTo").value};
   if (a === "assign") {
     if (!d.to) return toast(tr("先选要指派给谁"));
-    closeDrawer(); return assignTo(d.id, d.to);
+    closeDrawer(); return assignTo(d.id, d.to, project);
   }
   if (a === "done") {
     let prev = null;
     try { prev = JSON.parse(localStorage.getItem("sw_" + d.id) || "null"); } catch (e) {}
     if (prev && confirm(tr("任务完成：是否把 {} 切回 {}？", prev.name, prev.model || prev.provider))) {
-      const r = await actRes({act: "model_switch", name: prev.name, provider: prev.provider, model: prev.model}, {toast: false});
+      if (!drawerProjectValid(project, epoch)) { toast(tr("对象已失效，请刷新")); return; }
+      const r = await actRes({act: "model_switch", project, name: prev.name, provider: prev.provider, model: prev.model}, {toast: false});
       toast(modelSwitchText(r.msg || (r.httpOk ? "" : tr("切换失败：服务器无响应")), PLATFORM, activeTmuxSession()));
     }
     try { localStorage.removeItem("sw_" + d.id); } catch (e) {}
   }
+  if (!drawerProjectValid(project, epoch)) { toast(tr("对象已失效，请刷新")); return; }
   closeDrawer(); act(d);
 }
 function providerTitle(id) {
@@ -6836,11 +7076,13 @@ async function applySuggestedModel(suggestModel, to, a) {
   }
   return {};
 }
-async function assignTo(id, to) {
+async function assignTo(id, to, project) {
+  const want = project !== undefined ? String(project) : currentProjectName();
+  if (stateProject() !== want) { toast(tr("对象已失效，请刷新")); return; }
   const t = S.tasks.find(x => String(x.id) === String(id)), a = S.agents.find(x => x.name === to);
   const sw = t && a && t.suggest_model ? await applySuggestedModel(t.suggest_model, to, a) : {};
   rememberSwitch(id, sw.prev);
-  const msg = await act({act: "assign", id, to});
+  const msg = await act({act: "assign", project: want, id, to});
   if (sw.note) toast([msg, sw.note].filter(Boolean).join("\n"));
 }
 let modelTarget = null, modelQuotaFamily = null, quotaModelOpening = false;
@@ -7383,7 +7625,7 @@ function renderSidebar() {
       (!attention && doneN > 0) ? "tint-ok" : ""].filter(Boolean).join(" ");
     const qtag = quotaTagInfo(p);
     const qparts = qtag ? quotaTagParts(qtag) : null;
-    const tag = pendingN > 0 ? '<span class="sbtag">' + tr("等你确认") + '</span>'
+    const tag = pendingN > 0 ? '<span class="sbtag">' + tr("待处理") + '</span>'
       : (qtag ? `<span class="sbtag sbtag-quota" title="${esc(qtag.detail)}"><span class="st-short">${quotaShortHtml(qparts.short)}</span><span class="st-time">${esc(qparts.time)}</span></span>` : "");
     const rowTitle = projectHover(p) + (qtag ? "\n" + qtag.detail : "");
     return `<div class="${cls}" data-project="${esc(p.name)}" title="${esc(rowTitle)}">
@@ -7475,6 +7717,7 @@ async function boot() {
   addEventListener("hashchange", route);
   route();
   loadSidebar();
+  loadPending();
   syncLowMemMenuLabel();
   document.addEventListener("visibilitychange", () => {
     syncNotifyMenuLabel();
@@ -7488,6 +7731,7 @@ async function boot() {
     if (HOME_VIEW) { refreshHome(); drawHqScreen(); } else { refresh(); drawScreen(); }
   }, 2000);
   setInterval(() => { if (!document.hidden) loadSidebar(); }, 2500);
+  setInterval(() => { if (!document.hidden) loadPending(); }, 3000);
   setInterval(() => { if (!document.hidden) pollKeyRequest(); }, 2000);
   // v1.7.0 后台通知：仅当页面隐藏且已授权时低频检查 ask 状态转场（不动前台绘制轮询）
   setInterval(() => { if (document.hidden) pollHiddenAskNotifications(); }, 3000);
@@ -7510,6 +7754,7 @@ function resetProjectUI() {
 function route() {
   hideSlash();
   resetHqGray();
+  projectEpoch++;
   const target = parseProjectHash(location.hash);
   $("taskSummary").hidden = !!(META.multi && !target);
   if (META.multi && target) {
@@ -7518,13 +7763,17 @@ function route() {
     $("crumb").innerHTML = `<a href="#/">${tr("全部项目")}</a> › ${esc(CUR_PROJECT)}`;
     loadSidebar();  // 左栏先发，别等 /api/state
     resetProjectUI(); resetScreenView(); sel = null;
-    const jump = pendingPick && pendingPick.project === target ? pendingPick.name : null;
+    S = {agents: [], tasks: [], log: [], project: target};  // 切项目先清空，加载失败也不能拿旧项目 S 充数
+    const pickNow = pendingPick && pendingPick.project === target ? pendingPick : null;
     pendingPick = null;
-    if (jump) sel = localStorage.sel = jump;  // 从首页待确认卡片点进来：直接选中那个会话
     syncDrafts();
     queuedTargetChanged();
     const routeProject = target;
-    refresh().then(() => { if (!HOME_VIEW && CUR_PROJECT === routeProject) drawScreen(); });
+    refresh().then(() => {
+      if (HOME_VIEW || CUR_PROJECT !== routeProject) return;  // 切走了：丢弃迟到响应
+      if (pickNow) pcFinishRoutePick(pickNow);
+      if (!HOME_VIEW && CUR_PROJECT === routeProject) drawScreen();
+    });
   } else if (META.multi) {
     CUR_PROJECT = "hq"; HOME_VIEW = true;
     $("home").style.display = "grid"; $("projectView").style.display = "none";
@@ -7540,17 +7789,58 @@ function route() {
     resetItermHint();
     queuedTargetChanged(); resetScreenView(); syncDrafts(); refresh(); drawScreen();
   }
+  syncTermComposerUI();  // 首屏/切项目/回首页即按当前 ptyEffectiveMode 标出视图按钮
+}
+function pcMarkPendingRequestFailed(status) {
+  pendingRequestError = status ? String(status) : "offline";
+  const err = status ? "HTTP " + status : "";
+  PENDING_CENTER.stale = true;
+  PENDING_CENTER.sources = Object.assign({}, PENDING_CENTER.sources || {}, {
+    request: {ok: false, stale: true, error: err}
+  });
+  const mark = it => {
+    if (!it || it.menu) return it;
+    return Object.assign({}, it, {stale: true, actions_disabled: true, can_act: false,
+      source_error: it.source_error || err});
+  };
+  PENDING_CENTER.pending = (PENDING_CENTER.pending || []).map(mark);
+  PENDING_CENTER.reports = (PENDING_CENTER.reports || []).map(r =>
+    Object.assign({}, r, {stale: true, source_error: r.source_error || err}));
+  const oldItems = Array.isArray(window._pendingItems) ? window._pendingItems.map(mark) : [];
+  window._pendingItems = oldItems;
+  updatePendingBadges();
+  if (oldItems.length) renderPending(oldItems);
+  if (pcOpen) renderPendingCenter();
 }
 async function loadPending() {
+  const mySeq = ++pendingRequestSeq;
   const res = await fetchJSON("/api/pending");
-  if (!res.ok || !res.data) return;   // 403/5xx：保留上一份待确认列表
-  const items = res.data.items || [];
+  if (mySeq !== pendingRequestSeq) return;  // 晚到的旧响应不得覆盖新结果
+  if (!res.ok || !res.data) {   // 403/5xx：保留旧列表，但标 stale 并禁用全部动作按钮
+    pcMarkPendingRequestFailed(res && res.status);
+    return;
+  }
+  pendingRequestError = "";
+  const rawItems = Array.isArray(res.data.items) ? res.data.items
+    : (Array.isArray(res.data.pending) ? res.data.pending : []);
+  const items = rawItems.filter(it => it && !it.menu && (!it.category || it.category === "ask"));
+  applyPendingCenter(res.data, items, Array.isArray(res.data.menus) ? res.data.menus : []);
   renderPending(items.concat(res.data.menus || []));
   verifyPendingAskCaches(items);
 }
+function pendingAskStale(it) {
+  return !!(it && (it.stale || it.actions_disabled ||
+    (PENDING_CENTER && PENDING_CENTER.sources && PENDING_CENTER.sources.ask && PENDING_CENTER.sources.ask.ok === false)));
+}
 function renderPending(items) {
   const box = $("pendingBox"); if (!box) return;
-  if (!items.length) { $("pendingFold").open = false; box.innerHTML = ""; window._pendingItems = items; if (HOME_VIEW) renderHqBanner(); return; }
+  if (!items.length) {
+    box.innerHTML = ""; window._pendingItems = items;
+    renderPendingHomeParts(items);
+    if (!PENDING_CENTER.pending.length && !PENDING_CENTER.reports.length) $("pendingFold").open = false;
+    if (HOME_VIEW) renderHqBanner();
+    return;
+  }
   const prevRawScroll = collectAskRawScroll(box);
   const prevPendScroll = collectPendingAskScroll(box);
   const fold = $("pendingFold"), previousTop = fold.scrollTop;
@@ -7576,6 +7866,10 @@ function renderPending(items) {
   box.innerHTML = items.map((it, i) => {
     if (it.menu) return '<button data-project="' + esc(it.project || "") + '" data-name="' + esc(it.name) +
       '" onclick="openPendingSession(this.dataset.project,this.dataset.name)">' + esc(it.project || "") + ' / ' + esc(it.label || it.name) + ' ' + tr('在菜单里') + '</button>';
+    const stale = pendingAskStale(it);
+    const staleAttr = stale ? ' data-stale="1"' : "";
+    const staleClass = stale ? " stale" : "";
+    const staleNote = stale ? `<div class="pcstale" style="margin:4px 0">${esc(tr("来源读取失败，数据可能已过期"))}</div>` : "";
     const av = askViewFor(it.project || "", it.name, it);
     const summary = String(av.text || it.reason || tr("（看屏幕）")).split("\n")[0].slice(0, 90);
     const g = askGuide(av.choice, av.text);
@@ -7590,9 +7884,10 @@ function renderPending(items) {
     if (av.choice === "question") {
       const qhead = `<div><b>${esc(it.project || "-")}</b> / <span title="${esc(it.label ? `${tr("英文名：")}${it.name}` : "")}">${esc(it.label || it.name)}</span></div>`;
       return `
-    <div class="pendcard tint-attn" data-project="${esc(it.project || "")}" data-name="${esc(it.name || "")}" data-question="1" onclick="openPendingSession(this.dataset.project, this.dataset.name)" style="cursor:pointer" title="${tr("点一下进会话")}">
+    <div class="pendcard tint-attn${staleClass}"${staleAttr} data-project="${esc(it.project || "")}" data-name="${esc(it.name || "")}" data-question="1" onclick="openPendingSession(this.dataset.project, this.dataset.name)" style="cursor:pointer" title="${tr("点一下进会话")}">
       ${qhead}
       <div class="psum askqtip">${esc(ASK_QUESTION_TIP)}</div>
+      ${staleNote}
       ${askQuestionKeysHtml(it.project || "", it.name || "")}
     </div>`;
     }
@@ -7602,17 +7897,19 @@ function renderPending(items) {
         ? `<button class="warn askrawallow" data-project="${esc(it.project || "")}" data-name="${esc(it.name || "")}" onclick="event.stopPropagation(); approveRawAsk(this)">${tr("我看过了，允许")}</button>`
         : `<div class="hint">${esc(askRawNoAllowText(raw))}</div>`;
       return `
-    <div class="pendcard tint-attn" data-project="${esc(it.project || "")}" data-name="${esc(it.name || "")}" onclick="openPendingSession(this.dataset.project, this.dataset.name)" style="cursor:pointer" title="${tr("点一下进会话")}">
+    <div class="pendcard tint-attn${staleClass}"${staleAttr} data-project="${esc(it.project || "")}" data-name="${esc(it.name || "")}" onclick="openPendingSession(this.dataset.project, this.dataset.name)" style="cursor:pointer" title="${tr("点一下进会话")}">
       ${head}
       <div class="psum">${esc(summary || tr("等你确认"))}</div>
+      ${staleNote}
       ${askRawBlockHtml(it.project || "", it.name, raw, allow + deny)}
     </div>`;
     }
     const tip = canRaw ? tr("面板看不准这个确认框，点“看原始屏幕”看完再决定。") : g.tip;
     return `
-    <div class="pendcard tint-attn" data-project="${esc(it.project || "")}" data-name="${esc(it.name || "")}" onclick="openPendingSession(this.dataset.project, this.dataset.name)" style="cursor:pointer" title="${tr("点一下进会话")}">
+    <div class="pendcard tint-attn${staleClass}"${staleAttr} data-project="${esc(it.project || "")}" data-name="${esc(it.name || "")}" onclick="openPendingSession(this.dataset.project, this.dataset.name)" style="cursor:pointer" title="${tr("点一下进会话")}">
       ${head}
       <div class="psum">${esc(summary || tr("等你确认"))}</div>
+      ${staleNote}
       <pre class="pendask" data-pend-key="${esc(pendAskScrollKey(it, av))}">${esc(av.text || it.reason || tr("（看屏幕）"))}</pre>
       ${av.err ? `<div class="field-err" role="alert">${esc(av.err)}</div>` : ""}
       ${g.allow ? `<button class="warn" data-seen="${esc(seen)}" onclick="event.stopPropagation(); pendingAct(${i}, 'approve')">${esc(askLabels(av.text || "")[0])}</button>` : `<div class="hint">${esc(tip)}</div>`}
@@ -7622,10 +7919,13 @@ function renderPending(items) {
       <button onclick="event.stopPropagation(); pendingAct(${i}, 'deny')">${tr("拒绝")}</button>
     </div>`;
   }).join("");
+  box.querySelectorAll('.pendcard[data-stale="1"] button').forEach(b => { b.disabled = true; });
+  box.querySelectorAll('.pendcard[data-stale="1"] .askqkey').forEach(b => { b.disabled = true; });
   applyAskRawScroll(box, prevRawScroll);
   applyPendingAskScroll(box, prevPendScroll);
   if (fold.open) fold.scrollTop = previousTop;
   window._pendingItems = items;
+  renderPendingHomeParts(items);
   if (HOME_VIEW) renderHqBanner();
 }
 let pendingPick = null;
@@ -7640,11 +7940,638 @@ function openPendingSession(project, name) {
 }
 async function pendingAct(i, kind) {
   const it = (window._pendingItems || [])[i]; if (!it || it.menu) return;
+  if (pendingAskStale(it)) { toast(tr("来源读取失败，数据可能已过期")); return; }
   const av = askViewFor(it.project || "", it.name, it);
   const seen = av.full ? av.text : (it.ask_text || "");
-  await act({act: kind, name: it.name, project: it.project, force: true, seen});
+  await act({act: kind, name: it.name, project: it.project, force: true, seen,
+    ask_sig: it.ask_sig || ""});
   loadPending(); loadSidebar();
 }
+// ---------- v2.0.0 B5 统一待处理中心 ----------
+const PC_CATS = ["ask", "review", "blocked", "quota", "failed"];
+let PENDING_CENTER = {pending: [], counts: {ask: 0, review: 0, blocked: 0, quota: 0, failed: 0, all: 0, total: 0},
+  projects: [], reports: [], sources: {}, stale: false, history: []};
+let pcOpen = false, pcTab = "pending", pcProject = "all", pcKind = "all", pcDetailKey = "", pcBusy = {};
+let pcScrollPos = {};
+let homePendingTabCur = "pending";
+function pcCatLabel(cat) {
+  return {ask: tr("授权"), review: tr("验收"), blocked: tr("阻塞"), quota: tr("额度"), failed: tr("失败")}[cat] || String(cat || "");
+}
+function pcCatOrder(cat) { const i = PC_CATS.indexOf(cat); return i < 0 ? 9 : i; }
+function pcAgentInstance(a) {
+  if (!a) return "";
+  if (a.session_instance) return String(a.session_instance);
+  if (a.session_id) return String(a.session_id);
+  if (a.launched_at) return String(a.name || "") + "@" + String(a.launched_at);
+  return String(a.name || "");
+}
+function pcInstanceMatches(a, want) {
+  if (!want) return true;
+  if (!a || !(a.session_instance || a.session_id || a.launched_at)) return true;
+  return pcAgentInstance(a) === String(want);
+}
+function pcNormalizeItem(it) {
+  const cat = String(it.category || "ask");
+  const x = Object.assign({}, it, {category: cat, kind: it.kind || cat});
+  if (!x.title) x.title = x.label || x.name || (x.task_id != null ? "#" + x.task_id : "");
+  if (!x.summary) x.summary = x.reason || x.ask_text || "";
+  if (!x.id) x.id = [cat, x.project || "", x.task_id != null ? "t" + x.task_id : (x.name || ""),
+    x.round || "", x.ask_sig || x.message_id || x.dedupe_key || x.first_seen || ""].join("|");
+  if (!x.locate) x.locate = {project: x.project || "", type: (cat === "ask" || cat === "quota") ? "session" : "task",
+    name: x.name, task_id: x.task_id, round: x.round};
+  return x;
+}
+function pcComputeCounts(rows) {
+  const c = {ask: 0, review: 0, blocked: 0, quota: 0, failed: 0};
+  for (const it of rows || []) if (c[it.category] !== undefined) c[it.category]++;
+  c.all = (rows || []).length;
+  c.total = c.all;
+  return c;
+}
+function pcProjectTitle(name) {
+  const p = (PENDING_CENTER.projects || []).find(x => String(x.name) === String(name));
+  return (p && (p.title || p.name)) || name || "-";
+}
+function pcWaitText(it) {
+  let ts = Number(it && it.first_seen || 0);
+  if (ts > 1e12) ts /= 1000;
+  if (!ts && it && it.waiting_since) {
+    const d = Date.parse(String(it.waiting_since).replace(" ", "T"));
+    if (!isNaN(d)) ts = d / 1000;
+  }
+  if (!ts) return "";
+  const sec = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (sec < 60) return tr("刚刚");
+  if (sec < 3600) return tr("等待 {} 分钟", Math.floor(sec / 60));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  return tr("等待 {} 小时 {} 分", h, m);
+}
+function pcResetText(ts) {
+  const n = Number(ts || 0);
+  if (!n) return "";
+  try { return fmtTime(n) + " " + tr("恢复"); } catch (e) { return ""; }
+}
+function applyPendingCenter(data, asks, menus) {
+  pendingRequestError = "";
+  const rawRows = Array.isArray(data && data.pending) ? data.pending
+    : (Array.isArray(data && data.items) ? data.items : (Array.isArray(asks) ? asks : []));
+  const rows = rawRows.filter(x => x && !x.menu).map(pcNormalizeItem);
+  rows.sort((a, b) => (pcCatOrder(a.category) - pcCatOrder(b.category)) ||
+    (Number(a.first_seen || 0) - Number(b.first_seen || 0)) || String(a.id).localeCompare(String(b.id)));
+  const reports = Array.isArray(data && data.reports) ? data.reports.filter(x => x && typeof x === "object").map(x => Object.assign({}, x)) : [];
+  let projects = Array.isArray(data && data.projects) ? data.projects.filter(x => x && typeof x === "object").map(x => Object.assign({}, x)) : [];
+  if (!projects.length) {
+    const seen = new Map();
+    const add = (name, title) => {
+      const k = String(name || "");
+      if (!seen.has(k)) seen.set(k, {name: k, title: title || k, count: 0,
+        counts: {ask: 0, review: 0, blocked: 0, quota: 0, failed: 0}});
+      return seen.get(k);
+    };
+    for (const it of rows) {
+      const p = add(it.project || "", it.project_title || it.project || "-");
+      if (p.counts[it.category] !== undefined) { p.counts[it.category]++; p.count++; }
+    }
+    const metaProjects = (META && Array.isArray(META.projects)) ? META.projects : [];
+    for (const p of metaProjects) if (p && (p.name || p.title)) add(p.name || "", p.title || p.name || "");
+    projects = [...seen.values()];
+  }
+  const counts = pcComputeCounts(rows);
+  const sources = (data && data.sources && typeof data.sources === "object") ? data.sources : {};
+  const stale = !!(data && data.stale) || Object.keys(sources).some(k => sources[k] && sources[k].ok === false);
+  PENDING_CENTER = {pending: rows, counts, projects, reports, sources, stale,
+    history: Array.isArray(data && data.history) ? data.history : [],
+    report_count: reports.length};
+  if (pcProject !== "all" && !projects.some(p => String(p.name) === String(pcProject))) pcProject = "all";
+  updatePendingBadges();
+  if (pcOpen) renderPendingCenter();
+}
+function updatePendingBadges() {
+  const n = Number((PENDING_CENTER.counts || {}).total || PENDING_CENTER.pending.length || 0);
+  for (const id of ["pendingCenterCount", "sbPendingCenterCount"]) {
+    const el = $(id); if (!el) continue;
+    el.textContent = n ? String(n) : "";
+    el.style.display = n ? "inline-block" : "none";
+  }
+  const btn = $("pendingCenterBtn");
+  if (btn) {
+    btn.classList.toggle("tint-attn", n > 0);
+    btn.setAttribute("aria-expanded", pcOpen ? "true" : "false");
+    btn.title = tr("待处理") + (n ? " · " + n : "");
+  }
+}
+function pcFind(id) { return (PENDING_CENTER.pending || []).find(x => String(x.id) === String(id)) || null; }
+function pcFilteredRows() {
+  return (PENDING_CENTER.pending || []).filter(it =>
+    (pcProject === "all" || String(it.project || "") === String(pcProject)) &&
+    (pcKind === "all" || it.category === pcKind));
+}
+function pcFilteredReports() {
+  return (PENDING_CENTER.reports || []).filter(r => pcProject === "all" || String(r.project || "") === String(pcProject));
+}
+function pcRenderFilters() {
+  const ps = $("pcProjectFilter"), ks = $("pcKindFilter");
+  if (ps) {
+    const opts = [`<option value="all">${esc(tr("全部项目"))}</option>`].concat((PENDING_CENTER.projects || []).map(p =>
+      `<option value="${esc(p.name || "")}">${esc((p.title || p.name || "-") + (Number(p.count || 0) ? " (" + Number(p.count) + ")" : ""))}</option>`));
+    ps.innerHTML = opts.join("");
+    ps.value = pcProject;
+    if (ps.value !== pcProject) { pcProject = "all"; ps.value = "all"; }
+  }
+  if (ks) {
+    const c = PENDING_CENTER.counts || {};
+    const opts = [`<option value="all">${esc(tr("全部"))}</option>`].concat(PC_CATS.map(cat =>
+      `<option value="${esc(cat)}">${esc(pcCatLabel(cat))}${Number(c[cat] || 0) ? " (" + Number(c[cat]) + ")" : ""}</option>`));
+    ks.innerHTML = opts.join("");
+    ks.value = pcKind;
+    if (ks.value !== pcKind) { pcKind = "all"; ks.value = "all"; }
+  }
+}
+function pcItemHtml(it) {
+  const disabled = it.stale ? " disabled" : "";
+  const proj = it.project_title || it.project || "-";
+  return `<div class="pcitem${it.stale ? " stale" : ""}" data-pcid="${esc(it.id)}" onclick="pcOpenDetail(this.dataset.pcid)">
+    <div class="pcrow1"><span class="pccat cat-${esc(it.category)}">${esc(pcCatLabel(it.category))}</span>
+      <span class="pcobj" title="${esc(proj + " / " + (it.title || it.name || ""))}">${esc(proj)} / ${esc(it.title || it.name || "-")}</span>
+      <span class="pcwait">${esc(pcWaitText(it))}</span></div>
+    <div class="pcreason">${esc(it.summary || it.reason || "")}</div>
+    <div class="pcrow2"><span class="pcnext">${esc(it.next_step || "")}</span>
+      <button type="button" data-pcid="${esc(it.id)}" onclick="event.stopPropagation(); pcLocate(this.dataset.pcid)"${disabled}>${tr("定位")}</button></div>
+  </div>`;
+}
+function pcReportHtml(r) {
+  const entries = (r.entries || []).map(en => {
+    const link = r.stale
+      ? `<span class="hint">${escRaw(en.link || "")}</span>`
+      : `<a href="#" class="filelink" onclick="event.preventDefault(); pcLocateReport('${esc(r.project || "")}', '${esc(r.task_id)}', '${esc(r.round || "")}'); return false;">${escRaw(en.link || "")}</a>`;
+    return `<div class="pcnote">${escRaw((en.ts ? en.ts + " " : "") + (en.who ? en.who + ": " : "") + (en.text || ""))} ${link}</div>`;
+  }).join("");
+  return `<div class="pcreport">
+    <div class="pcrow1"><b>${esc(r.project_title || r.project || "-")} / #${esc(r.task_id)} ${esc(r.title || "")}</b>
+      <span class="pccat cat-review">${esc(tr("第 {} 轮", r.round || 1))}</span></div>
+    <div class="pcmeta">${esc((r.owner_label || r.owner || "-") + " · " + (r.status || ""))}${r.stale ? " · " + esc(tr("数据已过期，请刷新")) : ""}</div>
+    ${entries}
+  </div>`;
+}
+function pcReportsHtml() {
+  const list = pcFilteredReports();
+  if (!list.length) return `<div class="hint" style="padding:8px 2px">${esc(tr("没有汇报"))}</div>`;
+  return list.map(pcReportHtml).join("");
+}
+function renderPendingCenter() {
+  const pop = $("pendingCenterPop"); if (!pop) return;
+  pop.style.display = pcOpen ? "flex" : "none";
+  pop.classList.toggle("detail-open", !!pcDetailKey);
+  updatePendingBadges();
+  const pendingTab = document.querySelector('#pcTabs [data-pctab="pending"]');
+  const reportTab = document.querySelector('#pcTabs [data-pctab="reports"]');
+  if (pendingTab) pendingTab.setAttribute("aria-pressed", pcTab === "pending" ? "true" : "false");
+  if (reportTab) reportTab.setAttribute("aria-pressed", pcTab === "reports" ? "true" : "false");
+  if ($("pcTabPendingCount")) $("pcTabPendingCount").textContent = String((PENDING_CENTER.counts || {}).total || 0);
+  if ($("pcTabReportCount")) $("pcTabReportCount").textContent = String((PENDING_CENTER.reports || []).length || 0);
+  const staleEl = $("pcStale");
+  if (staleEl) {
+    const errs = [];
+    for (const k of Object.keys(PENDING_CENTER.sources || {})) {
+      const s = PENDING_CENTER.sources[k];
+      if (s && s.ok === false) errs.push(pcCatLabel(k) + (s.error ? ": " + s.error : ""));
+    }
+    staleEl.textContent = PENDING_CENTER.stale ? tr("来源读取失败，数据可能已过期") + (errs.length ? " · " + errs.join("；") : "") : "";
+    staleEl.style.display = PENDING_CENTER.stale ? "block" : "none";
+  }
+  if (pcDetailKey && !pcFind(pcDetailKey) && pcDetailKey !== "report") { pcDetailKey = ""; }
+  if (pcDetailKey) { renderPendingCenterDetail(); return; }
+  const listEl = $("pcList"), detailEl = $("pcDetail");
+  if (detailEl) { detailEl.style.display = "none"; detailEl.innerHTML = ""; }
+  if (listEl) listEl.style.display = "";
+  pcRenderFilters();
+  if (!listEl) return;
+  const filterKey = pcTab + "|" + pcProject + "|" + pcKind;
+  const prevScroll = pcScrollPos[filterKey] !== undefined ? pcScrollPos[filterKey] : listEl.scrollTop;
+  if (pcTab === "reports") {
+    listEl.innerHTML = pcReportsHtml();
+  } else {
+    const rows = pcFilteredRows();
+    listEl.innerHTML = rows.length ? rows.map(pcItemHtml).join("")
+      : `<div class="hint" style="padding:8px 2px">${esc(tr("没有待处理事项"))}</div>`;
+  }
+  listEl.scrollTop = prevScroll || 0;
+}
+function pcRememberReviewDraft(id, value) {
+  if (!id) return;
+  pcReviewDrafts[String(id)] = String(value == null ? "" : value);
+}
+function pcCaptureReviewDraft() {
+  const el = $("pcReviewReason");
+  if (!el || !pcDetailKey) return;
+  const owner = el.dataset && el.dataset.pcid ? String(el.dataset.pcid) : String(pcDetailKey);
+  if (owner === String(pcDetailKey)) pcReviewDrafts[String(pcDetailKey)] = String(el.value || "");
+}
+function pcReviewFocus(el) { if (el) el.dataset.editing = "1"; }
+function pcReviewInput(el) {
+  if (!el) return;
+  el.dataset.editing = "1";
+  pcRememberReviewDraft(el.dataset.pcid, el.value);
+}
+function pcReviewBlur(el) {
+  if (!el || el.dataset.composing === "1" || pcComposingEl === el) return;
+  delete el.dataset.editing;
+}
+function pcReviewComposition(on, el) {
+  if (!el) return;
+  if (on) {
+    pcComposingEl = el;
+    el.dataset.composing = "1";
+  } else {
+    if (pcComposingEl === el) pcComposingEl = null;
+    delete el.dataset.composing;
+  }
+  el.dataset.editing = "1";
+}
+function pcDetailTextareaActive(el) {
+  return !!(el && (document.activeElement === el || el.dataset.composing === "1" ||
+    pcComposingEl === el || el.dataset.editing === "1"));
+}
+function pcOpenDetail(id) {
+  pcCaptureReviewDraft();
+  pcDetailKey = String(id || "");
+  pcScrollPos[pcTab + "|" + pcProject + "|" + pcKind] = $("pcList") ? $("pcList").scrollTop : 0;
+  renderPendingCenter();
+}
+function pcBack() {
+  pcCaptureReviewDraft();
+  pcDetailKey = "";
+  renderPendingCenter();
+}
+function renderPendingCenterDetail() {
+  const det = $("pcDetail"), listEl = $("pcList"); if (!det) return;
+  pcCaptureReviewDraft();
+  if (listEl) listEl.style.display = "none";
+  det.style.display = "block";
+  const it = pcFind(pcDetailKey);
+  if (!it) {
+    det.innerHTML = `<div class="pcactions"><button type="button" class="pcback" onclick="pcBack()">${tr("返回")}</button></div><div class="hint">${esc(tr("对象已失效，请刷新"))}</div>`;
+    return;
+  }
+  const reviewTa = $("pcReviewReason");
+  if (reviewTa && String(reviewTa.dataset.pcid || "") === String(it.id) && pcDetailTextareaActive(reviewTa)) {
+    // 正在输入/组合输入：不替换 innerHTML，保住焦点、光标和输入法候选；只原地更新过期标记与按钮状态
+    const staleNow = !!it.stale;
+    det.querySelectorAll("button:not(.pcback)").forEach(b => { b.disabled = staleNow; });
+    let banner = det.querySelector("#pcDetailStale");
+    if (staleNow) {
+      if (!banner) {
+        banner = document.createElement("div");
+        banner.id = "pcDetailStale";
+        banner.className = "pcstale";
+        banner.style.display = "block";
+        banner.style.margin = "4px 0";
+        const actions = det.querySelector(".pcactions");
+        if (actions) actions.after(banner); else det.prepend(banner);
+      }
+      banner.textContent = tr("来源读取失败，数据可能已过期") +
+        (it.source_error ? " · " + it.source_error : "");
+    } else if (banner) banner.remove();
+    return;
+  }
+  const stale = !!it.stale;
+  const dis = stale ? " disabled" : "";
+  const proj = it.project_title || it.project || "-";
+  let h = `<div class="pcactions"><button type="button" class="pcback" onclick="pcBack()">${tr("返回")}</button>
+    <button type="button" class="primary" data-pcid="${esc(it.id)}" onclick="pcLocate(this.dataset.pcid)"${dis}>${tr("定位")}</button></div>`;
+  h += `<div class="pcrow1"><span class="pccat cat-${esc(it.category)}">${esc(pcCatLabel(it.category))}</span>
+    <span class="pcobj">${esc(proj)} / ${esc(it.title || it.name || "-")}</span></div>`;
+  const meta = [];
+  if (pcWaitText(it)) meta.push(pcWaitText(it));
+  if (it.owner_label || it.owner) meta.push(tr("负责：") + (it.owner_label || it.owner));
+  if (it.round) meta.push(tr("第 {} 轮", it.round));
+  if (it.first_seen) meta.push(String(it.waiting_since || ""));
+  h += `<div class="pcmeta">${esc(meta.join(" · "))}</div>`;
+  if (stale) h += `<div class="pcstale" style="display:block;margin:4px 0">${esc(tr("来源读取失败，数据可能已过期"))}${it.source_error ? " · " + esc(it.source_error) : ""}</div>`;
+  h += `<div class="pcmeta"><b>${tr("原因")}：</b>${esc(it.reason || it.summary || "")}</div>`;
+  if (it.next_step) h += `<div class="pcmeta"><b>${tr("下一步")}：</b>${esc(it.next_step)}</div>`;
+  const busy = k => !!pcBusy[String(it.id) + ":" + k];
+  if (it.category === "ask") {
+    const text = String(it.ask_text || it.reason || "");
+    h += `<h4>${tr("当前请求")}</h4><pre>${esc(text || tr("（看屏幕）"))}</pre>`;
+    const g = askGuide(it.ask_choice, text);
+    h += `<div class="pcactions">`;
+    if (it.ask_choice === "question") h += `<span class="hint">${esc(ASK_QUESTION_TIP)}</span>`;
+    else {
+      if (g.allow) h += `<button type="button" class="warn" data-pcid="${esc(it.id)}" onclick="pcAskAct(this.dataset.pcid,'approve')"${dis || busy("approve") ? " disabled" : ""}>${esc(busy("approve") ? tr("处理中…") : askLabels(text)[0])}</button>`;
+      h += `<button type="button" data-pcid="${esc(it.id)}" onclick="pcAskAct(this.dataset.pcid,'deny')"${dis || busy("deny") ? " disabled" : ""}>${tr("拒绝")}</button>`;
+    }
+    h += `</div>`;
+  } else if (it.category === "review") {
+    const snap = it.snapshot || {};
+    h += `<h4>${tr("本轮快照")}</h4>`;
+    if (snap.present) {
+      h += `<div class="pcmeta">${esc(tr("完成快照"))}${snap.ts ? " · " + esc(snap.ts) : ""}${snap.mode ? " · " + esc(snap.mode) : ""}${snap.diff_chars ? " · " + esc(tr("{} 个字符", snap.diff_chars)) : ""}</div>`;
+      if (snap.notice) h += `<div class="hint">${esc(snap.notice)}</div>`;
+    } else {
+      h += `<div class="pcstale" style="display:block;margin:4px 0">${esc(snap.error || it.snapshot_error || tr("本轮没有保存交付快照，不能显示当前目录代替"))}</div>`;
+    }
+    const rs = it.reviews || [];
+    h += `<h4>${tr("验收记录")}</h4>`;
+    h += rs.length ? rs.map(r => `<div class="pcnote">${escRaw((r.ts || "") + " " + (r.reviewer || "") + " · " + (r.verdict || "") + (r.reason ? "：" + r.reason : ""))}</div>`).join("")
+      : `<div class="hint">${esc(tr("还没有验收记录"))}</div>`;
+    if (it.notes && it.notes.length) h += `<h4>${tr("备注")}</h4>` + it.notes.map(n => `<div class="pcnote">${escRaw(n)}</div>`).join("");
+    if (!stale) {
+      const draft = pcReviewDrafts[String(it.id)] || "";
+      h += `<div class="pcmeta" style="margin-top:8px">${tr("验收说明（可选）")}</div><textarea id="pcReviewReason" data-pcid="${esc(it.id)}" rows="2" placeholder="${esc(tr("返工原因"))}" oninput="pcReviewInput(this)" onfocus="pcReviewFocus(this)" onblur="pcReviewBlur(this)" oncompositionstart="pcReviewComposition(true,this)" oncompositionend="pcReviewComposition(false,this)">${escRaw(draft)}</textarea>`;
+      h += `<div class="pcactions">
+        <button type="button" class="primary" data-pcid="${esc(it.id)}" onclick="pcReviewAct(this.dataset.pcid,'accept')"${busy("accept") ? " disabled" : ""}>${esc(busy("accept") ? tr("处理中…") : tr("通过"))}</button>
+        <button type="button" class="warn" data-pcid="${esc(it.id)}" onclick="pcReviewAct(this.dataset.pcid,'rework')"${busy("rework") ? " disabled" : ""}>${esc(busy("rework") ? tr("处理中…") : tr("返工"))}</button>
+      </div>`;
+    }
+  } else if (it.category === "blocked") {
+    h += `<h4>${tr("阻塞原因")}</h4><pre>${esc(it.reason || "")}</pre>`;
+    if (it.notes && it.notes.length) h += `<h4>${tr("备注")}</h4>` + it.notes.map(n => `<div class="pcnote">${escRaw(n)}</div>`).join("");
+  } else if (it.category === "quota") {
+    h += `<div class="pcmeta">${esc(tr("额度家族"))}：${esc(it.quota_family || "-")}</div>`;
+    if (it.reset_at) h += `<div class="pcmeta">${esc(tr("预计恢复"))}：${esc(pcResetText(it.reset_at))}</div>`;
+    if (it.needs_recheck) h += `<div class="pcstale" style="display:block;margin:4px 0">${esc(tr("额度预计已恢复，等待复核"))}</div>`;
+    h += `<div class="pcmeta">${esc(tr("自动继续"))}：${it.auto_resume === false ? esc(tr("关闭")) : esc(tr("开启"))}</div>`;
+    h += `<div class="pcactions"><button type="button" data-pcid="${esc(it.id)}" onclick="pcQuotaToggle(this.dataset.pcid)"${dis || busy("quota") ? " disabled" : ""}>${esc(busy("quota") ? tr("处理中…") : (it.auto_resume === false ? tr("开启") : tr("关闭")))}</button></div>`;
+    if (it.resume_failed && it.resume_failed.reason) h += `<div class="pcmeta">${esc(tr("自动继续失败：{}", it.resume_failed.reason))}</div>`;
+    if (Array.isArray(it.related_failures) && it.related_failures.length) {
+      h += `<h4>${tr("相关失败")}</h4>` + it.related_failures.map(f =>
+        `<div class="pcnote">${esc(f.reason || "")}${f.stale ? " · " + esc(tr("数据已过期，请刷新")) : ""}</div>`).join("");
+    }
+  } else if (it.category === "failed") {
+    const kind = it.failure_kind || "";
+    if (kind === "delivery") {
+      h += `<div class="pcmeta">${esc(tr("投递消息"))}：${esc(it.message_id || "")}${it.to ? " → " + esc(it.to) : ""}${it.from ? " (" + esc(it.from) + ")" : ""}</div>`;
+      const txt = it.text || it.summary || "";
+      if (txt) h += `<pre>${escRaw(txt)}</pre>`;
+    } else if (kind === "start") {
+      h += `<div class="pcmeta">${esc(tr("启动诊断"))}：${esc(it.name || "")}${it.attempt ? " · " + esc(pcResetText(it.attempt)) : ""}</div>`;
+    } else if (kind === "backup") {
+      h += `<div class="pcmeta">${esc(tr("备份详情"))}：${esc(tr("失败次数 {}", it.count || 0))}${it.last_success ? " · " + esc(tr("上次成功备份：") + it.last_success) : ""}</div>`;
+      if (it.overdue) h += `<div class="pcstale" style="display:block;margin:4px 0">${esc(tr("（已超过两个备份间隔，请尽快处理）"))}</div>`;
+    }
+    h += `<div class="pcmeta"><b>${tr("原因")}：</b>${esc(it.reason || "")}</div>`;
+    h += `<div class="pcactions"><button type="button" data-pcid="${esc(it.id)}" onclick="pcFailureClose(this.dataset.pcid)"${dis || busy("close") ? " disabled" : ""}>${esc(busy("close") ? tr("处理中…") : tr("结案"))}</button></div>`;
+  }
+  det.innerHTML = h;
+}
+function openPendingCenter() {
+  pcOpen = true;
+  renderPendingCenter();
+}
+function closePendingCenter() { if (!pcOpen) return; pcOpen = false; renderPendingCenter(); }
+function togglePendingCenter(ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  if (pcOpen) closePendingCenter(); else openPendingCenter();
+}
+function pcSetTab(tab) { pcCaptureReviewDraft(); pcTab = tab === "reports" ? "reports" : "pending"; pcKind = "all"; pcDetailKey = ""; renderPendingCenter(); }
+function pcSetProject(v) { pcCaptureReviewDraft(); pcProject = v || "all"; pcDetailKey = ""; renderPendingCenter(); }
+function pcSetKind(v) { pcCaptureReviewDraft(); pcKind = v || "all"; pcDetailKey = ""; renderPendingCenter(); }
+function pcLocateSessionItem(it) {
+  if (!it || !it.name) { toast(tr("对象已失效，请刷新")); return; }
+  if (!META.multi) {
+    const a = (S.agents || []).find(x => x && x.name === it.name);
+    if (!a) { toast(tr("对象已失效，请刷新")); return; }
+    if (!pcInstanceMatches(a, it.session_instance)) { toast(tr("对象已失效，请刷新")); return; }
+    pick(it.name); closePendingCenter(); return;
+  }
+  const proj = String(it.project || "");
+  if (!proj || proj === "hq") { closePendingCenter(); location.hash = "#/"; return; }
+  const known = ((META && META.projects) || []).some(p => p && String(p.name) === proj) ||
+    ((SIDEBAR && SIDEBAR.projects) || []).some(p => p && String(p.name) === proj);
+  if (!known) { toast(tr("对象已失效，请刷新")); return; }
+  if (!HOME_VIEW && CUR_PROJECT === proj) {
+    const a = (S.agents || []).find(x => x && x.name === it.name);
+    if (!a) { toast(tr("对象已失效，请刷新")); return; }
+    if (!pcInstanceMatches(a, it.session_instance)) { toast(tr("对象已失效，请刷新")); return; }
+    pick(it.name); closePendingCenter(); return;
+  }
+  pendingPick = {project: proj, name: it.name, session_instance: it.session_instance || "",
+    category: it.category || "", id: it.id || ""};
+  location.hash = "#/p/" + encodeURIComponent(proj);
+  closePendingCenter();
+}
+function pcTaskCurrentRound(t) {
+  if (!t) return 1;
+  for (const k of ["delivery_round", "snapshot_gen", "round"]) {
+    const n = Number(t[k]); if (n > 0) return n;
+  }
+  let mx = 0;
+  for (const r of (t.reviews || [])) {
+    const n = Number(r && (r.round || r.gen));
+    if (n > mx) mx = n;
+  }
+  return mx || 1;
+}
+function pcLocateTaskItem(it) {
+  if (!it || it.task_id == null) { toast(tr("对象已失效，请刷新")); return; }
+  if (!META.multi) {
+    const t = (S.tasks || []).find(x => String(x.id) === String(it.task_id));
+    if (!t) { toast(tr("对象已失效，请刷新")); return; }
+    if (it.category === "review" && it.round != null && String(pcTaskCurrentRound(t)) !== String(it.round)) { toast(tr("验收轮次已变化，请刷新")); return; }
+    const snapGen = (it.snapshot && it.snapshot.gen != null) ? it.snapshot.gen : it.round;
+    openCard(t.id, {fromPending: true, round: it.round, gen: snapGen, snapshotOnly: it.category === "review"}); closePendingCenter(); return;
+  }
+  const proj = String(it.project || "");
+  if (!proj || proj === "hq") { closePendingCenter(); location.hash = "#/"; return; }
+  const known = ((META && META.projects) || []).some(p => p && String(p.name) === proj) ||
+    ((SIDEBAR && SIDEBAR.projects) || []).some(p => p && String(p.name) === proj);
+  if (!known) { toast(tr("对象已失效，请刷新")); return; }
+  if (!HOME_VIEW && CUR_PROJECT === proj) {
+    const t = (S.tasks || []).find(x => String(x.id) === String(it.task_id));
+    if (!t) { toast(tr("对象已失效，请刷新")); return; }
+    if (it.category === "review" && it.round != null && String(pcTaskCurrentRound(t)) !== String(it.round)) { toast(tr("验收轮次已变化，请刷新")); return; }
+    const snapGen = (it.snapshot && it.snapshot.gen != null) ? it.snapshot.gen : it.round;
+    openCard(t.id, {fromPending: true, round: it.round, gen: snapGen, snapshotOnly: it.category === "review"}); closePendingCenter(); return;
+  }
+  const snapGen = (it.snapshot && it.snapshot.gen != null) ? it.snapshot.gen : it.round;
+  pendingPick = {project: proj, task_id: it.task_id, round: it.round, gen: snapGen, category: it.category || "",
+    snapshot_only: it.category === "review", id: it.id || ""};
+  location.hash = "#/p/" + encodeURIComponent(proj);
+  closePendingCenter();
+}
+function pcLocateFailureItem(it) {
+  const kind = String(it.failure_kind || "");
+  const proj = String(it.project || "");
+  if (kind === "backup") {
+    if (META.multi) {
+      const known = ((META && META.projects) || []).some(p => p && String(p.name) === proj) ||
+        ((SIDEBAR && SIDEBAR.projects) || []).some(p => p && String(p.name) === proj);
+      if (!known) { toast(tr("对象已失效，请刷新")); return; }
+      location.hash = "#/p/" + encodeURIComponent(proj);
+    }
+    pcOpen = true; pcDetailKey = String(it.id || ""); pcTab = "pending"; renderPendingCenter();
+    return;
+  }
+  pcLocateSessionItem({project: proj, name: it.to || it.name, category: "failed", id: it.id,
+    session_instance: kind === "start" && it.attempt ? "" : ""});
+}
+function pcLocate(id) {
+  const it = pcFind(id); if (!it) { toast(tr("对象已失效，请刷新")); return; }
+  if (it.stale || (PENDING_CENTER.sources && PENDING_CENTER.sources[it.category] && PENDING_CENTER.sources[it.category].ok === false)) {
+    toast(tr("数据已过期，请刷新")); return;
+  }
+  if (it.category === "ask" || it.category === "quota") return pcLocateSessionItem(it);
+  if (it.category === "review" || it.category === "blocked") return pcLocateTaskItem(it);
+  if (it.category === "failed") return pcLocateFailureItem(it);
+  toast(tr("对象已失效，请刷新"));
+}
+function pcLocateReport(project, taskId, round) {
+  pcLocateTaskItem({project, task_id: taskId, round, category: "review"});
+}
+async function pcAfterAction() {
+  await loadPending();
+  loadSidebar();
+  if (HOME_VIEW) refreshHome(); else refresh();
+  if (pcOpen) renderPendingCenter();
+}
+async function pcAskAct(id, kind) {
+  const it = pcFind(id); if (!it || it.stale) return;
+  const key = String(id) + ":" + kind;
+  if (pcBusy[key]) return;
+  pcBusy[key] = true; renderPendingCenter();
+  try {
+    const seen = String(it.ask_text || "");
+    const r = await actRes({act: kind, project: it.project || "", name: it.name, force: true,
+      seen, ask_sig: it.ask_sig || ""}, {toast: false, skipRefresh: true});
+    if (r && r.msg) toast(r.msg);
+  } finally {
+    delete pcBusy[key];
+    await pcAfterAction();
+  }
+}
+async function pcReviewAct(id, verdict) {
+  const it = pcFind(id); if (!it || it.stale) return;
+  const key = String(id) + ":" + verdict;
+  if (pcBusy[key]) return;
+  const reasonEl = $("pcReviewReason");
+  const rawReason = reasonEl ? String(reasonEl.value || "") : String(pcReviewDrafts[String(id)] || "");
+  const reason = rawReason.trim();
+  pcRememberReviewDraft(id, rawReason);
+  pcBusy[key] = true; renderPendingCenter();
+  try {
+    const r = await actRes({act: "task_review", project: it.project || "", id: it.task_id,
+      round: it.round, verdict, reason}, {toast: false, skipRefresh: true});
+    if (r && r.msg) toast(r.msg);
+    if (r && r.httpOk && r.ok) delete pcReviewDrafts[String(id)];
+  } finally {
+    delete pcBusy[key];
+    await pcAfterAction();
+  }
+}
+async function pcQuotaToggle(id) {
+  const it = pcFind(id); if (!it || it.stale) return;
+  const key = String(id) + ":quota";
+  if (pcBusy[key]) return;
+  pcBusy[key] = true; renderPendingCenter();
+  try {
+    const r = await actRes({act: "quota-auto-resume", project: it.project || "", name: it.name,
+      enabled: it.auto_resume === false}, {toast: false, skipRefresh: true});
+    if (r && r.msg) toast(r.msg);
+  } finally {
+    delete pcBusy[key];
+    await pcAfterAction();
+  }
+}
+async function pcFailureClose(id) {
+  const it = pcFind(id); if (!it || it.stale) return;
+  const key = String(id) + ":close";
+  if (pcBusy[key]) return;
+  pcBusy[key] = true; renderPendingCenter();
+  try {
+    const r = await actRes({act: "pending_failure_close", project: it.project || "", id: it.id,
+      key: it.dedupe_key || "", failure_kind: it.failure_kind || "", reason: it.reason || "",
+      summary: it.summary || "", title: it.title || it.name || "", first_seen: it.first_seen || 0},
+      {toast: false, skipRefresh: true});
+    if (r && r.msg) toast(r.msg);
+  } finally {
+    delete pcBusy[key];
+    await pcAfterAction();
+  }
+}
+async function refreshPendingData() {
+  const mySeq = ++pendingRequestSeq;
+  const res = await fetchJSON("/api/pending");
+  if (mySeq !== pendingRequestSeq) return;
+  if (!res.ok || !res.data) { pcMarkPendingRequestFailed(res && res.status); return; }
+  pendingRequestError = "";
+  const rawItems = Array.isArray(res.data.items) ? res.data.items
+    : (Array.isArray(res.data.pending) ? res.data.pending : []);
+  const asks = rawItems.filter(it => it && !it.menu && (!it.category || it.category === "ask"));
+  applyPendingCenter(res.data, asks, Array.isArray(res.data.menus) ? res.data.menus : []);
+}
+function renderPendingHomeParts(askItems) {
+  const fold = $("pendingFold"); if (!fold) return;
+  const asks = (askItems || []).filter(x => x && !x.menu);
+  const nonAsk = (PENDING_CENTER.pending || []).filter(x => x.category !== "ask");
+  const reports = PENDING_CENTER.reports || [];
+  const hasAsk = asks.length > 0;
+  const hasContent = hasAsk || nonAsk.length > 0 || reports.length > 0;
+  fold.classList.toggle("pc-has-content", hasContent);
+  const tabs = $("homePendingTabs");
+  if (tabs) tabs.style.display = hasContent ? "flex" : "none";
+  const extra = $("pendingCenterExtra");
+  if (extra) extra.innerHTML = nonAsk.map(it => pcItemHtml(it)).join("");
+  const reportsBox = $("homeReportsBox");
+  if (reportsBox) reportsBox.innerHTML = (PENDING_CENTER.reports || []).map(r => pcReportHtml(r)).join("");
+  if ($("homePendingTabPendingCount")) $("homePendingTabPendingCount").textContent = String((PENDING_CENTER.counts || {}).total || 0);
+  if ($("homePendingTabReportsCount")) $("homePendingTabReportsCount").textContent = String(reports.length || 0);
+  if (!hasAsk && (PENDING_CENTER.counts || {}).total) {
+    const brief = $("pendingBrief");
+    if (brief) brief.textContent = tr("待处理") + " " + Number((PENDING_CENTER.counts || {}).total || 0);
+  } else if (!hasAsk && reports.length) {
+    const brief = $("pendingBrief");
+    if (brief) brief.textContent = tr("汇报") + " " + reports.length;
+  }
+  homePendingTab(homePendingTabCur, true);
+}
+function homePendingTab(tab, quiet) {
+  homePendingTabCur = tab === "reports" ? "reports" : "pending";
+  const isReports = homePendingTabCur === "reports";
+  const tPending = $("homePendingTabPending"), tReports = $("homePendingTabReports");
+  if (tPending) tPending.setAttribute("aria-pressed", isReports ? "false" : "true");
+  if (tReports) tReports.setAttribute("aria-pressed", isReports ? "true" : "false");
+  const box = $("pendingBox"), extra = $("pendingCenterExtra"), reportsBox = $("homeReportsBox");
+  if (box) box.style.display = isReports ? "none" : "";
+  if (extra) extra.style.display = isReports ? "none" : "";
+  if (reportsBox) reportsBox.style.display = isReports ? "" : "none";
+  if (isReports && !(PENDING_CENTER.reports || []).length) {
+    if (reportsBox) reportsBox.innerHTML = `<div class="hint" style="padding:4px 0">${esc(tr("没有汇报"))}</div>`;
+  }
+}
+function pcFinishRoutePick(pick) {
+  if (!pick) return;
+  if (pick.name) {
+    const a = (S.agents || []).find(x => x && x.name === pick.name);
+    if (!a) { toast(tr("对象已失效，请刷新")); return; }
+    if (!pcInstanceMatches(a, pick.session_instance)) { toast(tr("对象已失效，请刷新")); return; }
+    pick_(pick.name);
+    return;
+  }
+  if (pick.task_id != null) {
+    const t = (S.tasks || []).find(x => String(x.id) === String(pick.task_id));
+    if (!t) { toast(tr("对象已失效，请刷新")); return; }
+    if (pick.category === "review" && pick.round != null && String(pcTaskCurrentRound(t)) !== String(pick.round)) {
+      toast(tr("验收轮次已变化，请刷新")); return;
+    }
+    openCard(t.id, {fromPending: true, round: pick.round, gen: pick.gen,
+      snapshotOnly: !!pick.snapshot_only, project: pick.project});
+  }
+}
+function pick_(name) {
+  // 独立命名，避免和现有 pick 声明互相遮蔽；实际转发到 pick()
+  return pick(name);
+}
+document.addEventListener("click", e => {
+  if (!pcOpen) return;
+  const t = e.target;
+  if (!t || !t.closest) return;
+  if (t.closest("#pendingCenterPop") || t.closest("#pendingCenterBtn") || t.closest("#sbPendingCenterBtn")) return;
+  closePendingCenter();
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && pcOpen) closePendingCenter();
+});
 // #182 可暂停大总管（首页/设置）
 let CHIEF = null, USER_INBOX = [], USER_UNREAD = 0, LAST_INBOX_JSON = "", chiefBusy = false, chiefToProject = null, lastChiefPaused = null;
 let CHIEF_HINT = {show: false, dismissed: false}, chiefHintBusy = false;
@@ -8224,11 +9151,13 @@ async function askKey(k) {
   const project = (META && META.project) || "hq";
   const keep = CUR_PROJECT; CUR_PROJECT = project;
   try {
+    const a = hqAskState() || {};
+    const sig = String(a.ask_sig || "");
     if (k === "approve") {
-      const a = hqAskState() || {};
       const av = askViewFor(project, a.name || hqBossName(), a);
-      await act({act: "approve", name: hqBossName(), force: true, seen: av.full ? av.text : (a.ask_text || "")});
-    } else await act({act: "key", name: hqBossName(), key: k});
+      await act({act: "approve", name: hqBossName(), force: true,
+        seen: av.full ? av.text : (a.ask_text || ""), ask_sig: sig});
+    } else await act({act: "key", name: hqBossName(), key: k, ask_sig: sig});
   } finally { CUR_PROJECT = keep; renderHqBanner(); }
 }
 async function refreshHqState() {
@@ -9220,12 +10149,15 @@ function cmdPaletteActionItems() {
   const add = (id, label, run) => out.push({kind: "action", id, label, title: tr("动作"), run});
   add("new-task", tr("＋ 新任务"), () => openTask());
   add("new-agent", tr("＋ 新会话"), () => openAgent());
-  if (sel) add("model", tr("切换模型"), () => openModel(sel));
-  const setV = m => () => { if (HOME_VIEW) setHqView(m); else setView(m); };
-  add("view-chat", tr("切换视图") + " · " + tr("对话"), setV("chat"));
-  add("view-raw", tr("切换视图") + " · " + tr("原始屏幕"), setV("raw"));
-  add("view-term", tr("切换视图") + " · " + tr("终端"), setV("term"));
-  add("queue", tr("排队发送"), () => toggleTermComposer());
+  if (!HOME_VIEW && sel) add("model", tr("切换模型"), () => openModel(sel));  // 首页不显示旧项目 sel 的模型切换
+  const setV = m => () => applyViewMode(m, HOME_VIEW);
+  // v1.9.3 A5：旧「对话」入口统一隐藏（tr("对话") 不再作为项目/首页/⌘K 的视图动作）
+  const pausedHome = HOME_VIEW && chiefPaused();
+  if (!pausedHome) {
+    add("view-raw", tr("切换视图") + " · " + tr("原始屏幕"), setV("raw"));
+    add("view-term", tr("切换视图") + " · " + tr("终端"), setV("term"));
+  }
+  if (ptyEffectiveMode() === "term" && !pausedHome) add("queue", tr("排队发送"), () => toggleTermComposer());
   add("refresh-quota", tr("刷新额度"), () => refreshQuotaStrip());
   add("iterm", tr("在 iTerm 打开"), () => openTerminal());
   return out;

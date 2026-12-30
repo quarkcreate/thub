@@ -58,7 +58,7 @@ If you download the source yourself, put it in `~/tmuxhub-src`, not in `~/tmuxhu
 
 ### Mac
 
-Want the lightweight macOS desktop shell? Download the `.dmg` from [GitHub Releases](https://github.com/quarkcreate/thub/releases/latest), open it and drag **THub** into Applications. It is a ~13 MB Tauri v2 shell that reuses the system WKWebView (not Electron and not a bundled browser), not a standalone server: install the background panel with the one-command installer below and start it (`hub ui`, or the installed background panel service), then open THub.
+Want the lightweight macOS desktop shell? Download the `.dmg` from [GitHub Releases](https://github.com/quarkcreate/thub/releases/latest), open it and drag **THub** into Applications. It is a ~13 MB Tauri v2 shell that reuses the system WKWebView (not Electron and not a bundled browser), not a standalone server: install the background panel with the one-command installer below and start it (`hub ui`, or the installed background panel service), then open THub. It reads the panel port from `~/tmuxhub/.ui_port` (also checks `~/agenthub/.ui_port`; falls back to 8766 if missing or invalid).
 
 Or install the background panel from the command line:
 
@@ -207,7 +207,7 @@ Some internal names, such as the keychain service `agenthub` and the provider di
 
 ## Troubleshooting
 
-- **The panel does not open**: run `hub doctor`. The port is recorded in `~/tmuxhub/.ui_port`; the default is 8765.
+- **The panel does not open**: run `hub doctor`. The port is recorded in `~/tmuxhub/.ui_port`; the panel installer/`hub ui` default is 8765, while the desktop shell reads the same `.ui_port` (checks `~/agenthub/.ui_port` too) and falls back to 8766 only when the file is missing or invalid.
 - **Messages stay queued**: check first whether the recipient has been started. If the top of the panel says that messages are not being delivered, click that notice to recover. If the recipient is busy, the message waits until it is idle.
 - **A new directory asks whether you trust it**: this is a Claude Code safety prompt. Choose to trust the folder in the panel.
 - **An external drive cannot be read on a Mac**: go to System Settings → Privacy & Security → Full Disk Access and allow your terminal and python, or use a directory on the internal drive.

@@ -494,7 +494,7 @@ def write_hook_settings(name):
             f"Read({_perm_path(st / 'key_request.json')})",
             f"Read({_perm_path(st / 'key_result.json')})",
         ]
-    elif hubconfig.load().get("auto_accept_workdir", True):
+    elif _auto_accept_workdir_enabled():
         # 只放行具体安全子命令；approve/deny/config/rm/provider/project archive 不自动放行
         perms["deny"] = common_deny
         safe = ("task", "send", "inbox", "ls", "status", "ask-info",
@@ -3164,14 +3164,199 @@ def _codex_writable_roots():
     return roots
 
 
-def _codex_sandbox_args():
+def _codex_sandbox_args(auto_accept=None):
     """codex 默认 workspace-write 只能用启动 cwd；任务板锁在项目数据目录、临时文件在
     TMPDIR，所以显式列出两处。resume 时 --add-dir 不生效，必须用 -c 写配置。"""
+    if auto_accept is None:
+        auto_accept = _auto_accept_workdir_enabled()
     roots = _codex_writable_roots()
     if not roots:
-        return ""
+        return " -s workspace-write" if auto_accept else ""
     val = json.dumps(roots, ensure_ascii=False)
     return f" -s workspace-write -c {q('sandbox_workspace_write.writable_roots=' + val)}"
+
+
+_AGY_SAFE_HUB_COMMANDS = (
+    "hub ls", "hub status", "hub inbox", "hub ask-info",
+    "hub task ls", "hub task show", "hub send",
+    "hub project ls", "hub project show",
+)
+_AGY_DENY_PATTERNS = (".env", ".env.*", "*.pem", "*.key", "id_rsa*", "credentials*", ".ui_token", ".ssh/")
+
+
+def _auto_accept_workdir_enabled():
+    try:
+        return hubconfig.load().get("auto_accept_workdir", True) is True
+    except Exception:
+        return False
+
+
+def _resolve_auto_dir(raw):
+    """(configured, resolved_dir_or_empty)：显式配置但校验失败必须关闭自动放行。"""
+    s = str(raw or "").strip()
+    if not s:
+        return False, ""
+    try:
+        p = Path(os.path.expanduser(s)).resolve()
+        if not p.is_dir() or p == Path(p.anchor) or p == Path.home().resolve():
+            return True, ""
+        return True, str(p)
+    except OSError:
+        return True, ""
+
+
+def _safe_auto_dir(raw):
+    return _resolve_auto_dir(raw)[1]
+
+
+def _auto_accept_workdir_path(a=None):
+    """严格范围：显式配置的项目 workdir / 会话 cwd 任一无效则关闭；两者不同也不放行。"""
+    if not _auto_accept_workdir_enabled():
+        return ""
+    p_set, p_path = _resolve_auto_dir(_project_workdir())
+    a_set, a_path = _resolve_auto_dir((a or {}).get("cwd"))
+    if (p_set and not p_path) or (a_set and not a_path):
+        return ""
+    if p_path and a_path and p_path != a_path:
+        return ""
+    return p_path or a_path
+
+
+def _codex_approval_args(auto_accept=None):
+    """codex 原生审批策略：沙箱内不询问；仍保留 workspace-write 沙箱，绝不 bypass。"""
+    if auto_accept is None:
+        auto_accept = _auto_accept_workdir_enabled()
+    return " -a never" if auto_accept else ""
+
+
+def _open_state_dir():
+    """返回 (state, dir_fd)；state 必须是非 symlink 目录，dir_fd 供所有后续操作统一使用。"""
+    state = HOME / "state"
+    try:
+        try:
+            st = state.lstat()
+        except FileNotFoundError:
+            state.mkdir(parents=True, exist_ok=True)
+            st = state.lstat()
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+            return None
+        dfd = os.open(str(state), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+                      | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            fst = os.fstat(dfd)
+            if not stat.S_ISDIR(fst.st_mode):
+                os.close(dfd)
+                return None
+        except OSError:
+            try:
+                os.close(dfd)
+            except OSError:
+                pass
+            return None
+        return state, dfd
+    except OSError:
+        return None
+
+
+def _safe_state_dir():
+    opened = _open_state_dir()
+    if not opened:
+        return None
+    state, dfd = opened
+    try:
+        os.close(dfd)
+    except OSError:
+        pass
+    return state
+
+
+def _write_agy_auto_accept_settings(name, wd):
+    opened = _open_state_dir()
+    if not opened:
+        return None
+    state, dfd = opened
+    digest = hashlib.sha256(str(name or "").encode("utf-8")).hexdigest()[:12]
+    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(name or "agent"))[:32].strip("._") or "agent"
+    filename = f"agy-settings-{safe}-{digest}.json"
+    path = state / filename
+    allow = [f"read_file({wd})", f"write_file({wd})"]
+    allow += [f"command({c})" for c in _AGY_SAFE_HUB_COMMANDS]
+    deny = []
+    for pat in _AGY_DENY_PATTERNS:
+        glob = "**/.ssh/**" if pat == ".ssh/" else f"**/{pat}"
+        deny += [f"read_file({glob})", f"write_file({glob})"]
+    deny += [f"command({c})" for c in (
+        "hub approve", "hub deny", "hub rm", "hub rename", "hub config",
+        "hub provider", "hub project archive",
+    )]
+    settings = {
+        "allowNonWorkspaceAccess": False,
+        "trustedWorkspaces": [wd],
+        "permissions": {"allow": allow, "deny": deny},
+    }
+    tmp_name = None
+    fd = None
+    try:
+        for _ in range(10):
+            tmp_name = f".agy-settings-{uuid.uuid4().hex}.tmp"
+            try:
+                fd = os.open(tmp_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                             | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=dfd)
+                break
+            except FileExistsError:
+                tmp_name = None
+                continue
+        if fd is None:
+            return None
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            fd = None
+            f.write(json.dumps(settings, ensure_ascii=False, indent=2))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_name, filename, src_dir_fd=dfd, dst_dir_fd=dfd)
+        tmp_name = None
+        try:
+            os.fsync(dfd)
+        except OSError:
+            pass
+        return path
+    except OSError:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if tmp_name is not None:
+            try:
+                os.unlink(tmp_name, dir_fd=dfd)
+            except OSError:
+                pass
+        return None
+    finally:
+        try:
+            os.close(dfd)
+        except OSError:
+            pass
+
+
+def _agy_auto_accept_args(name, a):
+    """agy/Gemini 原生映射：accept-edits 只自动放行编辑，命令仍确认；settings 限定工作目录。"""
+    if not _auto_accept_workdir_enabled():
+        return ""
+    p_set, proj_wd = _resolve_auto_dir(_project_workdir())
+    a_set, agent_wd = _resolve_auto_dir((a or {}).get("cwd"))
+    if (p_set and not proj_wd) or (a_set and not agent_wd):
+        return ""
+    if proj_wd and agent_wd and proj_wd != agent_wd:
+        # cwd 与项目 workdir 不同：不盲加 --add-dir 把两个目录都扩进工作区，宁可不自动放行
+        return ""
+    wd = proj_wd or agent_wd
+    if not wd:
+        return ""
+    settings_path = _write_agy_auto_accept_settings(name, wd)
+    if settings_path is None:
+        return ""
+    return f" --mode accept-edits --add-dir {q(wd)} --settings {q(str(settings_path))}"
 
 
 def start_cmd(name, a):
@@ -3186,18 +3371,23 @@ def start_cmd(name, a):
         sflag = f" --settings {q(str(write_hook_settings(name)))}"
         if a.get("helper"):
             # 配置助手：dontAsk + 精确 allow；排除用户级 settings 的宽规则（项目/本地仍由 PreToolUse 兜底）
-            sflag += ' --permission-mode dontAsk --setting-sources ""' 
+            sflag += ' --permission-mode dontAsk --setting-sources ""'
         if claude_started(sid, a):
             return f"claude --resume {q(sid)}{m}{sflag}"
         return f"claude --session-id {q(sid)} -n {q(name)}{m}{sflag} {first}"
     if kind == "agy":
-        return f"agy --resume {q(sid)}{m}" if sid else f"agy{m} -i {first}"
-    if kind == "codex":
-        sandbox = _codex_sandbox_args()
-        eflag = _codex_effort_args(a)
+        aflag = _agy_auto_accept_args(name, a)
         if sid:
-            return f"codex resume {q(sid)}{m}{eflag}{sandbox}"
-        return f"codex{m}{eflag}{sandbox} {first}"
+            return f"agy --resume {q(sid)}{m}{aflag}"
+        return f"agy{m}{aflag} -i {first}"
+    if kind == "codex":
+        auto_accept = _auto_accept_workdir_enabled()
+        sandbox = _codex_sandbox_args(auto_accept)
+        eflag = _codex_effort_args(a)
+        aflag = _codex_approval_args(auto_accept)
+        if sid:
+            return f"codex resume {q(sid)}{m}{eflag}{aflag}{sandbox}"
+        return f"codex{m}{eflag}{aflag}{sandbox} {first}"
     raise SystemExit(_t("未知类型 {}", kind))
 
 
@@ -3610,12 +3800,14 @@ def recover_pass(agents, quota_of, running_of, notify=True):
                 t.pop("orig_owner", None); t.pop("recover_pinged", None); changed = True
             elif t.get("status") == "已分配":  # 代理人还没开工 → 直接转回
                 old = t.get("owner")
+                _freeze_legacy_acceptance(t)
                 t["owner"], t["status"] = orig, _t("已分配")
                 t["notes"].append(_o(_t("{} 系统: {} 额度已恢复，任务由 {} 转回 {}", NOW(), orig, old, orig)))
                 t.pop("orig_owner", None); t.pop("recover_pinged", None); changed = True
                 acts.append((t["id"], "return", orig, old))
             elif t.get("status") == "进行中":  # 代理人正在做 → 不抢，提醒移交
                 if not t.get("recover_pinged"):
+                    _freeze_legacy_acceptance(t)
                     t["notes"].append(_o(_t("{} 系统: {} 额度已恢复，已提醒 {} 移交", NOW(), orig, t.get('owner'))))
                     t["recover_pinged"] = True; changed = True
                     acts.append((t["id"], "ping", t.get("owner"), orig))
@@ -6735,8 +6927,168 @@ def _set_boss(r, name):
 _ACCEPTED_EN = re.compile(r"\S+ \S+ ([^\s:]+): (?:\1 )?ACCEPTED\b(?!\s*\?)")
 
 
-def _accepted(t, boss):
-    """备注里有“验收通过”就算，不管哪任总管写的；执行者给自己写的不算。"""
+def _task_round(t):
+    """当前交付轮次：优先结构化 delivery_round/snapshot_gen，旧任务回退到已有 review 轮次或 1。"""
+    for key in ("delivery_round", "round", "snapshot_gen"):
+        try:
+            n = int(t.get(key))
+            if n > 0:
+                return n
+        except (TypeError, ValueError):
+            pass
+    vals = []
+    for r in t.get("reviews") or []:
+        if isinstance(r, dict):
+            for key in ("round", "gen"):
+                try:
+                    n = int(r.get(key))
+                    if n > 0:
+                        vals.append(n)
+                except (TypeError, ValueError):
+                    pass
+    return max(vals) if vals else 1
+
+
+def _delivered_round(t):
+    """已实际交付的轮次上限；未交付返回 0，旧任务有 done_ts 视为第 1 轮。"""
+    for key in ("delivery_round", "snapshot_gen"):
+        try:
+            n = int(t.get(key))
+            if n > 0:
+                return n
+        except (TypeError, ValueError):
+            pass
+    return 1 if t.get("done_ts") else 0
+
+
+def _current_project_key():
+    return str(PROJECT or "")
+
+
+def _current_project_boss():
+    try:
+        return str(reg().get("boss") or "")
+    except Exception:
+        return ""
+
+
+def _chief_boss_name():
+    if not MULTI:
+        return ""
+    try:
+        r = load(projects.project_dir("hq") / "agents.json", {"boss": None, "agents": {}})
+        return str(r.get("boss") or "")
+    except Exception:
+        return ""
+
+
+def _reviewer_role_for(name, caller_project, task_project, project_boss=None):
+    """按 project + 身份判定验收角色：boss（本项目）/ chief（hq 大总管）/ user（人类）。"""
+    name = str(name or "").strip()
+    cp, tp = str(caller_project or ""), str(task_project or "")
+    if not name:
+        return ""
+    if name in (hubstate.USER, hubstate.TERMINAL):
+        return "user"
+    if cp == "hq":
+        chief = _chief_boss_name()
+        if chief and name == chief:
+            return "chief"
+    if cp == tp:
+        boss_name = str(project_boss if project_boss is not None else _current_project_boss())
+        if boss_name and name == boss_name:
+            return "boss"
+    return ""
+
+
+def _reviewer_allowed(t, reviewer, boss=None, caller_project=None, task_project=None,
+                      reviewer_project=None):
+    """兼容旧 review（无固化角色）：按本项目 boss/用户/大总管，且自审按 (project,name) 判断。"""
+    reviewer = str(reviewer or "").strip()
+    owner = str(t.get("owner") or "").strip()
+    if not reviewer:
+        return False
+    cp = str(caller_project if caller_project is not None else _current_project_key())
+    tp = str(task_project if task_project is not None else _current_project_key())
+    rp = str(reviewer_project if reviewer_project is not None else cp)
+    if owner and (rp, reviewer) == (tp, owner):
+        return False
+    if reviewer in (hubstate.USER, hubstate.TERMINAL):
+        return True
+    if cp == tp:
+        boss_name = str(boss if boss is not None else _current_project_boss())
+        if boss_name and reviewer == boss_name:
+            return True
+    chief = _chief_boss_name()
+    if chief and reviewer == chief and (caller_project is None or cp == "hq"):
+        return True
+    return False
+
+
+def _review_authorized_record(t, r, boss=None, project=None):
+    """校验一条结构化 review：优先认写入时固化的 reviewer_project/reviewer_role。"""
+    if not isinstance(r, dict):
+        return False
+    reviewer = str(r.get("reviewer") or "").strip()
+    owner = str(t.get("owner") or "").strip()
+    tp = str(project if project is not None else _current_project_key())
+    reviewer_project = str(r.get("reviewer_project") or "")
+    if not reviewer or (owner and (reviewer_project, reviewer) == (tp, owner)):
+        return False
+    role = str(r.get("reviewer_role") or "").strip().lower()
+    if role:
+        if role == "user":
+            return True
+        if role == "boss":
+            return reviewer_project == tp
+        if role == "chief":
+            return reviewer_project == "hq"
+        return False
+    has_rp = "reviewer_project" in r
+    cp = reviewer_project if has_rp else tp
+    return _reviewer_allowed(t, reviewer, boss, caller_project=cp, task_project=tp,
+                             reviewer_project=reviewer_project if has_rp else None)
+
+
+def _review_round(r):
+    for key in ("round", "gen"):
+        try:
+            n = int(r.get(key))
+            if n > 0:
+                return n
+        except (TypeError, ValueError):
+            pass
+    return 1
+
+
+def _max_review_round(t):
+    vals = []
+    for r in t.get("reviews") or []:
+        if isinstance(r, dict):
+            vals.append(_review_round(r))
+    return max(vals) if vals else 0
+
+
+def _latest_review(t):
+    """当前交付轮次的最新结构化验收记录；旧轮次结论不影响新一轮。"""
+    rnd = _task_round(t)
+    cur = [r for r in (t.get("reviews") or [])
+           if isinstance(r, dict) and _review_round(r) == rnd]
+    return cur[-1] if cur else None
+
+
+def _accepted(t, boss, project=None):
+    """结构化任务只看当前轮次 reviews 的最新结论；旧任务无 reviews 字段时保留历史备注兼容。"""
+    if "reviews" in t:
+        r = _latest_review(t)
+        if r:
+            if str(r.get("verdict") or "").lower() != "accept":
+                return False
+            return _review_authorized_record(t, r, boss, project)
+        legacy = t.get("legacy")
+        if isinstance(legacy, dict) and int(legacy.get("round") or 1) == _task_round(t):
+            return bool(legacy.get("accepted"))
+        return False
     owner = t.get("owner")
     for n in t.get("notes") or []:
         if not ("验收通过" in n or _ACCEPTED_EN.match(n)):
@@ -6747,11 +7099,25 @@ def _accepted(t, boss):
     return False
 
 
-def _needs_accept(t, boss, since):
+def _needs_accept(t, boss, since, project=None):
     """完成、没验收、且在现任总管上任后完成的才催；完成时间不明的照样催。
-    完成后已写“返工：原因”的不催；重新完成后再催。"""
-    if t.get("status") != "完成" or _accepted(t, boss):
+    结构化任务当前轮次已退回（rework）不催，新一轮 done 后重新需要验收。"""
+    if t.get("status") != "完成" or _accepted(t, boss, project):
         return False
+    tp = str(project if project is not None else _current_project_key())
+    if "reviews" in t:
+        r = _latest_review(t)
+        if r:
+            if (str(r.get("verdict") or "").lower() == "rework"
+                    and _review_authorized_record(t, r, boss, project)):
+                return False
+            done = _parse_ts(t.get("done_ts")) or max((_parse_ts(n) for n in t.get("notes") or []), default=0)
+            return not done or done >= since
+        legacy = t.get("legacy")
+        if isinstance(legacy, dict) and int(legacy.get("round") or 1) == _task_round(t):
+            return bool(legacy.get("needs_accept"))
+        done = _parse_ts(t.get("done_ts")) or max((_parse_ts(n) for n in t.get("notes") or []), default=0)
+        return not done or done >= since
     done = _parse_ts(t.get("done_ts")) or max((_parse_ts(n) for n in t.get("notes") or []), default=0)
     owner = t.get("owner")
     for n in t.get("notes") or []:
@@ -6759,6 +7125,22 @@ def _needs_accept(t, boss, since):
         if m and (m.group(1) != owner or owner == boss) and _parse_ts(n) >= _parse_ts(t.get("done_ts")):
             return False
     return not done or done >= since
+
+
+def _freeze_legacy_acceptance(t):
+    """旧任务（无 reviews）新增备注前，把旧验收结论冻结到 legacy 并切换为结构化空列表。"""
+    if "reviews" in t:
+        return
+    boss = _current_project_boss()
+    try:
+        since = float(reg().get("boss_since") or (time.time() - ACCEPT_FALLBACK_SEC))
+    except Exception:
+        since = time.time() - ACCEPT_FALLBACK_SEC
+    accepted = bool(_accepted(t, boss))
+    needs = bool(_needs_accept(t, boss, since))
+    t["legacy"] = {"round": _task_round(t), "accepted": accepted,
+                   "needs_accept": needs, "frozen_ts": NOW()}
+    t["reviews"] = []
 
 
 def _stale(t, stale_min, now):
@@ -6788,13 +7170,15 @@ def _screen_has_ask(name):
     return bool(_screen_ask_info(name))
 
 
-def _project_unfinished(tasks):
-    """项目是否仍需催：未完成状态，或完成但没有验收备注（status=完成）。"""
+def _project_unfinished(tasks, boss=None, project=None):
+    """项目是否仍需催：未完成状态，或完成但没有当前轮次验收通过。"""
+    boss_name = boss if boss is not None else _current_project_boss()
+    proj = project if project is not None else _current_project_key()
     for t in tasks:
         st = t.get("status")
         if st in ("待办", "已分配", "进行中", "受阻"):
             return True
-        if st == "完成" and not any("验收" in str(n) or _ACCEPTED_EN.match(str(n)) for n in (t.get("notes") or [])):
+        if st == "完成" and not _accepted(t, boss_name, proj):
             return True
     return False
 
@@ -6927,7 +7311,7 @@ def _watchdog_tick(now=None):
                     deliver(owner, _t("[看门狗] 任务 #{} 进行中超过 {} 分钟没有备注，"
                                    "请汇报进度（hub task note {} \"进展\"）。",
                                      t['id'], stale_min, t['id']), sender=_t("看门狗"))
-        if idle_workers and _project_unfinished(tasks) and due("idle"):
+        if idle_workers and _project_unfinished(tasks, boss, _current_project_key()) and due("idle"):
             msgs.append(_t("空闲无活：") + _join("、", idle_workers)); periodic["idle"] = now
         unread = [e for e in inbox_read(boss)
                   if e.get("status") == "delivered" and not e.get("read")
@@ -6937,7 +7321,7 @@ def _watchdog_tick(now=None):
             msgs.append(_t("有 {} 条未读通知（hub inbox）", len(unread))); periodic["unread"] = now
         if msgs:
             deliver(boss, _t("[看门狗] ") + _join("；", msgs) +
-                    _t("。请验收/解阻/派活，验收结论写进任务备注（验收通过 / 返工：原因）。"), sender=_t("看门狗"))
+                    _t("。请验收/解阻/派活；验收用 hub task review <id> --verdict accept|rework --reason …。"), sender=_t("看门狗"))
             actions.append(("remind", len(msgs)))
     # 4) hq：各项目总管长时间未汇报 → 提醒大总管
     if MULTI and PROJECT == "hq":
@@ -6950,7 +7334,8 @@ def _watchdog_tick(now=None):
                 continue
             pdir = projects.project_dir(pname)
             tasks = load(pdir / "tasks.json", {"items": []})["items"]
-            if not _project_unfinished(tasks):
+            preg = load(pdir / "agents.json", {"boss": None, "agents": {}})
+            if not _project_unfinished(tasks, preg.get("boss"), pname):
                 continue  # 空闲/全部验收完成的项目不催
             latest = max((_parse_ts(e.get("ts")) for e in entries
                           if str(e.get("from", "")).startswith(f"{pname}/")), default=0)
@@ -7254,7 +7639,7 @@ def cmd_ask_info(args):
 
 def cmd_task(args):
     if any(x in ("-h", "--help") for x in args):
-        print(_t("用法: hub task add|assign|handoff|claim|done|block|note|show|output|diff|ls [参数]"))
+        print(_t("用法: hub task add|assign|handoff|claim|done|review|block|note|show|output|diff|ls [参数]"))
         return
     sub, rest = (args[0], args[1:]) if args else ("ls", [])
     if sub in ("show", "diff", "ls"):
@@ -7295,7 +7680,7 @@ def cmd_task(args):
             if show_all or t["status"] != "完成":
                 print(_t("#{:<3} {:<4} {:<10} {}", t['id'], t['status'], t['owner'] or '-', t['title']))
         return
-    me = caller()[1]
+    me_proj, me = caller()
     with locked():
         d = load(TASKS, {"next": 1, "items": []})
         find = lambda i: next((t for t in d["items"] if t["id"] == int(i.lstrip("#"))), None) or sys.exit(_t("没有任务 {}", i))
@@ -7304,7 +7689,7 @@ def cmd_task(args):
             # 位置解析：把 --key 及其值当作选项，其余词按原顺序拼成标题（不再按“值相等”误删标题里的词）
             opts, title_words = parse_opts(rest, with_rest=True); title = " ".join(title_words)
             t = {"id": d["next"], "title": title, "owner": opts.get("to"), "status": _t("待办") if not opts.get("to") else _t("已分配"),
-                 "by": me, "created": NOW(), "notes": []}
+                 "by": me, "created": NOW(), "notes": [], "reviews": []}
             if opts.get("model"):
                 t["suggest_model"] = opts["model"]
             if t["owner"]:
@@ -7334,6 +7719,7 @@ def cmd_task(args):
             if src == target:
                 raise SystemExit(_t("接手的人就是原负责人"))
             t["orig_owner"] = src
+            _freeze_legacy_acceptance(t)
             t["owner"], t["status"] = target, _t("已分配")
             t.pop("recover_pinged", None)
             _start_clock(t, target)
@@ -7356,25 +7742,77 @@ def cmd_task(args):
                 dirs = t.setdefault("output_dirs", [])
                 if str(resolved) not in dirs:
                     dirs.append(str(resolved))
+                    _freeze_legacy_acceptance(t)
                     t["notes"].append(_o(_t("{} {}: 登记产出目录 {}", NOW(), me, resolved)))
                 print(_t("任务 #{} 产出目录：{}", t['id'], ', '.join(dirs)))
+        elif sub == "review":
+            usage = _t("用法: hub task review <任务id> --verdict accept|rework [--reason 原因] [--round N]")
+            opts, words = parse_opts(rest, with_rest=True)
+            if not words:
+                raise SystemExit(usage)
+            verdict = str(opts.get("verdict") or "").strip().lower()
+            if verdict not in ("accept", "rework"):
+                raise SystemExit(usage)
+            t = find(words[0])
+            owner = str(t.get("owner") or "")
+            task_proj = _current_project_key()
+            caller_proj = str(me_proj or "")
+            if owner and (caller_proj, me) == (task_proj, owner):
+                raise SystemExit(_t("任务执行者不能验收自己的交付"))
+            role = _reviewer_role_for(me, caller_proj, task_proj, reg().get("boss"))
+            if not role:
+                raise SystemExit(_t("只有本项目总管、用户或大总管可以验收：{} 无权验收", me))
+            reason = opts.get("reason")
+            if reason is True:
+                raise SystemExit(usage)
+            reason = "" if reason is None else str(reason).strip()
+            if len(words) > 1:
+                extra = " ".join(words[1:]).strip()
+                if extra:
+                    reason = f"{extra} {reason}".strip() if reason else extra
+            delivered = _delivered_round(t)
+            if delivered <= 0:
+                raise SystemExit(_t("任务尚未交付，无法验收（请先 hub task done）"))
+            rnd_opt = opts.get("round")
+            if rnd_opt in (None, True):
+                rnd = _task_round(t)
+            else:
+                try:
+                    rnd = _snapshot_positive_int(rnd_opt)
+                except Exception:
+                    raise SystemExit(usage)
+            if rnd < 1 or rnd > delivered:
+                raise SystemExit(_t("只能验收已交付的轮次（1–{}）：{}", delivered, rnd))
+            rec = {"round": rnd, "gen": rnd, "reviewer": me,
+                   "reviewer_project": str(me_proj or ""), "reviewer_role": role,
+                   "verdict": verdict, "ts": NOW(), "reason": reason}
+            t.setdefault("reviews", []).append(rec)
+            print(_t("任务 #{} 第 {} 轮验收已记录：{} {}", t["id"], rnd, verdict, me))
         elif sub in ("done", "note", "block"):
             t = find(rest[0]); text = " ".join(rest[1:])
+            _freeze_legacy_acceptance(t)
             t["notes"].append(f"{NOW()} {me}: {text}")
             if sub == "done":
                 t.pop("orig_owner", None); t.pop("recover_pinged", None)  # 完成了就不必再转回
-                was_done = (t.get("status") == _t("完成") and bool(t.get("done_ts"))
-                            and bool(t.get("delivery_snapshot")))
+                was_done = (t.get("status") == _t("完成") and bool(t.get("done_ts")))
+                latest = _latest_review(t) if isinstance(t.get("reviews"), list) else None
+                rework_latest = bool(latest and str(latest.get("verdict") or "").lower() == "rework")
+                new_delivery = (not was_done) or rework_latest
                 t["done_ts"] = NOW()
-                if not was_done:
+                if new_delivery:
+                    t.setdefault("reviews", [])
+                    t.pop("legacy", None)
                     snap_cwd = t.get("start_cwd") or _agent_cwd(me)
                     t["done_head"] = (_git_head(snap_cwd)
                                       if snap_cwd and os.path.isdir(snap_cwd) else None)
                     try:
-                        gen = int(t.get("snapshot_gen") or 0) + 1
+                        gen = max(int(t.get("snapshot_gen") or 0),
+                                  int(t.get("delivery_round") or 0),
+                                  _max_review_round(t)) + 1
                     except (TypeError, ValueError):
-                        gen = 1
+                        gen = _max_review_round(t) + 1
                     t["snapshot_gen"] = gen
+                    t["delivery_round"] = gen
                     try:
                         _snap, snap_meta = _capture_task_snapshot(t, snap_cwd, gen=gen)
                         t["delivery_snapshot"] = snap_meta
@@ -7391,7 +7829,7 @@ def cmd_task(args):
                 if me != reg()["boss"]:
                     note = (reg()["boss"], _t("任务 #{} {}（{}）：{}", t['id'], t['status'], me, text))
         else:
-            raise SystemExit("hub task add|assign|handoff|claim|done|block|note|show|output|diff|ls")
+            raise SystemExit("hub task add|assign|handoff|claim|done|review|block|note|show|output|diff|ls")
         save(TASKS, d)
         if sub == "done":
             try:
