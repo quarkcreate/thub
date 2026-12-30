@@ -1674,5 +1674,6 @@
   "验收轮次已变化，请刷新": "Le tour de revue a changé ; actualisez",
   "出错：没有任务 #{}": "Erreur : Tâche #{} introuvable",
   "缺少快照代次": "Génération d’instantané manquante",
-  "纯文本": "Texte brut"
+  "纯文本": "Texte brut",
+  "文本": "Texte"
 }

@@ -1674,5 +1674,6 @@
   "验收轮次已变化，请刷新": "The review round changed; refresh",
   "出错：没有任务 #{}": "Error: No task #{}",
   "缺少快照代次": "Missing snapshot generation",
-  "纯文本": "Plain text"
+  "纯文本": "Plain text",
+  "文本": "Text"
 }

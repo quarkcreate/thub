@@ -1674,5 +1674,6 @@
   "验收轮次已变化，请刷新": "Die Review-Runde hat sich geändert; bitte aktualisieren",
   "出错：没有任务 #{}": "Fehler: Keine Aufgabe #{}",
   "缺少快照代次": "Snapshot-Generation fehlt",
-  "纯文本": "Klartext"
+  "纯文本": "Klartext",
+  "文本": "Text"
 }
