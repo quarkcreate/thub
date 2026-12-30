@@ -1,5 +1,8 @@
 # 更新记录 / Changelog
 
+## 2.8.2（2026-12-30）
+- **修复 `agy` 工作中误显「空闲」**：`hubstate.py` 的 `_SPINNERS` 与 `BUSY_STATUS` 补齐 `agy` 使用的 Braille 转圈符（`⣾⣽⣻⢿⡿⣟⣯⣷`）及带空格短语（如 `⣻ Running command...`），消除工作中仍显示空闲的误判。
+
 ## 2.8.1（2026-12-30）
 - **修复终端横线折行与光标错位**：`ptyFitNow()` 在原有按高度夹 `maxRows` 的基础上，补齐按扣除水平内边距后的宽度夹 `maxCols`，彻底消除 `xterm.js` 与 `tmux` 差 1–3 列导致的横线折行台阶与光标错位。
 

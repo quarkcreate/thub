@@ -117,7 +117,7 @@ def sender_shown(e, verified, signed):
 
 CURSORS = ("❯", "›", ">")  # Claude/ollama 用 ❯，codex 用 ›，agy 用 >
 OPT = re.compile(r"^\s*(❯|›|>)?\s*(\d+\.\s*)?(Yes|No|Allow|Deny|Don'?t\s+trust|Do not trust|Trust|允许|拒绝|信任|不信任)\b")
-_SPINNERS = "·✢✳✶✻✽✺✹✸✷●○◐◓◑◒◴◵◶◷⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+_SPINNERS = "·✢✳✶✻✽✺✹✸✷●○◐◓◑◒◴◵◶◷⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏⣾⣽⣻⢿⡿⣟⣯⣷"
 BUSY_STATUS = re.compile(
     # Complete CLI status rows. Require elapsed-time/interrupt/token suffix so
     # prose merely mentioning “Working” or “Thinking” stays inert.
@@ -127,6 +127,7 @@ BUSY_STATUS = re.compile(
     # 几个词的要带计时才认，免得把“· Run it…”这种正文当成在忙
     r"[" + _SPINNERS + r"]\s*[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’ -]{0,60}(?:…|\.\.\.|⋯)"
     r"\s*\([^)]*(?:esc to interrupt|↓\s*[\d.,]+k?\s*tokens|\d+\s*[hms])[^)]*\)|"
+    r"[⣾⣽⣻⢿⡿⣟⣯⣷]\s*[A-Za-z][A-Za-z0-9'’ -]{0,40}(?:…|\.\.\.|⋯)|"
     r"…\s*\([^)]*(?:esc to interrupt|↓\s*[\d.,]+k?\s*tokens|\d+\s*[hms])[^)]*\))", re.I)
 ASK_ACTIVE_HINT = re.compile(
     r"^\s*(?:Do you want\b|Do you trust\b|Would you like\b|Run this command\?|(?:Press\s+)?Enter to (?:confirm|select)\b|"
