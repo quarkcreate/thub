@@ -1732,5 +1732,7 @@
   "只读": "Nur lesen",
   "已连接": "Verbunden",
   "终端连接失败，已切回文本模式": "Terminalverbindung fehlgeschlagen; zum Textmodus zurückgekehrt",
-  "分屏模式": "Split-Modus"
+  "分屏模式": "Split-Modus",
+  "已复制": "Kopiert",
+  "选字": "Auswählen"
 }

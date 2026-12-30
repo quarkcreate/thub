@@ -1732,5 +1732,7 @@
   "只读": "Solo lectura",
   "已连接": "Conectado",
   "终端连接失败，已切回文本模式": "Falló la conexión del terminal; se volvió al modo texto",
-  "分屏模式": "Modo dividido"
+  "分屏模式": "Modo dividido",
+  "已复制": "Copiado",
+  "选字": "Seleccionar"
 }

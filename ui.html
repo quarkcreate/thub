@@ -1128,6 +1128,7 @@
         <button onclick="key('tab')" title="Shift+Tab，切换模式">切换模式</button>
       </span>
       <button onclick="key('ctrlc')" title="打断它正在做的事">中断</button>
+      <button id="ptySelectModeBtn" type="button" onclick="toggleTermSelectMode()" aria-pressed="false" title="选字">选字</button>
       <span>视图：</span><button data-view="chat" aria-pressed="false" onclick="setView('chat')" style="display:none">对话</button><button data-view="raw" aria-pressed="false" onclick="setView('raw')">文本</button><button data-view="term" aria-pressed="false" onclick="setView('term')">终端</button><button id="termQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button>
       <button id="splitBtn" type="button" onclick="toggleSplitPane()" aria-pressed="false" title="分屏对照终端">分屏</button>
       <span id="termInlineQuota" class="term-inline-quota" onclick="openQuotaPop()" style="display:none"></span>
@@ -2359,6 +2360,89 @@ function ptyPasteStillOk(home, seq, ws, project, name) {
   if (cur && cur !== String(project || "")) return false;
   return true;
 }
+async function ptyCopyText(sel, term) {
+  const text = String(sel == null ? "" : sel);
+  if (!text) return false;
+  const restoreFocus = () => {
+    try { if (term && typeof term.focus === "function") term.focus(); } catch (e) {}
+  };
+  const fallbackCopy = () => {
+    let ta = null, ok = false;
+    try {
+      ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.setAttribute("aria-hidden", "true");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      ta.style.top = "0";
+      ta.style.opacity = "0";
+      (document.body || document.documentElement).appendChild(ta);
+      try { ta.focus(); ta.select(); } catch (e) {}
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    } catch (e) { ok = false; }
+    finally {
+      try { if (ta && ta.parentNode) ta.parentNode.removeChild(ta); } catch (e) {}
+    }
+    return !!ok;
+  };
+  const finish = ok => {
+    if (ok) toast(tr("已复制"));
+    else toast(tr("复制失败，请手动选择"));
+    restoreFocus();
+    return !!ok;
+  };
+  const failCopy = () => ({fallback: true, ok: fallbackCopy()});
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      const v = await navigator.clipboard.writeText(sel).catch(failCopy);
+      return finish(v && v.fallback === true ? !!v.ok : true);
+    }
+  } catch (e) {}
+  return finish(fallbackCopy());
+}
+function ptyCopySelectionEvent(e, term) {
+  if (!e || !term) return false;
+  let sel = "";
+  try { sel = term.getSelection() || ""; } catch (x) {}
+  if (!sel) return false;
+  try { if (e.clipboardData) e.clipboardData.setData("text/plain", sel); } catch (x) {}
+  try { e.preventDefault(); } catch (x) {}
+  return true;
+}
+function ptyHostCopy(e, home) {
+  const term = (typeof ptyTerm !== "undefined" && ptyTerm) ? ptyTerm : null;
+  return ptyCopySelectionEvent(e, term);
+}
+let ptySelectMode = false;
+function ptySelectForcesOption() {
+  try {
+    const p = String((typeof navigator !== "undefined" && (navigator.platform || navigator.userAgent)) || "");
+    if (p) return /Mac|iPhone|iPad|iPod/i.test(p);
+  } catch (e) {}
+  try { return typeof PLATFORM !== "undefined" && typeof platformIsMac === "function" && platformIsMac(PLATFORM); }
+  catch (e) { return false; }
+}
+function ptyApplySelectMode(e) {
+  if (!ptySelectMode || !e || (e.button !== undefined && e.button !== 0)) return false;
+  if (e.type && e.type !== "mousedown") return false;
+  try {
+    if (ptySelectForcesOption()) Object.defineProperty(e, "altKey", {value: true, configurable: true});
+    else Object.defineProperty(e, "shiftKey", {value: true, configurable: true});
+    return true;
+  } catch (x) { return false; }
+}
+function syncTermSelectModeUI() {
+  const btn = $("ptySelectModeBtn");
+  if (!btn) return;
+  btn.setAttribute("aria-pressed", ptySelectMode ? "true" : "false");
+  btn.classList.toggle("on", ptySelectMode);
+}
+function toggleTermSelectMode(force) {
+  ptySelectMode = force === undefined ? !ptySelectMode : !!force;
+  syncTermSelectModeUI();
+  return ptySelectMode;
+}
 function ptyHostPaste(e, home) {
   const cd = e.clipboardData; if (!cd) return;
   let files = Array.from(cd.files || []);
@@ -2405,17 +2489,7 @@ function ptyHostKeydown(e, home) {
   try { sel = ptyTerm.getSelection() || ""; } catch (x) {}
   if (!sel) return;
   e.preventDefault(); e.stopPropagation();
-  const failCopy = () => toast(tr("复制失败，请手动选择"));
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(sel).catch(failCopy);
-    } else {
-      let ok = false;
-      try { ok = document.execCommand("copy"); } catch (x) {}
-      if (!ok) failCopy();
-    }
-  } catch (x) { failCopy(); }
-  try { ptyTerm.focus(); } catch (x) {}
+  ptyCopyText(sel, ptyTerm);
 }
 function ptyInitHosts() {
   if (ptyHostsReady) return;
@@ -2425,6 +2499,8 @@ function ptyInitHosts() {
     if (!host) return;
     host.addEventListener("paste", e => ptyHostPaste(e, home), true);
     host.addEventListener("keydown", e => ptyHostKeydown(e, home), true);
+    host.addEventListener("copy", e => ptyHostCopy(e, home), true);
+    host.addEventListener("mousedown", e => ptyApplySelectMode(e), true);
   });
   ptyInitTheme();
   ptyInitSearchBar();
@@ -11117,16 +11193,7 @@ function sptyHostKeydown(e) {
   try { sel = sptyTerm.getSelection() || ""; } catch (x) {}
   if (!sel) return;
   e.preventDefault(); e.stopPropagation();
-  const failCopy = () => toast(tr("复制失败，请手动选择"));
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(sel).catch(failCopy);
-    else {
-      let ok = false;
-      try { ok = document.execCommand("copy"); } catch (x) {}
-      if (!ok) failCopy();
-    }
-  } catch (x) { failCopy(); }
-  try { sptyTerm.focus(); } catch (x) {}
+  ptyCopyText(sel, sptyTerm);
 }
 function sptyHostPaste(e) {
   const cd = e.clipboardData; if (!cd) return;
@@ -11230,9 +11297,14 @@ function sptyCreateTerminal(seq, cols, rows) {
     const host = e.host;
     const onPaste = ev => { if (sptyTerm !== term) return; sptyHostPaste(ev); };
     const onKeydown = ev => { if (sptyTerm !== term) return; sptyHostKeydown(ev); };
+    const onCopy = ev => { if (sptyTerm !== term) return; ptyCopySelectionEvent(ev, term); };
+    const onMousedown = ev => { if (sptyTerm !== term) return; ptyApplySelectMode(ev); };
     host.addEventListener("paste", onPaste, true);
     host.addEventListener("keydown", onKeydown, true);
-    sptyHostHandlers.push({host, type: "paste", fn: onPaste}, {host, type: "keydown", fn: onKeydown});
+    host.addEventListener("copy", onCopy, true);
+    host.addEventListener("mousedown", onMousedown, true);
+    sptyHostHandlers.push({host, type: "paste", fn: onPaste}, {host, type: "keydown", fn: onKeydown},
+                          {host, type: "copy", fn: onCopy}, {host, type: "mousedown", fn: onMousedown});
   } catch (err) {
     sptyDispose();
     return false;
