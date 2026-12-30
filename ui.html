@@ -909,6 +909,19 @@
                      padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   .split-term-host .xterm { height: 100%; width: 100%; }
   .split-term-host .xterm-viewport { background: transparent !important; }
+
+  /* v2.6.0 引擎轻量入口：检查器任务标签/CI、设置自动化 */
+  .wb-task-foot { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
+  .wb-tag { display: inline-block; font-size: 10px; line-height: 1.5; padding: 0 5px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--panel); white-space: nowrap; }
+  .wb-tag[data-wb-tag="workspace_mode"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+  .wb-ci-btn { padding: 1px 7px; font-size: 11px; }
+  .wb-task-ci { margin-top: 4px; font-size: 11px; color: var(--muted); word-break: break-word; }
+  .wb-task-ci.err { color: var(--quota); }
+  .auto-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; margin: 4px 0; font-size: 12px; }
+  .auto-row .auto-name { font: 11px/1.4 var(--mono); color: var(--muted); flex: none; }
+  .auto-row .auto-sum { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .auto-row button { flex: none; padding: 1px 7px; font-size: 11px; }
+  .auto-row input { flex: 1 1 80px; min-width: 0; padding: 1px 5px; font-size: 11px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); }
 </style>
 </head>
 <body>
@@ -1214,6 +1227,12 @@
   <label>任务内容</label><textarea id="tTitle" rows="4" placeholder="写清楚要做什么、产出什么"></textarea>
   <div class="hint" id="tTitleErr" style="color:var(--quota);display:none">请先填写任务内容</div>
   <label>交给谁</label><select id="tTo" onchange="tToChanged()"></select>
+  <label>工作区模式</label>
+  <select id="tWorkspace" name="workspace_mode" data-field="workspace_mode">
+    <option value="default">默认</option><option value="worktree">worktree</option><option value="shared">shared</option><option value="readonly">readonly</option>
+  </select>
+  <label>前置依赖 ID</label>
+  <input id="tDepends" name="depends_on" data-field="depends_on" placeholder="12, 15" autocomplete="off">
   <details id="tMore">
     <summary>更多选项</summary>
     <label>产出目录（可选，登记后可在任务详情里查看其中文件）</label>
@@ -1239,6 +1258,14 @@
   <label>产出目录（可选，加入后可在备注里点开其中文件）</label>
   <div style="display:flex;gap:6px"><input id="cOut" placeholder="例如 ~/项目/产出"><button onclick="cardOut()">登记</button></div>
   <div class="hint" id="cOutList"></div>
+  <h4>属性</h4>
+  <label>工作区模式</label>
+  <select id="cWorkspace" name="workspace_mode" data-field="workspace_mode">
+    <option value="default">默认</option><option value="worktree">worktree</option><option value="shared">shared</option><option value="readonly">readonly</option>
+  </select>
+  <label>前置依赖 ID</label>
+  <input id="cDepends" name="depends_on" data-field="depends_on" placeholder="12, 15" autocomplete="off">
+  <div class="row" style="justify-content:flex-start"><button type="button" onclick="cardSaveMeta()">保存属性</button></div>
   <div class="row"><button onclick="cardAct('note')">加备注</button><button onclick="cardAct('block')">标记受阻</button>
     <button onclick="cardAct('assign')">改派</button><button class="primary" onclick="cardAct('done')">标记完成</button></div>
 </aside>
@@ -1295,6 +1322,14 @@
   <div class="hint">按项目静音（勾选后该项目不发系统通知）：</div>
   <div id="cfgMuteProjects" class="hint"></div>
   <label><input type="checkbox" id="cfgQuotaResume" style="width:auto"> 额度到点自动恢复会话并继续当前任务（默认开）</label>
+  <details id="setAutomation" ontoggle="if(this.open) loadEngineStatus()">
+    <summary>自动化</summary>
+    <div id="autoStatus" class="hint"></div>
+    <div class="row" style="justify-content:flex-start"><button type="button" id="autoRefreshBtn" onclick="loadEngineStatus()">刷新状态</button></div>
+    <div id="autoEngines"></div>
+    <div id="autoSched"></div>
+    <div class="field-err" id="autoErr" role="alert"></div>
+  </details>
   <details id="setAdv">
     <summary>高级设置（临时目录、自动提醒、代为确认规则、自动放行；含安全相关开关）</summary>
     <label>全局临时目录（会话的 TMPDIR/HUB_TMP）</label><input id="cfgTmp">
@@ -7088,6 +7123,8 @@ function tOutChanged() {
 function resetTaskForm() {
   $("tTitle").value = ""; $("tTitleErr").style.display = "none";
   $("tTo").value = "";
+  if ($("tWorkspace")) $("tWorkspace").value = "default";
+  if ($("tDepends")) $("tDepends").value = "";
   $("tMore").open = false;
   $("tOutSel").value = ""; $("tOut").value = ""; $("tOut").style.display = "none";
   $("tOutTip").textContent = ""; $("tOutSel").title = "";
@@ -7100,6 +7137,8 @@ async function openTask() {
   $("tTo").innerHTML = agentOptions('<option value="">' + tr("交给总管去分配") + '</option>');
   $("tTo").value = "";
   $("tTitle").value = ""; $("tTitleErr").style.display = "none";
+  if ($("tWorkspace")) $("tWorkspace").value = "default";
+  if ($("tDepends")) $("tDepends").value = "";
   tModelTouched = false;
   $("tMore").open = false;  // 每次打开都是折叠的
   // 目录都是现成数据，打开时就填好，不等模型清单，免得冲掉用户已选的
@@ -7133,11 +7172,14 @@ async function addTask() {
   const outSel = $("tOutSel");
   const outputDir = outSel.value === OUT_OTHER ? $("tOut").value.trim() : outSel.value;
   const suggest = taskSuggestModel($("tModelSel").value, $("tModel").value, tModelTouched);
+  const workspaceMode = wbWorkspaceValue($("tWorkspace") ? $("tWorkspace").value : "default");
+  const dependsOn = wbParseDepsInput($("tDepends") ? $("tDepends").value : "");
   dTask.close();
   resetTaskForm();  // 先清空再发：等请求返回时用户可能已经在写下一个任务
   // 直接选了“交给谁”：和任务卡指派一样，先问要不要切模型，再把任务发出去（反过来会话已经用旧模型开工了）
   const sw = to && toAgent && suggest ? await applySuggestedModel(suggest, to, toAgent) : {};
-  const msg = await act({act: "task_add", title, to, output_dir: outputDir, suggest_model: suggest});
+  const msg = await act({act: "task_add", title, to, output_dir: outputDir, suggest_model: suggest,
+    workspace_mode: workspaceMode, depends_on: dependsOn});
   const m = String(msg || "").match(/任务 #(\d+)/);
   if (m) rememberSwitch(m[1], sw.prev);
   if (sw.note) toast([msg, sw.note].filter(Boolean).join("\n"));
@@ -7176,6 +7218,8 @@ function openCard(id, opts = {}) {
   $("cText").value = ""; $("cOut").value = "";
   $("cOutList").textContent = (t.output_dirs && t.output_dirs.length)
     ? `${tr("已登记：")}${t.output_dirs.join(tr("、"))}` : tr("（未登记产出目录）");
+  if ($("cWorkspace")) $("cWorkspace").value = wbWorkspaceValue(t.workspace_mode);
+  if ($("cDepends")) $("cDepends").value = wbTaskDeps(t).join(", ");
   const rb = $("reviewBox"); if (rb) rb.innerHTML = "";
   rvDiff = null; rvComments = []; rvCommentsCurrentGen = null; rvSelectedFile = "";
   rvPendingLine = null; rvDraft = ""; rvFormErr = ""; rvCommentsSeq++; rvCommentBusy = false;
@@ -7267,6 +7311,22 @@ async function cardOut() {
   }
   const t = S.tasks.find(x => String(x.id) === String(id));
   if (t) { curCard = t; $("cOutList").textContent = t.output_dirs && t.output_dirs.length ? `${tr("已登记：")}${t.output_dirs.join(tr("、"))}` : tr("（未登记产出目录）"); }
+}
+async function cardSaveMeta() {
+  if (!curCard) return;
+  const id = curCard.id, project = drawerProject, epoch = drawerEpoch;
+  if (!drawerProjectValid(project, epoch)) { toast(tr("对象已失效，请刷新")); return; }
+  const workspace_mode = wbWorkspaceValue($("cWorkspace") ? $("cWorkspace").value : "default");
+  const depends_on = wbParseDepsInput($("cDepends") ? $("cDepends").value : "");
+  const r = await actRes({act: "task_update", project, id, workspace_mode, depends_on}, {toast: false, skipRefresh: true});
+  if (r && r.msg) toast(r.msg);
+  if (!r || !r.httpOk || !r.ok) return;
+  if (curCard && String(curCard.id) === String(id)) {
+    curCard.workspace_mode = workspace_mode;
+    if (depends_on.length) curCard.depends_on = depends_on; else delete curCard.depends_on;
+  }
+  if (typeof wbRender === "function") wbRender();
+  await refresh();
 }
 function closeDrawer() {
   diffSeq++; diffMore = null; curCard = null; drawerInstance++;
@@ -8032,6 +8092,152 @@ function markSettingsDirty(e) {
 }
 document.addEventListener("input", markSettingsDirty, true);
 document.addEventListener("change", markSettingsDirty, true);
+let ENGINES_STATUS = null, ENGINE_LOADING = false, ENGINE_ERROR = "", SCHED_STATE = null, SCHED_BUSY = {};
+function engineFind(data, names) {
+  if (!data || typeof data !== "object") return undefined;
+  for (const n of names) {
+    if (Object.prototype.hasOwnProperty.call(data, n)) return data[n];
+    if (data.engines && typeof data.engines === "object" && !Array.isArray(data.engines) &&
+        Object.prototype.hasOwnProperty.call(data.engines, n)) return data.engines[n];
+  }
+  return undefined;
+}
+function engineList(data) {
+  const raw = (data && data.engines != null) ? data.engines : data;
+  const out = [];
+  if (Array.isArray(raw)) {
+    for (const x of raw) if (x && typeof x === "object") out.push({name: String(x.name || x.id || x.engine || x.kind || ""), v: x});
+    if (out.length) return out;
+  } else if (raw && typeof raw === "object") {
+    for (const [name, aliases] of [["worktree", ["worktree", "hubworktree", "worktree_mode"]], ["deps", ["deps", "hubdeps", "task_deps"]], ["ci", ["ci", "hubci"]], ["sched", ["sched", "hubsched", "scheduler"]]]) {
+      const v = engineFind(data, aliases);
+      if (v !== undefined) out.push({name, v});
+    }
+    if (!out.length) {
+      for (const k of Object.keys(raw)) {
+        if (["ok", "project", "summary", "version", "paused", "paused_state"].includes(k)) continue;
+        out.push({name: k, v: raw[k]});
+      }
+    }
+  }
+  return out;
+}
+function engineAvailable(v) {
+  if (v === true) return true;
+  if (v === false) return false;
+  if (v && typeof v === "object") {
+    for (const k of ["available", "ok", "ready", "enabled", "installed"]) if (typeof v[k] === "boolean") return v[k];
+    return !v.error;
+  }
+  if (typeof v === "string") return !/unavailable|disabled|missing|error|不可用/i.test(v);
+  return !!v;
+}
+function engineSummary(v) {
+  if (v == null) return "";
+  if (typeof v === "string") return v;
+  if (typeof v === "boolean") return "";
+  if (typeof v === "object") {
+    for (const k of ["summary", "reason", "message", "detail", "error", "status", "state"]) {
+      if (v[k] != null && String(v[k]).trim()) return String(v[k]).trim();
+    }
+  }
+  return "";
+}
+function schedInfo(data) {
+  const s = engineFind(data, ["sched", "hubsched"]) || {};
+  const topS = data && data.scheduler && typeof data.scheduler === "object" ? data.scheduler : {};
+  const obj = Object.assign({}, topS, (s && typeof s === "object") ? s : {});
+  let p = obj.paused_state != null ? obj.paused_state : (obj.paused != null ? obj.paused : (data && data.paused_state != null ? data.paused_state : data && data.paused));
+  let globalPaused = false, pausedRules = [];
+  if (typeof p === "boolean") globalPaused = p;
+  else if (p && typeof p === "object") {
+    globalPaused = !!(p.global || p.all || p.paused);
+    pausedRules = Array.isArray(p.rules) ? p.rules.map(String) : [];
+  }
+  if (obj.global_paused != null) globalPaused = !!obj.global_paused;
+  let rules = [];
+  const rawRules = obj.rules != null ? obj.rules : (data && Array.isArray(data.rules) ? data.rules : (obj.status && Array.isArray(obj.status.rules) ? obj.status.rules : null));
+  if (Array.isArray(rawRules)) {
+    rules = rawRules.map(r => typeof r === "string" ? {id: r} : (r && typeof r === "object" ? r : null)).filter(Boolean)
+      .map(r => ({id: String(r.id || r.rule_id || ""), kind: String(r.kind || r.trigger || ""), target: String(r.target || ""), action: String(r.action || "")}))
+      .filter(r => r.id);
+  }
+  for (const id of pausedRules) if (!rules.some(r => r.id === String(id))) rules.push({id: String(id), kind: "", target: "", action: ""});
+  return {globalPaused, pausedRules: new Set(pausedRules), rules, available: engineAvailable(s), summary: engineSummary(s)};
+}
+function renderEngineStatus() {
+  const box = $("autoEngines"), sbox = $("autoSched"), err = $("autoErr"), st = $("autoStatus");
+  if (err) err.textContent = "";
+  if (ENGINE_ERROR) { if (err) err.textContent = ENGINE_ERROR; if (box) box.innerHTML = ""; if (sbox) sbox.innerHTML = ""; if (st) st.textContent = ""; return; }
+  if (!ENGINES_STATUS) { if (st) st.textContent = tr("加载中…"); if (box) box.innerHTML = ""; if (sbox) sbox.innerHTML = ""; return; }
+  if (st) st.textContent = "";
+  const list = engineList(ENGINES_STATUS);
+  if (box) box.innerHTML = list.length ? list.map(e => {
+    const ok = engineAvailable(e.v), sm = engineSummary(e.v);
+    return `<div class="auto-row" data-engine="${escRaw(e.name)}"><span class="wb-tag">${esc(ok ? tr("可用") : tr("不可用"))}</span><span class="auto-name">${escRaw(e.name)}</span><span class="auto-sum" title="${escRaw(sm)}">${escRaw(sm)}</span></div>`;
+  }).join("") : "";
+  const sc = schedInfo(ENGINES_STATUS);
+  if (SCHED_STATE) {
+    sc.globalPaused = !!SCHED_STATE.globalPaused;
+    sc.pausedRules = new Set(SCHED_STATE.pausedRules || []);
+  } else {
+    SCHED_STATE = {globalPaused: sc.globalPaused, pausedRules: Array.from(sc.pausedRules)};
+  }
+  if (sbox) {
+    let h = `<div class="auto-row" data-sched-global="1"><span class="auto-name">${esc(tr("自动化"))}</span><span class="auto-sum">${esc(sc.globalPaused ? tr("已暂停") : (sc.summary || ""))}</span><button type="button" id="autoGlobalBtn" data-sched-scope="global" data-sched-paused="${sc.globalPaused ? "1" : "0"}" onclick="schedToggle('global', this.dataset.schedPaused !== '1')">${esc(sc.globalPaused ? tr("恢复全部") : tr("全局暂停"))}</button></div>`;
+    if (!sc.rules.length) h += `<div class="hint">${esc(tr("没有规则"))}</div>`;
+    else h += sc.rules.map(r => {
+      const paused = sc.pausedRules.has(r.id) || !!r.paused;
+      const meta = [r.kind, r.target, r.action].filter(Boolean).join(" · ");
+      return `<div class="auto-row" data-sched-rule="${escRaw(r.id)}"><span class="auto-name">${escRaw(r.id)}</span><span class="auto-sum" title="${escRaw(meta)}">${escRaw(meta)}</span><button type="button" data-sched-rule-btn="${escRaw(r.id)}" data-sched-paused="${paused ? "1" : "0"}" onclick="schedToggle(this.dataset.schedRuleBtn, this.dataset.schedPaused !== '1')">${esc(paused ? tr("恢复") : tr("暂停"))}</button></div>`;
+    }).join("");
+    h += `<div class="auto-row"><input id="autoRuleId" placeholder="rule_id" autocomplete="off" aria-label="${esc(tr("规则 ID"))}" title="${esc(tr("规则 ID"))}"><button type="button" onclick="schedToggleRuleId(true)">${esc(tr("暂停"))}</button><button type="button" onclick="schedToggleRuleId(false)">${esc(tr("恢复"))}</button></div>`;
+    sbox.innerHTML = h;
+  }
+}
+function schedToggleRuleId(paused) {
+  const inp = $("autoRuleId");
+  const rid = inp ? String(inp.value || "").trim() : "";
+  if (!rid) { toast(tr("缺少规则 ID")); return; }
+  return schedToggle(rid, paused);
+}
+async function loadEngineStatus() {
+  if (ENGINE_LOADING) return;
+  ENGINE_LOADING = true; ENGINE_ERROR = "";
+  const st = $("autoStatus"); if (st) st.textContent = tr("加载中…");
+  const project = (typeof currentProjectName === "function" ? currentProjectName() : "") || (META && META.project) || "";
+  let res = null;
+  try { res = await fetchJSON("/api/engines/status?project=" + encodeURIComponent(project)); } catch (e) {}
+  ENGINE_LOADING = false;
+  if (!res || !res.ok || !res.data || res.data.ok === false) {
+    ENGINE_ERROR = String(L((res && res.data && (res.data.error || res.data.message)) || tr("读取失败")));
+    ENGINES_STATUS = null; SCHED_STATE = null;
+  } else {
+    ENGINES_STATUS = res.data; SCHED_STATE = null;
+  }
+  renderEngineStatus();
+}
+async function schedToggle(ruleId, paused) {
+  const key = ruleId === "global" ? "global" : String(ruleId);
+  if (SCHED_BUSY[key]) return;
+  SCHED_BUSY[key] = true;
+  const project = (typeof currentProjectName === "function" ? currentProjectName() : "") || (META && META.project) || "";
+  const payload = {act: "sched_toggle", project, paused: !!paused};
+  if (ruleId !== "global") payload.rule_id = key;
+  const r = await actRes(payload, {toast: false, skipRefresh: true});
+  delete SCHED_BUSY[key];
+  const msg = r && r.msg && typeof r.msg === "object" ? (r.msg.message || r.msg.msg || "") : (r && r.msg);
+  if (msg) toast(msg);
+  if (!r || !r.httpOk || !r.ok) return;
+  if (!SCHED_STATE) SCHED_STATE = {globalPaused: false, pausedRules: []};
+  if (key === "global") SCHED_STATE.globalPaused = !!paused;
+  else {
+    const set = new Set(SCHED_STATE.pausedRules || []);
+    if (paused) set.add(key); else set.delete(key);
+    SCHED_STATE.pausedRules = Array.from(set);
+  }
+  renderEngineStatus();
+}
 async function loadSettings(my) {
   let seq = my;
   if (seq == null) seq = SETTINGS.seq || (SETTINGS.seq = ++settingsSeq);
@@ -8063,6 +8269,7 @@ async function openSettings() {
   if ($("setVersion")) $("setVersion").textContent = (META && META.version) || (S && S.version) || tr("读取中…");
   resetSettingsFields();  // 内容随后填上；用户先改了哪个字段，后到的数据就不覆盖哪个
   const adv = $("setAdv"); if (adv) adv.open = false;  // 每次打开默认折叠（不记状态）
+  const au = $("setAutomation"); if (au) au.open = false;
   const ce = $("cfgChiefErr"); if (ce) ce.textContent = "";
   setSettingsLoadingUI("loading");
   syncSettingsChief();
@@ -11512,7 +11719,7 @@ function sptyTakeoverClick() {
 // ---------- v2.2.0 B3 三栏工作台：右侧可收起检查器（任务 / 文件 / 差异快照） ----------
 let wbOpen = false, wbTab = "tasks", wbSelectedTaskId = null, wbSelectedFile = "";
 let wbDiffCache = null, wbDiffLoading = false, wbDiffLoadKey = "", wbDiffError = "", wbDiffFailedKey = "";
-let wbDiffSeq = 0, wbDiffPromise = null;
+let wbDiffSeq = 0, wbDiffPromise = null, wbCiState = {};
 
 function wbIsNarrow() {
   return typeof window !== "undefined" && Number(window.innerWidth || 0) <= 1060;
@@ -11697,6 +11904,89 @@ function wbFileStat(f) {
   if (f && Number(f.added || 0) > 0 && Number(f.deleted || 0) === 0) return "A";
   return "M";
 }
+function wbWorkspaceValue(v) {
+  const s = String(v == null ? "" : v).trim().toLowerCase();
+  return ["default", "worktree", "shared", "readonly"].includes(s) ? s : "default";
+}
+function wbParseDepsInput(v) {
+  const out = [];
+  for (const part of String(v == null ? "" : v).split(/[\s,，;；]+/)) {
+    const id = part.trim().replace(/^#/, "");
+    if (id && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+function wbTaskDeps(t) {
+  if (!t) return [];
+  let raw = t.depends_on != null ? t.depends_on : (t.deps != null ? t.deps : t.dependencies);
+  if (raw == null || raw === "") return [];
+  if (typeof raw === "string") return wbParseDepsInput(raw);
+  if (!Array.isArray(raw)) raw = [raw];
+  const out = [];
+  for (const x of raw) {
+    const id = String(x == null ? "" : x).trim().replace(/^#/, "");
+    if (id && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+function wbTaskPr(t) {
+  if (!t || typeof t !== "object") return 0;
+  for (const key of ["pr_number", "pr", "ci_pr", "pull_request"]) {
+    const v = t[key];
+    if (v == null || v === "") continue;
+    if (typeof v === "object") { const n = Number(v.number || v.pr || 0); if (n > 0) return n; }
+    const m = String(v).match(/(\d+)/);
+    if (m && Number(m[1]) > 0) return Number(m[1]);
+  }
+  for (const key of ["pr_url", "pull_request_url", "ci_url"]) {
+    const m = String(t[key] || "").match(/\/pull\/(\d+)/);
+    if (m && Number(m[1]) > 0) return Number(m[1]);
+  }
+  return 0;
+}
+function wbCiKey(t) { return wbProject() + "|" + String(t && t.id != null ? t.id : "") + "|" + String(wbTaskPr(t) || ""); }
+function wbCiSummary(d) {
+  const info = [d && d.info, d && d.data, d && d.pr_info].find(x => x && typeof x === "object" && !Array.isArray(x)) || d || {};
+  const ci = [d && d.ci, info && info.ci, d && d.checks, info && info.checks].find(x => x && typeof x === "object" && !Array.isArray(x)) || {};
+  const status = String((d && (d.ci_status || d.status)) || info.ci_status || ci.status || "").toLowerCase() || "unknown";
+  const total = d && d.total != null ? d.total : (ci.total != null ? ci.total : info.total);
+  const failed = d && d.failed != null ? d.failed : (ci.failed != null ? ci.failed : info.failed);
+  const passed = d && d.passed != null ? d.passed : (ci.passed != null ? ci.passed : info.passed);
+  const running = d && d.running != null ? d.running : (ci.running != null ? ci.running : info.running);
+  const sum = (d && (d.failure_summary || d.summary)) || info.failure_summary || ci.failure_summary || info.summary || ci.summary || "";
+  const counts = [];
+  if (total != null && total !== "") counts.push((passed != null ? passed : "?") + "/" + total);
+  else if (passed != null || failed != null) counts.push((passed != null ? passed : 0) + "/" + ((Number(passed) || 0) + (Number(failed) || 0) + (Number(running) || 0)));
+  if (failed != null && Number(failed) > 0) counts.push(tr("失败") + " " + failed);
+  if (running != null && Number(running) > 0) counts.push(tr("运行中") + " " + running);
+  return {status, text: [tr("CI 状态") + " · " + status, counts.join(" · "), String(sum || "")].filter(Boolean).join(" · ")};
+}
+async function wbCheckTaskCi(id) {
+  const t = wbFindTask(id);
+  if (!t) { toast(tr("对象已失效，请刷新")); return; }
+  const pr = wbTaskPr(t);
+  if (!pr) { toast(tr("缺少 PR 编号")); return; }
+  const project = wbProject(), key = project + "|" + String(id) + "|" + pr;
+  if (wbCiState[key] && wbCiState[key].loading) return;
+  wbCiState[key] = {loading: true, text: "", error: "", status: ""};
+  if (wbOpen) wbRender();
+  let res = null;
+  try { res = await fetchJSON("/api/task_ci?project=" + encodeURIComponent(project) + "&pr=" + encodeURIComponent(pr)); } catch (e) {}
+  if (String(wbProject()) !== String(project) || !wbFindTask(id)) return;
+  if (!res || !res.ok || !res.data || res.data.ok === false) {
+    const msg = (res && res.data && (res.data.error || res.data.message)) || tr("读取失败");
+    wbCiState[key] = {loading: false, text: "", error: String(L(msg)), status: "error"};
+  } else {
+    const d = res.data;
+    if (d.error && !d.ci_status && !d.checks && !d.ci && !d.status && !d.info && !d.data) {
+      wbCiState[key] = {loading: false, text: "", error: String(L(d.error)), status: "error"};
+    } else {
+      const info = wbCiSummary(d);
+      wbCiState[key] = {loading: false, text: info.text, error: "", status: info.status};
+    }
+  }
+  if (wbOpen) wbRender();
+}
 function wbTasksHtml(tasks) {
   if (!tasks.length) return `<div class="wb-empty">${esc(tr("暂无任务"))}</div>`;
   const agents = wbAgentList();
@@ -11707,10 +11997,19 @@ function wbTasksHtml(tasks) {
       const owner = t.owner_label || dispOwner(t.owner, agents);
       const openBtn = HOME_VIEW ? "" :
         `<button type="button" class="wb-link" data-wb-open-task="${escRaw(id)}" onclick="event.stopPropagation();wbOpenTaskDrawer(this.dataset.wbOpenTask)">${esc(tr("打开验收"))}</button>`;
+      const wsRaw = t.workspace_mode == null ? "" : String(t.workspace_mode).trim();
+      const tags = [];
+      if (wsRaw) tags.push(`<span class="wb-tag" data-wb-tag="workspace_mode" title="${esc(tr("工作区模式"))}">${escRaw(wsRaw)}</span>`);
+      for (const dep of wbTaskDeps(t)) tags.push(`<span class="wb-tag" data-wb-tag="depends_on" title="${esc(tr("前置依赖 ID"))}">#${escRaw(dep)}</span>`);
+      const pr = wbTaskPr(t), ciKey = wbCiKey(t), ci = wbCiState[ciKey];
+      const ciBtn = `<button type="button" class="wb-link wb-ci-btn" data-wb-ci-task="${escRaw(id)}" onclick="event.stopPropagation();wbCheckTaskCi(this.dataset.wbCiTask)"${pr ? ` title="PR #${escRaw(String(pr))}"` : " disabled"}>${esc(tr("CI 状态"))}</button>`;
+      const ciLine = ci ? (ci.loading ? tr("查询中…") : (ci.error ? ci.error : ci.text)) : "";
       return `<div class="wb-task tcard${sel ? " sel" : ""}" role="button" tabindex="0" data-wbtask="${escRaw(id)}" onclick="wbSelectTask(this.dataset.wbtask)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();wbSelectTask(this.dataset.wbtask);}">
         <div class="wb-task-head tcard-head"><span class="wb-tid num">#${escRaw(id)}</span><span class="wb-badge">${esc(L(t.status || ""))}</span><span class="wb-round">${esc(tr("第 {} 轮", pcTaskCurrentRound(t)))}</span></div>
         <div class="wb-task-title tcard-title">${escRaw(t.title || "")}</div>
         <div class="wb-task-meta tcard-meta"><span>${esc(tr("负责："))}${escRaw(owner || "")}</span>${openBtn}</div>
+        <div class="wb-task-foot">${tags.join("")}${ciBtn}</div>
+        ${ciLine ? `<div class="wb-task-ci${ci && ci.error ? " err" : ""}" data-wb-ci-result="${escRaw(id)}" data-wb-ci-status="${escRaw(ci && ci.status || "")}">${esc(ciLine)}</div>` : ""}
       </div>`;
     }).join("");
 }

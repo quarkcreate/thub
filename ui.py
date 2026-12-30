@@ -3999,6 +3999,14 @@ def state(refresh_agy_usage=False, poll_agy_usage=False):
         for t in tasks:
             if t.get("owner") in labels:
                 t["owner_label"] = labels[t["owner"]]
+    for t in tasks:
+        if not isinstance(t, dict):
+            continue
+        # v2.6.0：任务视图透传可选 workspace_mode/depends_on；旧任务缺少这些字段照常工作
+        if "workspace_mode" not in t:
+            ws = t.get("workspace")
+            if isinstance(ws, dict) and isinstance(ws.get("mode"), str) and ws.get("mode"):
+                t["workspace_mode"] = ws["mode"]
     pids = pane_pids()
     agents = []
     for n, a in reg["agents"].items():
@@ -5251,9 +5259,492 @@ def _action_unlocked(d):
             return _t("出错：项目名不对")
         with _project_action_locked(target), _projects_locked():  # 等这个项目正在启动的会话先完成
             return sh(HUB, "project", "archive", target)
+    if act == "sched_toggle":
+        return _sched_toggle_action(d)
     if act == "config_set":
         return sh(HUB, "config", "set", str(d.get("key", "")), str(d.get("value", "")), panel=True)
     return _t("未知操作")
+
+
+# ---------- v2.6.0 引擎按需惰性 API ----------
+# hubworktree / hubdeps / hubci / hubsched 只在对应接口/动作被调用时加载；
+# 不新增后台轮询、不抓屏、不自动联网，仅显式请求才触发只读查询或持久化开关。
+_ENGINE_SPECS = {
+    "worktree": {
+        "file": "hubworktree.py", "name": "hubworktree",
+        "summary": "任务工作区隔离：独立 worktree / 共享目录 / 只读审查",
+        "capabilities": ["worktree", "shared", "readonly", "archive", "merge_preflight"],
+    },
+    "deps": {
+        "file": "hubdeps.py", "name": "hubdeps",
+        "summary": "任务依赖 DAG、环检测与自动派单策略",
+        "capabilities": ["dag", "cycle_detection", "ready_tasks", "retry_limit", "dispatch_generation"],
+    },
+    "ci": {
+        "file": "hubci.py", "name": "hubci",
+        "summary": "GitHub PR/CI 只读关联查询",
+        "capabilities": ["pr_view", "pr_list", "pr_checks", "feedback"],
+        "network": "explicit_only",
+    },
+    "sched": {
+        "file": "hubsched.py", "name": "hubsched",
+        "summary": "定时与事件自动化（日报/夜间回归/失败提醒/任务完成）",
+        "capabilities": ["daily_digest", "nightly_regression", "failure_alert", "task_done",
+                         "pause_resume", "dedup"],
+    },
+}
+_ENGINE_CACHE = {}
+_ENGINE_LOCK = threading.RLock()
+
+
+def _engine_module(key):
+    """按需惰性加载引擎模块；未调用对应 API 前不加载任何引擎。"""
+    spec = _ENGINE_SPECS.get(key)
+    if not spec:
+        raise ValueError(f"unknown engine: {key}")
+    with _ENGINE_LOCK:
+        mod = _ENGINE_CACHE.get(key)
+        if mod is None:
+            path = CODEDIR / spec["file"]
+            if not path.is_file():
+                raise RuntimeError(_t("引擎模块缺失：{}", spec["file"]))
+            mod = _load_module(spec["file"], spec["name"])
+            _ENGINE_CACHE[key] = mod
+        return mod
+
+
+def _engine_file_available(filename):
+    """只读检查模块文件可用性（存在/普通文件/可解码/语法可编译），不执行导入。"""
+    p = CODEDIR / filename
+    try:
+        st = os.lstat(str(p))
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+            return False, _t("不是普通文件")
+        src = p.read_text(encoding="utf-8")
+        compile(src, filename, "exec")
+        return True, ""
+    except (OSError, UnicodeError, SyntaxError, ValueError) as e:
+        return False, _pc_sanitize_text(str(e), 120)
+
+
+def _engines_status_payload(proj):
+    engines = {}
+    avail_n = 0
+    loaded_n = 0
+    for key, spec in _ENGINE_SPECS.items():
+        ok, err = _engine_file_available(spec["file"])
+        loaded = key in _ENGINE_CACHE
+        item = {
+            "available": bool(ok),
+            "loaded": bool(loaded),
+            "module": spec["file"],
+            "summary": spec["summary"],
+            "capabilities": list(spec.get("capabilities") or []),
+        }
+        if spec.get("network"):
+            item["network"] = spec["network"]
+        if err:
+            item["error"] = err
+        engines[key] = item
+        if ok:
+            avail_n += 1
+        if loaded:
+            loaded_n += 1
+    return {
+        "ok": True,
+        "project": proj or "",
+        "engines": engines,
+        "summary": {"total": len(engines), "available": avail_n, "loaded": loaded_n},
+    }
+
+
+def _api_project(q=None, d=None):
+    """严格校验 API 的项目参数；旧单项目模式保持兼容（project 可省略）。"""
+    raw = (q.get("project") or [None])[0] if q else None
+    if raw in (None, ""):
+        raw = d.get("project") if isinstance(d, dict) else None
+    if raw is not None and not isinstance(raw, str):
+        raise KeyError("bad project")
+    if raw not in (None, ""):
+        if not valid_name(raw):
+            raise KeyError(raw)
+        if MULTI:
+            reg = projects.load()
+            if raw not in (reg.get("projects") or {}):
+                raise KeyError(raw)
+        else:
+            cur = _project() or ""
+            if cur and raw != cur:
+                raise KeyError(raw)
+    proj = pick_project(q, d)
+    if proj is not None:
+        if not valid_name(proj):
+            raise KeyError(proj)
+        if MULTI and proj not in (projects.load().get("projects") or {}):
+            raise KeyError(proj)
+    return proj
+
+
+def _parse_pr_query(q):
+    vals = q.get("pr") or []
+    if len(vals) != 1:
+        raise ValueError(_t("pr 必须是正整数"))
+    raw = vals[0]
+    if not isinstance(raw, str) or not re.fullmatch(r"[0-9]{1,12}", raw):
+        raise ValueError(_t("pr 必须是正整数"))
+    n = int(raw)
+    if n <= 0:
+        raise ValueError(_t("pr 必须是正整数"))
+    return n
+
+
+def _read_tasks_strict(home):
+    p = home / "tasks.json"
+    try:
+        if not p.exists():
+            return []
+        text = p.read_text(encoding="utf-8")
+    except OSError:
+        raise RuntimeError(_t("任务数据不可读"))
+    try:
+        data = json.loads(text)
+    except ValueError:
+        raise RuntimeError(_t("任务数据损坏，无法解析依赖"))
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        raise RuntimeError(_t("任务数据损坏，无法解析依赖"))
+    items = data["items"]
+    if not all(isinstance(t, dict) for t in items):
+        raise RuntimeError(_t("任务数据损坏，无法解析依赖"))
+    return items
+
+
+def _raw_dep_list(t):
+    raw = t.get("depends_on")
+    if raw is None:
+        raw = t.get("deps")
+    if raw is None:
+        raw = t.get("dependencies")
+    if raw is None:
+        return []
+    if isinstance(raw, (str, int)) and not isinstance(raw, bool):
+        raw = [raw]
+    if not isinstance(raw, (list, tuple, set)):
+        return []
+    out = []
+    for dep in raw:
+        if isinstance(dep, bool) or dep is None:
+            continue
+        key = str(dep).strip()
+        if key and key not in out:
+            out.append(key)
+    return out
+
+
+def _task_deps_payload(proj):
+    """只读任务 DAG：调用 hubdeps 校验并返回节点/前置依赖/环状态；损坏 fail-closed。"""
+    try:
+        tasks = _read_tasks_strict(_home())
+    except Exception as e:
+        return 500, {
+            "ok": False, "project": proj or "", "nodes": [], "dependencies": {},
+            "cycle": None, "has_cycle": False, "corrupt": True,
+            "error": _pc_sanitize_text(str(e), 200),
+        }
+    try:
+        hd = _engine_module("deps")
+    except Exception as e:
+        return 500, {
+            "ok": False, "project": proj or "", "nodes": [], "dependencies": {},
+            "cycle": None, "has_cycle": False, "corrupt": False,
+            "error": _t("依赖引擎不可用：{}", _pc_sanitize_text(str(e), 160)),
+        }
+    try:
+        deps_map = hd.validate_dependencies(tasks)
+        order = hd.topological_order(tasks)
+    except hd.DependencyCycleError as e:
+        cycle = list(getattr(e, "path", None) or getattr(e, "cycle", None) or [])
+        raw_map = {}
+        nodes = []
+        for t in tasks:
+            tid = str(t.get("id"))
+            deps = _raw_dep_list(t)
+            raw_map[tid] = deps
+            nodes.append({
+                "id": tid,
+                "title": _pc_sanitize_text(t.get("title") or "", 120),
+                "depends_on": deps,
+                "dependencies": deps,
+                "status": _pc_sanitize_text(t.get("status") or "", 40),
+            })
+        return 200, {
+            "ok": False, "project": proj or "", "nodes": nodes, "dependencies": raw_map,
+            "cycle": cycle, "has_cycle": True,
+            "error": _t("依赖环：{}", _pc_sanitize_text(str(e), 240)),
+        }
+    except Exception as e:
+        # DepsError 等配置/数据错误 fail-closed，不返回猜测的 DAG
+        return 400, {
+            "ok": False, "project": proj or "", "nodes": [], "dependencies": {},
+            "cycle": None, "has_cycle": False,
+            "error": _pc_sanitize_text(str(e), 240),
+        }
+    nodes = []
+    for t in tasks:
+        tid = str(t.get("id"))
+        deps = list(deps_map.get(tid, []))
+        node = {
+            "id": tid,
+            "title": _pc_sanitize_text(t.get("title") or "", 120),
+            "depends_on": deps,
+            "dependencies": deps,
+            "status": _pc_sanitize_text(t.get("status") or "", 40),
+        }
+        wm = t.get("workspace_mode")
+        if isinstance(wm, str):
+            node["workspace_mode"] = wm
+        nodes.append(node)
+    return 200, {
+        "ok": True, "project": proj or "", "nodes": nodes, "dependencies": deps_map,
+        "cycle": None, "has_cycle": False, "order": order,
+    }
+
+
+_GITHUB_REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
+_GITHUB_URL_RE = re.compile(
+    r"^(?:https?://(?:www\.)?github\.com/|ssh://git@github\.com/|git://github\.com/|github\.com/)",
+    re.I)
+
+
+def _normalize_github_repo(value):
+    if not isinstance(value, str):
+        return ""
+    s = value.strip()
+    if not s or "\n" in s or "\x00" in s or len(s) > 500:
+        return ""
+    if s.startswith("git@github.com:"):
+        s = s[len("git@github.com:"):]
+    else:
+        m = _GITHUB_URL_RE.match(s)
+        if m:
+            s = s[m.end():]
+        elif "://" in s or "@" in s:
+            return ""
+    s = s.strip("/")
+    if s.endswith(".git"):
+        s = s[:-4]
+    if not _GITHUB_REPO_RE.fullmatch(s):
+        return ""
+    owner, name = s.split("/", 1)
+    if owner in (".", "..") or name in (".", "..") or ".." in owner or ".." in name:
+        return ""
+    return f"{owner}/{name}"
+
+
+def _git_origin_url(path):
+    """只读解析本地 repo 的 .git/config 中 origin url（不启动 git/网络）。"""
+    try:
+        root = Path(str(path))
+        gitp = root / ".git"
+        if gitp.is_dir():
+            cfg = gitp / "config"
+        elif gitp.is_file():
+            txt = gitp.read_text(encoding="utf-8", errors="ignore")[:4096]
+            m = re.match(r"\s*gitdir:\s*(.+)", txt)
+            if not m:
+                return ""
+            gd = Path(m.group(1).strip())
+            if not gd.is_absolute():
+                gd = root / gd
+            cfg = gd / "config"
+        else:
+            return ""
+        if not cfg.is_file() or cfg.is_symlink():
+            return ""
+        text = cfg.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return ""
+    in_origin = False
+    url = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(("#", ";")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            in_origin = bool(re.match(r'^\[remote\s+"origin"\]$', line, re.I))
+            continue
+        if in_origin:
+            m = re.match(r"^url\s*=\s*(.+)$", line, re.I)
+            if m:
+                url = m.group(1).strip().strip('"').strip("'")
+    return url
+
+
+def _resolve_project_github_repo(proj):
+    """从项目配置/工作目录/task workspace 解析唯一 GitHub 仓库；歧义或缺失 fail-closed。"""
+    meta = {}
+    home = _home()
+    if MULTI and proj:
+        try:
+            meta = (projects.load().get("projects") or {}).get(proj) or {}
+        except Exception:
+            meta = {}
+        if not isinstance(meta, dict):
+            meta = {}
+    for key in ("repo", "github_repo", "github", "repository"):
+        val = meta.get(key) if isinstance(meta, dict) else None
+        if val not in (None, ""):
+            repo = _normalize_github_repo(str(val))
+            if not repo:
+                raise ValueError(_t("项目配置的 GitHub 仓库格式不合法"))
+            return repo
+    repos = []
+    dirs = []
+    for k in ("workdir", "dir"):
+        val = meta.get(k) if isinstance(meta, dict) else None
+        if isinstance(val, str) and val.strip():
+            dirs.append(val.strip())
+    if MULTI and proj:
+        try:
+            dirs.append(str(projects.project_dir(proj)))
+        except Exception:
+            pass
+    dirs.append(str(home))
+    seen = set()
+    for d in dirs:
+        if d in seen:
+            continue
+        seen.add(d)
+        repo = _normalize_github_repo(_git_origin_url(d))
+        if repo and repo not in repos:
+            repos.append(repo)
+    try:
+        tasks = _read_tasks_strict(home)
+    except Exception:
+        tasks = []
+    for t in tasks:
+        if not isinstance(t, dict):
+            continue
+        roots = []
+        ws = t.get("workspace")
+        if isinstance(ws, dict) and isinstance(ws.get("repo_root"), str):
+            roots.append(ws["repo_root"])
+        if isinstance(t.get("repo_root"), str):
+            roots.append(t["repo_root"])
+        for d in roots:
+            if d in seen:
+                continue
+            seen.add(d)
+            repo = _normalize_github_repo(_git_origin_url(d))
+            if repo and repo not in repos:
+                repos.append(repo)
+    if len(repos) == 1:
+        return repos[0]
+    if len(repos) > 1:
+        raise ValueError(_t("项目关联多个 GitHub 仓库，请明确配置项目仓库"))
+    try:
+        reg = load(home / "agents.json", {"agents": {}})
+        for a in (reg.get("agents") or {}).values():
+            if isinstance(a, dict) and isinstance(a.get("cwd"), str):
+                d = a["cwd"]
+                if d in seen:
+                    continue
+                seen.add(d)
+                repo = _normalize_github_repo(_git_origin_url(d))
+                if repo and repo not in repos:
+                    repos.append(repo)
+    except Exception:
+        pass
+    if len(repos) == 1:
+        return repos[0]
+    if len(repos) > 1:
+        raise ValueError(_t("项目关联多个 GitHub 仓库，请明确配置项目仓库"))
+    raise ValueError(_t("项目未配置可用的 GitHub 仓库"))
+
+
+def _task_ci_payload(proj, pr):
+    """显式用户请求的只读 PR/CI 查询；失败只返回脱敏提示。"""
+    try:
+        repo = _resolve_project_github_repo(proj)
+    except Exception as e:
+        return 400, {"ok": False, "project": proj or "", "pr": pr,
+                     "error": _pc_sanitize_text(str(e), 160)}
+    try:
+        ci = _engine_module("ci")
+    except Exception as e:
+        return 500, {"ok": False, "project": proj or "", "pr": pr,
+                     "error": _t("CI 引擎不可用：{}", _pc_sanitize_text(str(e), 160))}
+    try:
+        info = ci.fetch_pr_info(repo, pr)
+        if not isinstance(info, dict):
+            raise RuntimeError("invalid CI response")
+    except Exception as e:
+        detail = _pc_sanitize_text(str(e), 200)
+        return 502, {"ok": False, "project": proj or "", "repo": repo, "pr": pr,
+                     "error": _t("CI 查询失败：{}", detail) if detail else _t("CI 查询失败")}
+    out = {"ok": True, "project": proj or "", "repo": repo, "pr": pr, "pr_info": info}
+    for k in ("number", "title", "state", "is_draft", "url", "head_ref", "head_sha",
+              "base_ref", "ci_status", "checks", "failure_summary"):
+        if k in info:
+            out[k] = info[k]
+    return 200, out
+
+
+def _sched_paths():
+    state = _home() / "state"
+    return state / "scheduler.json", state / "scheduler-state.json"
+
+
+def _sched_toggle_action(d):
+    """POST /api/act sched_toggle：strict bool 暂停/恢复 hubsched 全局或单条规则。"""
+    if not isinstance(d, dict):
+        return {"ok": False, "error": _t("请求格式不对")}
+    vals = []
+    if "paused" in d:
+        vals.append(d.get("paused"))
+    if "pause" in d:
+        vals.append(d.get("pause"))
+    if "enabled" in d:
+        en = d.get("enabled")
+        vals.append((not en) if isinstance(en, bool) else en)
+    if not vals:
+        return {"ok": False, "error": _t("paused 必须是布尔值")}
+    for v in vals:
+        if not isinstance(v, bool):
+            return {"ok": False, "error": _t("paused 必须是布尔值")}
+    if len(set(vals)) > 1:
+        return {"ok": False, "error": _t("paused 参数冲突")}
+    paused = vals[0]
+    rule = d.get("rule_id", d.get("rule"))
+    if "global" in d:
+        g = d.get("global")
+        if not isinstance(g, bool):
+            return {"ok": False, "error": _t("global 必须是布尔值")}
+        if g:
+            if rule not in (None, ""):
+                return {"ok": False, "error": _t("全局开关不能同时指定规则")}
+            rule = None
+        elif rule in (None, ""):
+            return {"ok": False, "error": _t("单条规则切换需要 rule_id")}
+    if rule in (None, ""):
+        rule = None
+    else:
+        if not isinstance(rule, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", rule)                 or rule in (".", "..") or ".." in rule:
+            return {"ok": False, "error": _t("规则 ID 不合法")}
+    try:
+        hs = _engine_module("sched")
+    except Exception as e:
+        return {"ok": False, "error": _t("调度引擎不可用：{}", _pc_sanitize_text(str(e), 160))}
+    cfg_path, state_path = _sched_paths()
+    try:
+        if os.path.lexists(str(cfg_path)):
+            sc = hs.Scheduler(config_path=str(cfg_path), state_path=str(state_path))
+        else:
+            sc = hs.Scheduler({"rules": []}, str(state_path))
+        ps = sc.pause(rule) if paused else sc.resume(rule)
+        msg = _t("已暂停定时与事件自动化") if paused else _t("已恢复定时与事件自动化")
+        return {"ok": True, "paused": ps, "rule_id": rule or "", "message": msg}
+    except Exception as e:
+        return {"ok": False, "error": _t("调度状态切换失败：{}", _pc_sanitize_text(str(e), 160))}
 
 
 # 不走项目动作锁的 POST 动作：
@@ -5265,7 +5756,7 @@ def _action_unlocked(d):
 _PROJECT_ACTION_EXEMPT = {
     "send", "key", "approve", "deny",
     "inbox_cancel", "user_inbox_read", "chief_hint_dismiss", "config_set",
-    "quota-auto-resume", "project_new", "project_archive",
+    "quota-auto-resume", "project_new", "project_archive", "sched_toggle",
     "open_workdir", "reveal_path", "open_file",
 }
 
@@ -5439,6 +5930,9 @@ class H(BaseHTTPRequestHandler):
             return
         if not token_ok(self.headers.get("X-UI-Token")):
             self.send_error(403); return
+        if u.path in ("/api/engines/status", "/api/task_deps", "/api/task_ci"):
+            self._handle_engine_get(u, q)
+            return
         if u.path == "/api/pty/info":
             self.reply_json(hubpty.capabilities()); return
         if u.path == "/api/queued":
@@ -5553,6 +6047,44 @@ class H(BaseHTTPRequestHandler):
                     self.send_error(404)
         except KeyError:
             self.send_error(404)
+
+    def _handle_engine_get(self, u, q):
+        if u.path == "/api/engines/status":
+            try:
+                proj = _api_project(q)
+            except KeyError:
+                self.reply_json({"ok": False, "error": _t("项目不存在或名称非法")}, 404)
+                return
+            self.reply_json(_engines_status_payload(proj))
+            return
+        if u.path == "/api/task_deps":
+            try:
+                proj = _api_project(q)
+            except KeyError:
+                self.reply_json({"ok": False, "error": _t("项目不存在或名称非法")}, 404)
+                return
+            ctx = use_project(proj) if proj else nullcontext()
+            with ctx:
+                code, payload = _task_deps_payload(proj)
+            self.reply_json(payload, code)
+            return
+        if u.path == "/api/task_ci":
+            try:
+                proj = _api_project(q)
+            except KeyError:
+                self.reply_json({"ok": False, "error": _t("项目不存在或名称非法")}, 404)
+                return
+            try:
+                pr = _parse_pr_query(q)
+            except ValueError as e:
+                self.reply_json({"ok": False, "project": proj or "", "pr": "",
+                                 "error": _pc_sanitize_text(str(e), 120)}, 400)
+                return
+            ctx = use_project(proj) if proj else nullcontext()
+            with ctx:
+                code, payload = _task_ci_payload(proj, pr)
+            self.reply_json(payload, code)
+            return
 
     def do_POST(self):
         started = time.perf_counter()
