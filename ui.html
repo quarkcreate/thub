@@ -2292,13 +2292,12 @@ function ptyOnMessage(seq, home, data) {
   }
   if (!ptyTerm) return;
   ptyFirstRealOutput();
-  if (data instanceof ArrayBuffer) { ptyTerm.write(new Uint8Array(data)); return; }
-  if (data && typeof data.arrayBuffer === "function") {
-    data.arrayBuffer().then(buf => { if (seq === ptyConnSeq && ptyTerm) ptyTerm.write(new Uint8Array(buf)); }).catch(() => {});
-    return;
-  }
-  if (ArrayBuffer.isView(data)) ptyTerm.write(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+  const u8 = data instanceof ArrayBuffer ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null;
+  if (u8) { ptyWriteFiltered(ptyTerm, u8); return; }
+  if (data && typeof data.arrayBuffer === "function") data.arrayBuffer().then(buf => { if (seq === ptyConnSeq && ptyTerm) ptyWriteFiltered(ptyTerm, new Uint8Array(buf)); }).catch(() => {});
 }
+let ptyMouseSuppressed = false;
+function ptyWriteFiltered(term, u8) { if (u8.indexOf(27) >= 0) { let s = ""; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); const f = s.replace(/\x1b\[\?(?:1000|1002|1003|1006|1015)(?:;(?:1000|1002|1003|1006|1015))*h/g, () => { ptyMouseSuppressed = true; return ""; }); if (f.length !== s.length) { const out = new Uint8Array(f.length); for (let i = 0; i < f.length; i++) out[i] = f.charCodeAt(i); u8 = out; } } term.write(u8); }
 function ptyOnClose(seq, home, ev) {
   ptyWs = null;
   clearTimeout(ptyConnectTimer); ptyConnectTimer = 0;
@@ -2595,6 +2594,7 @@ function ptyInitHosts() {
     host.addEventListener("mousedown", e => ptyApplySelectMode(e), true);
     host.addEventListener("mousemove", e => { if (ptySelectMode && (e.buttons & 1)) ptyApplySelectMode(e); }, true);
     host.addEventListener("mouseup", e => { if (!ptySelectMode || !ptyTerm) return; ptyApplySelectMode(e); let s = ""; try { s = ptyTerm.getSelection() || ""; } catch (x) {} if (s) ptyCopyText(s, ptyTerm); }, true);
+    host.addEventListener("wheel", e => { if (!ptyMouseSuppressed || !ptyWs || ptyWs.readyState !== 1 || ptyReadonly || e.ctrlKey || e.metaKey || Math.abs(e.deltaY) < 1) return; e.preventDefault(); e.stopPropagation(); ptyWriteText((e.deltaY < 0 ? "\x1b[<64;1;1M" : "\x1b[<65;1;1M").repeat(Math.min(5, Math.max(1, Math.round(Math.abs(e.deltaY) / 36))))); }, {capture: true, passive: false});
   });
   ptyInitTheme();
   ptyInitSearchBar();
