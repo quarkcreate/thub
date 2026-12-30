@@ -608,6 +608,8 @@ def create_grouped_session(tmux_cmd, session, window, tmux_run=None):
             raise TmuxGroupError("grouped current window mismatch")
         try:
             _tmux_call(tmux_cmd, tmux_run, "set-option", "-t", group, "status", "off")
+            _tmux_call(tmux_cmd, tmux_run, "set-option", "-t", group, "window-size", "latest")
+            _tmux_call(tmux_cmd, tmux_run, "set-window-option", "-t", f"{group}:{window}", "aggressive-resize", "on")
         except Exception:
             pass
         return {"group": group, "window_id": target_id, "session": str(session), "window": str(window)}
@@ -955,6 +957,14 @@ class PtyConnection:
             self.cols = clamp_cols(msg.get("cols"), self.cols)
             self.rows = clamp_rows(msg.get("rows"), self.rows)
             set_winsize(self.master_fd, self.cols, self.rows)
+            grp = getattr(self, "group", None)
+            win = getattr(self, "window", None)
+            if grp and win and getattr(self, "tmux_cmd", None):
+                try:
+                    _tmux_call(self.tmux_cmd, None, "resize-window", "-t", f"{grp}:{win}",
+                               "-x", str(self.cols), "-y", str(self.rows), timeout=1.0)
+                except Exception:
+                    pass
         elif kind == "input":
             data = msg.get("data")
             if isinstance(data, str):
