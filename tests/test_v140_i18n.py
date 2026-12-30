@@ -209,13 +209,13 @@ class RealCommand(unittest.TestCase):
         self.assertEqual(self.hub("config", "set", "lang", "en", LANG="zh_CN.UTF-8")[0], 0)
         self.assertEqual(self.hub("config", "get", "nope", LANG="zh_CN.UTF-8")[2], en)
         self.assertEqual(self.hub("config", "get", "nope", LANG="zh_CN.UTF-8", HUB_LANG="zh")[2], zh)
-        self.assertEqual(self.hub("config", "set", "lang", "fr", HUB_LANG="en")[0], 1)
+        self.assertEqual(self.hub("config", "set", "lang", "xx", HUB_LANG="en")[0], 1)
         self.assertEqual(self.hub("config", "set", "lang", "auto", HUB_LANG="en")[0], 0)
         self.assertEqual(self.hub("config", "get", "nope", LANG="zh_CN.UTF-8")[2], zh)
 
     def test_common_errors_have_no_chinese_in_english(self):
         for args in (["up", "nobody"], ["send"], ["task", "show", "9"], ["rm"], ["stop"], ["model"], ["project", "show", "x"],
-                     ["add", "bad name"], ["config", "set", "lang", "fr"], ["inbox"], ["help"], ["--help"], ["ls"], ["task", "ls"], ["project", "ls"]):
+                     ["add", "bad name"], ["config", "set", "lang", "xx"], ["inbox"], ["help"], ["--help"], ["ls"], ["task", "ls"], ["project", "ls"]):
             rc, out, err = self.hub(*args, HUB_LANG="en")
             self.assertNotIn("Traceback", err, args)
             self.assertNotRegex(out + err, HAN, args)

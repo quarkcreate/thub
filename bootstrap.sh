@@ -3,8 +3,8 @@
 # 只用用户权限；不 sudo、不改用户已有 iTerm 偏好、不 push。
 set -eu
 
-REPO_URL="${TMUXHUB_REPO_URL:-https://github.com/quarkcreate/agenthub.git}"
-RAW_URL="${TMUXHUB_RAW_URL:-https://raw.githubusercontent.com/quarkcreate/agenthub/main/bootstrap.sh}"
+REPO_URL="${TMUXHUB_REPO_URL:-https://github.com/quarkcreate/thub.git}"
+RAW_URL="${TMUXHUB_RAW_URL:-https://raw.githubusercontent.com/quarkcreate/thub/main/bootstrap.sh}"
 # 安装目录规则和 hubroot.py 一致：TMUXHUB_ROOT，其次旧名字 AGENTHUB_ROOT；都没设时沿用已装好的老目录 ~/agenthub。
 # “装过”看里面有没有安装数据：在家目录 git clone 也会多出一个 ~/tmuxhub，那只是源码。
 is_install() { [ -f "$1/projects.json" ] || [ -f "$1/config.json" ] || [ -f "$1/agents.json" ]; }

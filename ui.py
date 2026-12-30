@@ -256,7 +256,7 @@ def hub_env(panel=False):
         e["HUB_PANEL_ORIGIN"] = "1"  # 用户在面板上发起的；sh() 同时把口令从标准输入交给 hub 核对
     if _project():
         e["HUB_PROJECT"] = _project()
-    if e.get("HUB_LANG") in ("zh", "en"):
+    if e.get("HUB_LANG") in hubi18n.available_langs():
         e["HUB_OUT_LANG"] = e["HUB_LANG"]  # 写给会话的仍按指定的语言
     e["HUB_LANG"] = "both"  # hub 每句话给中英两份
     td = hubconfig.tmp_dir()
@@ -3522,11 +3522,20 @@ def _dumps(obj):
 
 
 def panel_page():
-    """首页带上英文对照表和设置里的语言（都不是秘密；口令仍然不进页面）。"""
-    en = json.dumps(hubi18n.catalog(), ensure_ascii=False).replace("<", "\\u003c")  # 对照表里的 < 不能截断脚本
-    cfg = os.environ.get("HUB_LANG") or hubconfig.load().get("lang")  # 和命令行同一顺序
+    """首页带上英文回退表、当前语言表、可用语言列表和设置里的语言（都不是秘密；口令仍然不进页面）。"""
+    avail = hubi18n.available_langs()
+    choices = hubi18n.lang_choices()
+    en = json.dumps(hubi18n.catalog("en"), ensure_ascii=False).replace("<", "\\u003c")  # 对照表里的 < 不能截断脚本
+    cfg = str(os.environ.get("HUB_LANG") or hubconfig.load().get("lang") or "").strip().lower()
+    if cfg not in avail:
+        cfg = ""
+    cat_code = cfg if cfg and cfg not in ("zh", "en") else ""
+    cat = json.dumps(hubi18n.catalog(cat_code) if cat_code else {}, ensure_ascii=False).replace("<", "\\u003c")
     page = (CODEDIR / "ui.html").read_text()
-    return page.replace("/*EN*/{}/*EN*/", en, 1).replace('/*LANG*/""/*LANG*/', json.dumps(cfg if cfg in ("zh", "en") else ""), 1)
+    return (page.replace("/*EN*/{}/*EN*/", en, 1)
+                .replace("/*CAT*/{}/*CAT*/", cat, 1)
+                .replace('/*LANG*/""/*LANG*/', json.dumps(cfg), 1)
+                .replace("/*LANGS*/[]/*LANGS*/", json.dumps(choices, ensure_ascii=False).replace("<", "\\u003c"), 1))
 
 
 def _pty_external_attached(session, panel_pids=None):

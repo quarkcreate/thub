@@ -465,6 +465,7 @@ for f in hub hubi18n.py hubroot.py hubmove.py hubprojects.py hubconfig.py hubmod
          HUB.md HUB.en.md VERSION CHANGELOG.md README.md README.zh-CN.md run_tests.sh install.sh bootstrap.sh; do
   cp "$SRC/$f" "$ROOT/$f"
 done
+cp "$SRC"/lang/*.json "$ROOT/lang/" 2>/dev/null || true
 cp "$SRC"/templates/* "$ROOT/templates/" 2>/dev/null || true
 cp "$SRC"/tests/*.py "$ROOT/tests/" 2>/dev/null || true
 mkdir -p "$ROOT/tests/web"

@@ -68,14 +68,61 @@ def english(s):
     return getattr(s, "en", None) or str(s)
 
 
-def catalog():
+def _catalog_path(code="en"):
+    return Path(__file__).resolve().parent / "lang" / f"{code}.json"
+
+
+LANG_LABELS = {
+    "zh": "中文 (Chinese)",
+    "en": "English",
+    "ja": "日本語",
+    "ko": "한국어",
+    "de": "Deutsch",
+    "fr": "Français",
+    "es": "Español",
+}
+_CATALOGS = {}
+
+
+def available_langs():
+    """扫描 lang/*.json 动态发现可用语言，始终保留 zh。"""
+    found = {"zh"}
+    lang_dir = Path(__file__).resolve().parent / "lang"
+    try:
+        for p in lang_dir.glob("*.json"):
+            code = p.stem.lower()
+            if re.fullmatch(r"[a-z]{2}(?:-[a-z]{2})?", code):
+                found.add(code)
+    except OSError:
+        pass
+    ordered = [c for c in ("zh", "en", "ja", "ko", "de", "fr", "es") if c in found]
+    ordered.extend(sorted(found - set(ordered)))
+    return ordered
+
+
+def lang_choices():
+    return [{"code": c, "label": LANG_LABELS.get(c, c)} for c in available_langs()]
+
+
+def catalog(code="en"):
     global _CATALOG
-    if _CATALOG is None:
-        try:
-            _CATALOG = json.loads((Path(__file__).resolve().parent / "lang" / "en.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            _CATALOG = {}  # 对照表坏了就全显示中文，不能连命令都用不了
-    return _CATALOG
+    code = (code or "en").lower()
+    if code == "zh":
+        return {}
+    if code == "en" and _CATALOG is not None:
+        return _CATALOG
+    if code in _CATALOGS:
+        return _CATALOGS[code]
+    try:
+        data = json.loads(_catalog_path(code).read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            data = {}
+    except (OSError, ValueError):
+        data = {}  # 对照表坏了就回退英文/中文，不能连命令都用不了
+    _CATALOGS[code] = data
+    if code == "en":
+        _CATALOG = data
+    return data
 
 
 # 只有标点的句子不进对照表，直接换成英文标点
@@ -159,19 +206,30 @@ def say(*parts, **kw):
 
 
 
+def _lang_from_locale(loc):
+    s = str(loc or "").strip().lower()
+    if not s:
+        return None
+    avail = set(available_langs())
+    prefix = re.split(r"[-_.]", s)[0]
+    if prefix in avail:
+        return prefix
+    return "zh" if prefix == "zh" else "en"
+
+
 def system_lang():
-    """系统语言是中文用中文，其余都用英文。"""
+    """系统语言在已安装语言包内就用对应语言，否则用英文。"""
     for k in ("LC_ALL", "LC_MESSAGES", "LANG"):
         v = os.environ.get(k) or ""
         if v and v.split(".")[0] not in ("C", "POSIX"):
-            return "zh" if v.lower().startswith("zh") else "en"
+            return _lang_from_locale(v) or "en"
     if sys.platform == "darwin":
         try:
             out = subprocess.run(["/usr/bin/defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True,
                                  timeout=3).stdout
             m = re.search(r"[A-Za-z]{2,3}(?:-[A-Za-z]+)*", out)
             if m:
-                return "zh" if m.group(0).lower().startswith("zh") else "en"
+                return _lang_from_locale(m.group(0)) or "en"
         except (OSError, subprocess.SubprocessError):
             pass
     return "en"
@@ -186,30 +244,33 @@ def lang():
     """HUB_LANG > 设置 > 系统语言。both 是面板后台专用。"""
     global _LANG
     if _LANG is None:
-        env = os.environ.get("HUB_LANG") or ""
-        if env not in ("zh", "en", "both"):
+        avail = set(available_langs())
+        env = (os.environ.get("HUB_LANG") or "").strip().lower()
+        if env != "both" and env not in avail:
             try:
-                env = configured()
+                env = str(configured() or "").strip().lower()
             except Exception:  # 设置坏了也得能说话
                 env = ""
-        _LANG = env if env in ("zh", "en", "both") else system_lang()
+        _LANG = env if (env == "both" or env in avail) else system_lang()
     return _LANG
 
 
 def out_lang():
     """写给会话、任务备注和系统通知的语言（写下去就定了，不能是双份）：HUB_LANG > 设置 > 系统。"""
-    env = next((v for v in map(os.environ.get, ("HUB_LANG", "HUB_OUT_LANG")) if v in ("zh", "en")), "")
+    avail = set(available_langs())
+    env = next((v.strip().lower() for v in map(os.environ.get, ("HUB_LANG", "HUB_OUT_LANG")) if v and v.strip().lower() in avail), "")
     if not env:
         try:
-            env = configured()
+            env = str(configured() or "").strip().lower()
         except Exception:
             env = ""
-    return env if env in ("zh", "en") else system_lang()
+    return env if env in avail else system_lang()
 
 
 def out(s):
     """定稿成一种语言的普通字符串。"""
-    return english(s) if out_lang() == "en" else str(s)
+    which = out_lang()
+    return str(s) if which == "zh" else show(s, which)
 
 
 # 贴进会话时的发件人。数据里永远是中文；英文名都带空格，会话名不许有空格，所以没有会话能冒充
@@ -228,13 +289,21 @@ def sender_en(sender):
 
 
 def show(s, which=None):
-    """按语言取要显示的那份。"""
-    which = which or lang()
+    """按语言取要显示的那份；非 zh/en 语言先查对应 lang/*.json，缺 key 回退英文。"""
+    which = (which or lang()).lower()
     if which == "both":
         en = getattr(s, "en", None)
         zh = _MARKS.sub("", str(s))
         return zh if en is None or en == str(s) else f"{_A}{zh}{_B}{_MARKS.sub('', en)}{_C}"
-    return english(s) if which == "en" else str(s)
+    if which == "zh":
+        return str(s)
+    if which == "en":
+        return english(s)
+    cat = catalog(which)
+    key = str(s)
+    if key in cat and cat[key]:
+        return cat[key]
+    return english(s)
 
 
 def unpack(raw):

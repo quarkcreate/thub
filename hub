@@ -7712,8 +7712,9 @@ def cmd_config(args):
             v = str(v).strip().lower()
             if v in ("auto", "default"):
                 v = ""
-            if v not in ("", "zh", "en"):
-                raise SystemExit(_t("出错：语言只能选 zh（中文）、en（英文）或 auto（跟随系统）"))
+            avail = hubi18n.available_langs()
+            if v and v not in avail:
+                raise SystemExit(_t("出错：语言只能选 {} 或 auto（跟随系统）", " / ".join(avail)))
         elif k in bool_keys:
             v = str(v).lower() in ("1", "true", "yes", "on")
         elif k in ("approve_rules", "usage_thresholds"):

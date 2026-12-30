@@ -39,13 +39,13 @@ You need at least one model source: Claude Code (official sign-in), ollama, an A
 The command is the same on all three systems:
 
 ```bash
-/bin/sh -c "$(curl -fsSL https://raw.githubusercontent.com/quarkcreate/tmuxhub/main/bootstrap.sh)"
+/bin/sh -c "$(curl -fsSL https://raw.githubusercontent.com/quarkcreate/thub/main/bootstrap.sh)"
 ```
 
 If you would rather not run a script straight from the web, download it and read it first:
 
 ```bash
-curl -fsSL -o bootstrap.sh https://raw.githubusercontent.com/quarkcreate/tmuxhub/main/bootstrap.sh
+curl -fsSL -o bootstrap.sh https://raw.githubusercontent.com/quarkcreate/thub/main/bootstrap.sh
 less bootstrap.sh
 sh bootstrap.sh
 ```

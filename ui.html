@@ -1142,15 +1142,22 @@
 <script src="/static/xterm/addon-webgl.js"></script>
 <script>
 // I18N-BEGIN （中英双语：判断只看中文，英文只在显示时用；供 tests/web 用 node 单测）
-// 页面由面板后台送出时，把下面两个值换成对照表和设置里的语言
-var EN = /*EN*/{}/*EN*/, LANG_CFG = /*LANG*/""/*LANG*/;
+// 页面由面板后台送出时，把下面四个值换成英文回退表、当前语言表、可用语言列表和设置里的语言
+var EN = /*EN*/{}/*EN*/, CAT = /*CAT*/{}/*CAT*/, LANG_CFG = /*LANG*/""/*LANG*/, LANGS = /*LANGS*/[]/*LANGS*/;
+var LANG_CODES = (Array.isArray(LANGS) && LANGS.length ? LANGS.map(x => x && x.code).filter(Boolean) : ["zh", "en"]);
 var LANG = LANG_CFG || (typeof localStorage !== "undefined" && localStorage.lang) ||
   (typeof navigator !== "undefined" && !/^zh/i.test(navigator.language || "") ? "en" : "zh");
-if (LANG !== "en") LANG = "zh";
+if (LANG_CODES.indexOf(LANG) === -1) LANG = (LANG === "en" ? "en" : "zh");
 if (typeof localStorage !== "undefined") { try { localStorage.lang = LANG; } catch (e) {} }  // 首次按浏览器选，之后记住
+function activeDict(k) {
+  if (LANG === "zh") return null;
+  if (LANG !== "en" && CAT && Object.prototype.hasOwnProperty.call(CAT, k) && CAT[k]) return CAT[k];
+  if (EN && Object.prototype.hasOwnProperty.call(EN, k) && EN[k]) return EN[k];
+  return null;
+}
 var HAN = /[\u4e00-\u9fff]/;
 var FROM_HUB = new Map();   // 后台来的话：中文 → 英文
-var SHOWN = new Map();      // 面板自己说过的英文 → 中文，给判断函数还原用
+var SHOWN = new Map();      // 面板自己说过的译文 → 中文，给判断函数还原用
 var JUDGE_STRICT = false;   // 测试里打开：判断函数拿到英文就报错
 function remember(map, k, v) { if (map.size > 5000) map.clear(); map.set(k, v); }
 function fill(t, args) {
@@ -1161,15 +1168,16 @@ function fill(t, args) {
 // 面板自己的话。中文原文写死，变量用 {}
 function tr(zh, ...args) {
   const z = fill(zh, args);
-  if (LANG !== "en") return z;
-  const e = fill(EN[zh] || zh, args.map(L));
+  if (LANG === "zh") return z;
+  const e = fill(activeDict(zh) || zh, args.map(L));
   if (e !== z) remember(SHOWN, e, z);
   return e;
 }
-// 后台来的话要显示时用：查得到英文就换，查不到原样
+// 后台来的话要显示时用：查得到当前语言就换，缺 key 回退英文，再回退原样
 function L(v) {
-  if (LANG !== "en" || typeof v !== "string") return v;
-  if (Object.prototype.hasOwnProperty.call(EN, v)) return EN[v];  // 只有全角标点的也算
+  if (LANG === "zh" || typeof v !== "string") return v;
+  const d = activeDict(v);
+  if (d !== null) return d;  // 只有全角标点的也算
   if (!HAN.test(v)) return v;
   if (v.includes("\n")) return v.split("\n").map(L).join("\n");
   const [, lead, s, tail] = v.match(/^(\s*)([\s\S]*?)(\s*)$/);
@@ -1178,15 +1186,16 @@ function L(v) {
 }
 function lookup(s) {
   if (!HAN.test(s)) return s;
+  const d = activeDict(s);
+  if (d !== null) return d;
   if (FROM_HUB.has(s)) return FROM_HUB.get(s);
-  if (Object.prototype.hasOwnProperty.call(EN, s)) return EN[s];
   let m = s.match(/^出错：([\s\S]*)$/), e;
-  if (m && (e = lookup(m[1])) !== null) return "Error: " + e;
+  if (m && (e = lookup(m[1])) !== null) return (activeDict("出错：") || "Error: ") + e;
   if (s.includes("；")) {
     const parts = s.split("；").map(lookup);
     if (parts.every(x => x !== null)) return parts.join("; ");
   }
-  if ((m = s.match(/^([A-Za-z0-9_.\-]+\/)(我|看门狗|系统|投递器)$/))) return m[1] + EN[m[2]];
+  if ((m = s.match(/^([A-Za-z0-9_.\-]+\/)(我|看门狗|系统|投递器)$/))) return m[1] + (activeDict(m[2]) || EN[m[2]] || m[2]);
   m = s.match(/^([A-Za-z0-9_.\-]+)[:：]\s*([\s\S]*)$/);
   if (m && (e = lookup(m[2])) !== null) return m[1] + ": " + e;
   return null;
@@ -1732,6 +1741,9 @@ function ptyCreateTerminal(home, cols, rows) {
           ptyOpenExternalLink(uri);  // 只允许 http/https
         });
         term.loadAddon(links);
+      }
+      if (typeof term.registerLinkProvider === "function") {
+        term.registerLinkProvider(ptyPathLinkProvider(term));
       }
     } catch (err) {}
     try {
@@ -2611,8 +2623,64 @@ function _pathCandidate(p, cwd) {
   if (!p || /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(p) || p.startsWith("file:")) return false;
   if (p.startsWith("~/")) return true;
   if (/^\/(?:Users|Volumes|private|tmp|opt|var)\//.test(p)) return true;
-  if (!cwd || !p.includes("/")) return false;
+  if (!cwd) return false;
+  if (/^\.{1,2}\/[^\s]+/.test(p)) return true;
+  if (!p.includes("/")) return false;
   return /[^/\s]+\.[A-Za-z0-9]{1,10}$/.test(p) && !p.startsWith("/");
+}
+function ptyCurrentCwd() {
+  const a = (S && S.agents && sel) ? S.agents[sel] : null;
+  return (a && a.cwd) || "";
+}
+function ptyDirectOpenPath(path, agent) {
+  if (!path || !agent) return;
+  const project = CUR_PROJECT;
+  fetchJSON(`/api/path_info?name=${encodeURIComponent(agent)}&path=${encodeURIComponent(path)}`).then(res => {
+    const info = (res && res.data) || {};
+    const kind = info.can_open === true ? "open_file" : (info.can_reveal === true ? "reveal_path" : "");
+    if (!kind) { toast(L(info.error) || tr("这个路径不允许打开")); return; }
+    act({act: kind, path, name: agent, project}).then(t => { if (!t) toast(tr("操作失败")); });
+  }).catch(() => toast(tr("操作失败")));
+}
+function ptyPathLinkProvider(term) {
+  const re = /[^\s"'`]+/g;
+  return {
+    provideLinks(bufferLineNumber, cb) {
+      try {
+        const line = term.buffer && term.buffer.active && term.buffer.active.getLine(bufferLineNumber - 1);
+        if (!line) { cb(undefined); return; }
+        const text = line.translateToString(true);
+        const cwd = ptyCurrentCwd();
+        const agent = sel;
+        if (!text || !agent) { cb(undefined); return; }
+        const out = [];
+        re.lastIndex = 0;
+        let m;
+        while ((m = re.exec(text))) {
+          const {p, lead} = _cleanPath(m[0]);
+          if (!_pathCandidate(p, cwd)) continue;
+          const startCol = m.index + lead.length + 1;  // xterm 1-based column
+          const endCol = startCol + p.length;
+          out.push({
+            text: p,
+            range: { start: { x: startCol, y: bufferLineNumber }, end: { x: endCol, y: bufferLineNumber } },
+            activate(ev, linkText) {
+              if (term.hasSelection && term.hasSelection()) return;
+              if (ev && ev.preventDefault) ev.preventDefault();
+              if (ev && ev.stopPropagation) ev.stopPropagation();
+              const isMac = /mac/i.test((navigator && navigator.platform) || "");
+              const mod = isMac ? (ev && ev.metaKey) : (ev && ev.ctrlKey);
+              if (mod) { ptyDirectOpenPath(linkText, agent); return; }
+              const vlink = { dataset: { p: linkText, agent }, isConnected: false, focus() {} };
+              pathMenuOpenedAt = Date.now();
+              openPathMenu(vlink, (ev && ev.clientX) || 120, (ev && ev.clientY) || 120);
+            }
+          });
+        }
+        cb(out.length ? out : undefined);
+      } catch (e) { cb(undefined); }
+    }
+  };
 }
 function linkifyPaths(text, cwd, agent) {
   const link = p => `<span class="plink" tabindex="0" role="button" aria-haspopup="menu" data-p="${escRaw(p)}"${agent ? ` data-agent="${escRaw(agent)}"` : ""}>${escRaw(p)}</span>`;
@@ -4893,7 +4961,7 @@ document.addEventListener("mousedown", e => {
   addEventListener("mouseup", back, true); addEventListener("blur", back);
 }, true);
 // ---------- 点路径弹出的小菜单 ----------
-let pathMenu = null, pathMenuSeq = 0;
+let pathMenu = null, pathMenuSeq = 0, pathMenuOpenedAt = 0;
 async function openPathMenu(link, x, y) {
   const path = link.dataset.p, agent = link.dataset.agent || sel, project = CUR_PROJECT;
   if (!path || !agent) return;
@@ -4939,6 +5007,7 @@ function pathMenuCopyPath() {
   navigator.clipboard.writeText(m.copy).then(() => toast(tr("已复制路径"))).catch(failed);
 }
 document.addEventListener("click", e => {
+  if (Date.now() - pathMenuOpenedAt < 120) return;  // 刚从 xterm linkProvider 弹出，别被同一击关掉
   if (!e.target.closest("#pathMenu") && !e.target.closest(".plink")) closePathMenu();
 });
 addEventListener("resize", () => closePathMenu());
@@ -6771,6 +6840,16 @@ function applyBrowserOptions(installed, supported, current) {
 }
 function applySettings(c, browserData) {
   SETTINGS.lang = c.lang || "";
+  if (Array.isArray(LANGS) && LANGS.length) {
+    const selEl = $("cfgLang");
+    if (selEl && selEl.dataset.populated !== "1") {
+      const keep = selEl.value;
+      selEl.innerHTML = `<option value="">${escRaw(tr("自动（跟随浏览器）"))}</option>` +
+        LANGS.map(x => `<option value="${escRaw(x.code)}">${escRaw(x.label || x.code)}</option>`).join("");
+      selEl.value = keep;
+      selEl.dataset.populated = "1";
+    }
+  }
   if (!(SETTINGS.dirty && SETTINGS.dirty.cfgLang)) $("cfgLang").value = SETTINGS.lang;
   const d = SETTINGS.dirty || {};
   const setVal = (id, v) => { if (!d[id]) { const e = $(id); if (e) e.value = v; } };
