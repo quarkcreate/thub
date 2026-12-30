@@ -221,7 +221,7 @@ eq("signup-javascript", safeSignupUrl("javascript:alert(1)"), "");
 eq("signup-data", safeSignupUrl("data:text/html,x"), "");
 eq("sidebar-agent-short", [agentShort({st:"busy"}), agentShort({st:"idle"}),
   agentShort({st:"quota"}), agentShort({model_error:"x"}), agentShort({switch_unconfirmed:true})],
-  ["干活中","空闲","额度用完","模型不可用","切换未确认"]);
+  ["工作中","空闲","额度用完","模型不可用","切换未确认"]);
 const hoverText = projectHover({title:"项目一", boss:"pm", online:1, agents_count:2,
   tasks:{"进行中":3,"受阻":1,"待验收":2,"完成":4}, quota:1, last:"最近消息",
   backup_fail:{reason:"push 失败"}});

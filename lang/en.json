@@ -774,7 +774,7 @@
   "模型不可用": "Model unavailable",
   "切换疑似失败": "The switch may have failed",
   "切换未确认": "Switch not confirmed",
-  "干活中": "Working",
+  "工作中": "Working",
   "等确认": "Needs you",
   "总管：{} · 在线 {}/{}\n进行中 {} · 受阻 {} · 待验收 {} · 完成": "Lead: {} · online {}/{}\nIn progress {} · blocked {} · to review {} · done",
   "最近：": "Latest: ",
