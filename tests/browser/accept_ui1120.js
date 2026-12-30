@@ -283,7 +283,7 @@ async function main() {
     await evalJs(`location.hash = "#/p/p1"; true`);
     await waitJs(`document.getElementById("projectView").style.display === "grid" && !!document.querySelector("#tabs .tab")`, "进入 p1");
 
-    // ===== 2) 长确认框：摘要六行，提供看全，实时屏幕保留能看的高度 =====
+    // ===== 2) 长确认框：摘要八行，提供看全，实时屏幕保留能看的高度 =====
     await evalJs(`pick("asklong"); true`);
     await waitJs(`document.querySelector("#banner .askbox") && document.getElementById("banner").textContent.includes("Do you want to proceed")`, "长确认框画面");
     const lay = async () => evalJs(`(() => {
@@ -292,7 +292,7 @@ async function main() {
       const btn = document.querySelector("#banner button[data-act=approve]");
       const ip = document.getElementById("inputrow");
       return {win: innerWidth, vh: innerHeight, screen: {...r("screen"), client: sc.clientHeight},
-        ask: {six: 6*parseFloat(getComputedStyle(ab).lineHeight)+parseFloat(getComputedStyle(ab).paddingTop)+parseFloat(getComputedStyle(ab).paddingBottom), client: ab.clientHeight, scroll: ab.scrollHeight, overflow: getComputedStyle(ab).overflowY, more: !!document.querySelector("#banner .expandText")},
+        ask: {eight: 8*parseFloat(getComputedStyle(ab).lineHeight)+parseFloat(getComputedStyle(ab).paddingTop)+parseFloat(getComputedStyle(ab).paddingBottom), client: ab.clientHeight, scroll: ab.scrollHeight, overflow: getComputedStyle(ab).overflowY, more: !!document.querySelector("#banner .expandText")},
         pinned: {client: pin.clientHeight, scroll: pin.scrollHeight, overflow: getComputedStyle(pin).overflowY},
         allow: btn ? r("banner") && (() => { const b = btn.getBoundingClientRect(); return {top: Math.round(b.top), bottom: Math.round(b.bottom), h: Math.round(b.height)}; })() : null,
         input: r("inputrow"), centerScroll: document.getElementById("center").scrollHeight > document.getElementById("center").clientHeight,
@@ -307,10 +307,10 @@ async function main() {
     await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
     await waitJs(`innerWidth === 1400`, "回 1400x900");
     const goodLay = L => L.ask.overflow === "clip" && L.ask.more && L.pinned.client === 0 &&
-      Math.abs(L.ask.client - L.ask.six) <= 1 && L.ask.scroll > L.ask.client &&
+      Math.abs(L.ask.client - L.ask.eight) <= 1 && L.ask.scroll > L.ask.client &&
       L.screen.client >= 100 && L.allow && L.allow.bottom <= L.vh && L.input.bottom <= L.vh;
     check(goodLay(layWide) && goodLay(layNarrow),
-      "长确认框默认六行、可点看全（底部不再重复显示同一个框）；实时屏幕保留 ≥100px，不把发送区挤出屏幕（1400x900 / 900x900）",
+      "长确认框默认八行、可点看全（底部不再重复显示同一个框）；实时屏幕保留 ≥100px，不把发送区挤出屏幕（1400x900 / 900x900）",
       JSON.stringify({layWide, layNarrow}));
 
     // ===== 1) 看不到开头：点一下看全 → 显示完整命令 → 才能允许 =====

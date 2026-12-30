@@ -1,5 +1,53 @@
 # 更新记录 / Changelog
 
+## 2.6.0（2026-12-30）
+- **四引擎按需轻接入 UI/API（零新常驻轮询）**：
+  - `ui.py` 新增 `GET /api/engines/status`、`GET /api/task_deps`（`hubdeps` DAG 与环检测）、`GET /api/task_ci`（显式点击查 PR/CI、脱敏报错）、`POST /api/act` `sched_toggle`（strict bool + `flock` `0600`）及 `workspace_mode` / `depends_on` 透传。
+  - `ui.html` 检查器新增工作区模式/前置依赖标签与按需 CI 按钮；新建任务弹窗与抽屉支持工作区模式与前置依赖；设置区新增默认折叠「自动化」面板。
+- **桌面壳全端对齐 `2.6.0`**：同步 `VERSION`、`tauri.conf.json`、`Cargo.toml`、`Cargo.lock`、`THub.app` 与 GitHub Release `THub-2.6.0-macOS-arm64.dmg`。
+- **工程卫生**：补齐 `.gitignore`（忽略 Tauri `target/` 与 `gen/`）、新增轻量 GitHub Actions CI（`.github/workflows/ci.yml`）并同步 `tests/browser/accept_ui1120.js` 八行断言。
+
+## 2.5.1（2026-12-30）
+- **终端复制修复**：新增共用 `ptyCopyText`（`clipboard.writeText` → 离屏 `textarea` + `execCommand("copy")` 双路回退与轻提示），主/分屏绑定 `copy` 事件拦截，顶栏 `#keys` 新增免 `Option (⌥)` 紧凑「选字」模式开关（不破坏滚轮滚动历史）。
+- **工程守护**：新增 AST 模块边界守护测试（`tests/test_v251_module_boundaries.py`）与轻量发版回归套件（`tests/test_v251_release_smoke.py`）。
+
+## 2.5.0（2026-12-30）
+- **C5 模块化收官**：抽离纯投递决策模块 `hubdeliver.py`、纯审批/页脚/ANSI 输入辅助模块 `hubapprove.py`，并在 `ui.html` 收拢分屏控制命名空间 `SPLIT_MOD`；`hubbench` 对比基线内存 `+0.2%`、抓屏 `0` 增量。
+
+## 2.4.1（2026-12-30）
+- **C5-step1**：抽离零 IO 纯任务轮次/验收/旧结论冻结模块 `hubtask.py`（`hub` 通过 `_load_module` 加载并保留薄封装，6,720 组内存差分 100% 一致）。
+
+## 2.4.0（2026-12-30）
+- **C5 第一阶段**：新增 `hubbench.py` 性能/内存/抓屏基线工具与 `tests/test_v240_ui_budget.py` 前端预算门禁；修复 `withProject` 重复 `project=` 与移除分屏目标 B 后保持失效占位。
+
+## 2.3.0（2026-12-30）
+- **B4 双真实 PTY 独立终端窗格**：分屏右侧支持文本/交互终端切换（默认文本零额外内存，切交互懒加载第二路 `xterm.js` + WS PTY，严格隔离焦点/IME/多图粘贴与失效回退）。
+- **C3 定时与事件自动化**：新增 `hubsched.py`（`daily_digest` / `nightly_regression` / `failure_alert` / `task_done`，跨实例 `flock`、独立去重池与 TTL、`dir_fd`/`0600`、脱敏历史）。
+
+## 2.2.0（2026-12-30）
+- **B3 三栏工作台检查器**：`ui.html` 接入右侧可收起 `#wbInspector`（任务/文件/差异，`⌘I`/`Ctrl+I`，窄屏抽屉）。
+- **C1 GitHub PR/CI 只读关联**：新增只读 `hubci.py`（仅 `gh pr view/list/checks`，`shell=False`，脱敏反馈）。
+
+## 2.1.0（2026-12-30）
+- **B2 可视化验收**：验收抽屉升级文件树 + 逐行快照差异 + `dir_fd` 行内批注 + 带批注返工（`comment_ids` 服务端核验）。
+- **B6 任务依赖与自动编排**：新增 `hubdeps.py`（DAG 环检测、严格轮次、失败重试上限与人工退出、幂等派单、执行/验收分离）。
+- 发布 **`THub-2.1.0-macOS-arm64.dmg`**。
+
+## 2.0.0–2.0.3（2026-12-30）
+- **B1 独立工作区**：新增 `hubworktree.py`（`worktree` / `shared` / `readonly`、租约、冲突转人工、双 SHA 合并）。
+- **B5 统一待处理中心**：`/api/pending` 五类去重、`stale` 禁用、角标/弹层与首页两页签（红点仅统计 `ask + review`）。
+- 体验修复：`agy` `Yes, run command` 单次允许识别、确认卡预览放宽至 8 行、PTY 2 次静默重连、「原始屏幕」文案改为「文本」。
+
+## 1.9.0–1.9.4（2026-12-29）
+- **A1–A5 可靠性收官**：`_strip_ask_footer` 尾剥离防误拒、`#termAskBar`、分屏发送去重与草稿、固定代次交付快照、结构化任务验收 `hub task review`、前端视图模式统一与桌面壳 `.ui_port` 单根配对、多厂商 `auto_accept_workdir`（`codex` / `agy`）。
+- 仓库更名为 **`quarkcreate/thub`** 并发布 **`THub-1.9.0-macOS-arm64.dmg`**。
+
+## 1.8.0–1.8.6（2026-12-29）
+- **7 国语言动态加载**（`zh`/`en`/`ja`/`ko`/`de`/`fr`/`es`）、`xterm.js` 可点击文件路径、分屏轻量输入、工作目录浏览/拖拽、THub 桌面壳与透明圆角图标、`tmux` 分组窗口尺寸同步。
+
+## 1.5.0–1.7.0（2026-12-29）
+- **内嵌真终端（`hubpty.py` + `xterm.js`）**、桌面壳 Tauri v2 初版、品牌升级 THub 与多项目工作台基础完善。
+
 ## 1.4.10（2026-12-29）
 - **macOS 一键启动/重启应用**：`install.sh` 现在会在 `~/Applications` 自动生成 `TmuxHub.app`（拉起并打开面板）和 `重启 TmuxHub.app`（重启面板与投递器，会话不受影响），Launchpad 与 Spotlight 都能直接搜到。支持 `--apps-only` 单独生成、`--no-apps` 跳过。
 

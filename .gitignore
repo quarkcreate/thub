@@ -14,3 +14,7 @@ __pycache__/
 .ui_token
 config.json
 projects.json
+
+# Tauri desktop build artifacts
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

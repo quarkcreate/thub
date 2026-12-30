@@ -248,6 +248,23 @@ sh run_tests.sh
 
 测试用假的密钥库、网络请求和命令行工具，不需要联网。浏览器验收需要 Chrome 和 node，没有则跳过。
 
+## 备份与恢复演练
+
+重要配置与历史记录位于 `~/tmuxhub/`（含 `projects.json`、`config.json`、`projects/<项目>/tasks.json` 与 `state/task_snapshots/`，不含钥匙串内的 API Key）。建议升级前定期做一次本地备份：
+
+```bash
+tar -czf ~/tmuxhub-backup-$(date +%Y%m%d).tar.gz \
+  -C ~ tmuxhub/config.json tmuxhub/projects.json tmuxhub/projects
+```
+
+恢复演练（先解压到临时目录核对，不要直接覆盖正在运行的目录）：
+
+```bash
+mkdir -p /tmp/thub-restore-check
+tar -xzf ~/tmuxhub-backup-YYYYMMDD.tar.gz -C /tmp/thub-restore-check
+python3 -c 'import json,pathlib; print(len(json.loads(pathlib.Path("/tmp/thub-restore-check/tmuxhub/projects.json").read_text())))'
+```
+
 ## 许可证
 
 [MIT](LICENSE)
