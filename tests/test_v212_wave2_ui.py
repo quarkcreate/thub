@@ -58,7 +58,7 @@ class Wave2UiTest(unittest.TestCase):
         self.assertIn("显示名（中文/任意语言，可留空）", wiz)
         # startWizardProjectUp 在 startWizard 前面：改为取到下一个 section
         start = HTML[HTML.index("async function startWizard()"):HTML.index("let splitOn = false", HTML.index("async function startWizard()"))]
-        self.assertIn('title: (($("wizTitle") && $("wizTitle").value.trim()) || name)', start)
+        self.assertIn('title: wizAutoTitle', start)
         open_wiz = _between("async function openWizard()", "function wizNameChanged()")
         self.assertIn('$("wizTitle").value = ""', open_wiz)
         self.assertEqual(HTML.count("// PURE-BEGIN"), 1)

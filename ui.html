@@ -10443,13 +10443,14 @@ async function createProject(forceMkdir = false) {
     if (box && (inMore || (!PROJ.error && /标题|目标|团队|模板|目录不存在|mkdir|创建.*目录|启动团队/.test(String(msg || ""))))) box.open = true;
     return false;
   };
-  const name = $("pName").value.trim();
-  if (!/^[A-Za-z0-9_.-]{1,32}$/.test(name)) { fail(tr("项目名只能用字母、数字、下划线、点、横线，1–32 个字符")); $("pName").focus(); return; }
+  const rawName = $("pName").value.trim(), expTitle = $("pTitle").value.trim();
+  if (!rawName) { fail(tr("请填项目名")); $("pName").focus(); return; }
+  const {name, title} = autoProjectId(rawName, expTitle);
   const workdir = $("pWorkdir").value.trim();
   if (!workdir) { fail(tr("请选择或填写工作目录（项目文件放这里）")); $("pWorkdir").focus(); return; }
   const mkdir = !!forceMkdir || $("pMkdir").checked || projectWorkdirAutoMkdir(name, workdir, projWorkdirTouched);
   const d = {act: "project_new", project: "hq", name,
-             title: $("pTitle").value.trim(), goal: $("pGoal").value.trim(),
+             title, goal: $("pGoal").value.trim(),
              team: $("pTeam").value, boss_provider: $("pBossProv").value,
              team_members: W.pTeamMembers || [], workdir, mkdir};
   const res = await fetchJSON("/api/act", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(d)});
@@ -10681,11 +10682,9 @@ async function startWizard() {
     try { return await startWizardProjectUp(WIZ.created.name, WIZ.created.boss); }
     finally { if (!gone()) setWizardBusy(false); }
   }
-  const name = $("wizName").value.trim();
-  if (!name) { setWizardFieldError("wizName", "wizNameErr", tr("请填项目名")); $("wizName").focus(); return false; }
-  if (!/^[A-Za-z0-9_.-]{1,32}$/.test(name)) {
-    setWizardFieldError("wizName", "wizNameErr", tr("项目名只能用字母、数字、下划线、点、横线，1–32 个字符")); $("wizName").focus(); return false;
-  }
+  const rawName = $("wizName").value.trim();
+  if (!rawName) { setWizardFieldError("wizName", "wizNameErr", tr("请填项目名")); $("wizName").focus(); return false; }
+  const {name, title: wizAutoTitle} = autoProjectId(rawName, $("wizTitle") && $("wizTitle").value.trim());
   const workdir = $("wizWorkdir").value.trim();
   if (!workdir) { setWizardFieldError("wizWorkdir", "wizWorkdirErr", tr("请填或选择工作目录（项目文件放这里）")); $("wizWorkdir").focus(); return false; }
   const usable = usableProviders();
@@ -10696,7 +10695,7 @@ async function startWizard() {
   setWizardBusy(true);
   $("wizMsg").textContent = tr("正在创建项目并启动总管，稍等…");
   try {
-    const res = await actRes({act: "project_new", project: "hq", name, title: (($("wizTitle") && $("wizTitle").value.trim()) || name), workdir, mkdir: true,
+    const res = await actRes({act: "project_new", project: "hq", name, title: wizAutoTitle, workdir, mkdir: true,
       boss_provider: p.id, boss_model: model}, {toast: false, skipRefresh: true});
     const msg = String(res.msg || "");
     if (gone()) {
@@ -10721,6 +10720,7 @@ async function startWizard() {
     if (!gone()) setWizardBusy(false);
   }
 }
+function autoProjectId(raw, explicitTitle) { const s = String(raw || "").trim(), t = String(explicitTitle || "").trim(); if (/^[A-Za-z0-9_.-]{1,32}$/.test(s)) return {name: s, title: t || s}; const slug = s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 18); return {name: (slug ? slug + "-" : "proj-") + Date.now().toString(36).slice(-5), title: t || s}; }
 // ---------- v1.7.0 双终端分屏对照（只读 /api/screen 副屏，不碰主终端 WS） ----------
 let splitOn = false, splitTimer = 0, splitName = "", splitSeq = 0, splitFetching = false, splitPct = 50;
 let splitProject = "", splitSending = false;

@@ -1,5 +1,8 @@
 # 更新记录 / Changelog
 
+## 2.15.1（2026-12-31）
+- **项目名直接支持中文与空格**：新建项目（`#dProject`）和首次向导（`#dWizard`）新增 `autoProjectId()`——输入中文/空格（如 `我的测试项目`）时不再报错拦截，自动保留中文作为显示名 `title` 并在后台生成唯一安全内部 ID（`proj-xxxxx`）。
+
 ## 2.15.0（2026-12-31）
 - **`.dmg` 内置可重定位 `tmux`（国内零 Homebrew 离线可用）**：
   - `desktop/build_dmg.sh` 自动将 `tmux` 及其 4 个依赖 `.dylib`（`utf8proc`/`ncursesw`/`libevent_core`/`jemalloc`）打进 `THub.app/Contents/Resources/{bin,lib}/`，用 `install_name_tool` 改为 `@loader_path/../lib/...` 并 ad-hoc 签名（体积仅增加 ~0.8 MB）。
