@@ -1,5 +1,12 @@
 # 更新记录 / Changelog
 
+## 2.13.0（2026-12-31）
+- **Wave 3 — worktree 启动配方只读预览（`#383` + `#384`）**：
+  - `hubworktree.py` 新增只读声明式配方解析 `load_recipes_preview()`（默认 `<workdir>/.thub-recipes.json` 或 `state/worktree-recipes.json`，**零执行**；`O_NOFOLLOW | O_NONBLOCK` + `fstat S_ISREG` 防软链与 FIFO 阻塞、>64KB/坏 JSON/越界 fail-closed；风险识别覆盖 `sudo`/`rm -rf`/`curl | /bin/sh` & `bash`/`chmod 777`/词法+realpath 绝对路径逃逸）。
+  - `ui.py` 惰性接入只读 `GET /api/worktree/recipes?project=&task=`（由当前项目推导可信工作目录根，拒绝跨项目/伪造 `workspace_root`）。
+  - `#drawer` 新增默认折叠的 `#cRecipes`「启动配方（预览）」（按需加载、零轮询、cwd/命令/风险徽章/复制命令、`仅预览，不自动执行`）；同步 7 语 `lang/*.json`。
+- **Wave 3 — 公开发布体验验收清单（`#382`）**：`codex` 产出 `agenthub-product/145-v213-release-qa-checklist.md`，汇总全新安装、升级迁移、安全边界、备份恢复、键盘/窄屏/深浅色/7 语与 `.dmg` 放行门禁。
+
 ## 2.12.0（2026-12-31）
 - **Wave 2 — 可信项目动态时间线（`#381` + `#380`）**：
   - 新增独立模块 `hubtimeline.py`（遵守模块边界守卫）：追加写 `state/timeline.jsonl`（`flock` + `0600` 权限失败 fail-closed、坏行/截断行容错跳过），新轮次 `deliver` 自动将同 `task_id` 旧 `deliver` 标为 `valid=false`（`superseded_by`）。

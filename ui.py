@@ -6137,6 +6137,187 @@ def _timeline_get_payload(proj, q):
     return 200, payload
 
 
+_WORKTREE_ROOT_NAMES = ("worktrees", "workspaces", "worktree", "workspace", "ws")
+
+
+def _trusted_project_worktree_roots(proj):
+    """由当前 project 推导可信 worktree 工作目录根，不信任任务里自报的任意路径。"""
+    roots, seen = [], set()
+
+    def add(p, shared=False):
+        try:
+            raw = str(p)
+            if not raw or "\x00" in raw:
+                return
+            pa = os.path.normpath(os.path.abspath(os.path.expanduser(raw)))
+            pr = os.path.realpath(pa)
+        except (OSError, ValueError):
+            return
+        key = (pa, pr)
+        if key in seen:
+            # 同一个根既是本地又是共享：按更严格的本地/项目归属规则处理
+            for i, (a, r, sh) in enumerate(roots):
+                if a == pa or r == pr:
+                    roots[i] = (a, r, bool(sh and shared))
+            return
+        seen.add(key)
+        roots.append((pa, pr, bool(shared)))
+
+    home = Path(os.path.abspath(str(_home())))
+    for base in (home, home / "state"):
+        for nm in _WORKTREE_ROOT_NAMES:
+            add(base / nm)
+    if MULTI:
+        try:
+            meta = projects.get(proj) if proj else {}
+        except Exception:
+            meta = {}
+        if isinstance(meta, dict):
+            for key in ("workspace_root", "worktree_root", "worktrees_dir", "worktree_dir"):
+                val = meta.get(key)
+                if isinstance(val, str) and val.strip():
+                    add(val)
+            wd = meta.get("workdir")
+            if isinstance(wd, str) and wd.strip():
+                try:
+                    wd_abs = Path(os.path.abspath(os.path.expanduser(wd)))
+                    for nm in (".thub-worktrees", ".worktrees", "worktrees", "workspaces"):
+                        add(wd_abs / nm)
+                except (OSError, ValueError):
+                    pass
+        try:
+            base = Path(os.path.abspath(str(projects.ROOT)))
+        except Exception:
+            base = None
+        if base is not None:
+            for nm in _WORKTREE_ROOT_NAMES:
+                add(base / nm, shared=True)
+    return roots
+
+
+def _trusted_recipes_worktree(proj, task):
+    """返回 (可信 worktree 路径, 错误信息)。错误信息非空时 fail-closed。"""
+    if not isinstance(task, dict):
+        return "", _t("任务数据不合法")
+    ws = task.get("workspace") if isinstance(task.get("workspace"), dict) else None
+    mode = str((ws or {}).get("mode") or task.get("workspace_mode") or "").strip()
+    if mode != "worktree":
+        return "", ""
+    if ws is None:
+        raw_path = task.get("worktree_path")
+        if isinstance(raw_path, str) and raw_path.strip():
+            return "", _t("缺少可信的 workspace_root")
+        return "", ""
+    raw_root = ws.get("workspace_root")
+    raw_path = ws.get("path")
+    if not isinstance(raw_root, str) or not raw_root.strip():
+        return "", _t("缺少可信的 workspace_root")
+    try:
+        if ("\x00" in raw_root or len(raw_root) > 4096
+                or any(ord(ch) < 32 for ch in raw_root) or not os.path.isabs(raw_root)):
+            raise ValueError
+        if any(part == ".." for part in Path(raw_root).parts):
+            raise ValueError
+        st = os.lstat(raw_root)
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+            raise ValueError
+        root_abs = os.path.normpath(os.path.abspath(raw_root))
+        root_real = os.path.realpath(root_abs)
+        if root_abs != root_real:
+            raise ValueError
+    except (OSError, ValueError):
+        return "", _t("workspace_root 不安全或不属于当前项目")
+    matched = None
+    for c_abs, c_real, shared in _trusted_project_worktree_roots(proj):
+        if root_abs == c_abs or root_real == c_real:
+            matched = (root_real, shared)
+            break
+    if matched is None:
+        return "", _t("workspace_root 不受当前项目信任")
+    root_real, shared = matched
+    wt = _task_worktree_path(task)
+    if not wt:
+        if isinstance(raw_path, str) and raw_path.strip():
+            return "", _t("worktree 路径不安全或不可用")
+        return "", ""
+    try:
+        real_wt = os.path.realpath(wt)
+        rel = os.path.relpath(real_wt, root_real)
+        if rel in ("", ".") or rel == ".." or rel.startswith(".." + os.sep):
+            return "", _t("worktree 不属于当前项目的可信工作目录根")
+        parts = [p for p in rel.split(os.sep) if p]
+    except (OSError, ValueError):
+        return "", _t("worktree 路径不安全或不可用")
+    if not parts:
+        return "", _t("worktree 不属于当前项目的可信工作目录根")
+    proj_name = str(proj or "")
+    if shared:
+        if not proj_name or parts[0] != proj_name:
+            return "", _t("worktree 指向其他项目或不属于当前项目")
+    else:
+        if len(parts) >= 2 and parts[0] != proj_name:
+            return "", _t("worktree 指向其他项目或不属于当前项目")
+    return wt, ""
+
+
+def _worktree_recipes_payload(proj, q):
+    """GET /api/worktree/recipes：只读预览任务 worktree 的声明式启动配方，绝不执行。"""
+    raw_task = ""
+    if q:
+        for key in ("task", "task_id", "id"):
+            vals = q.get(key)
+            if vals and str(vals[0] if vals[0] is not None else "").strip():
+                raw_task = vals[0]
+                break
+    tid = str(raw_task if raw_task is not None else "").strip().lstrip("#")
+    base = {"ok": True, "project": proj or "", "task_id": tid,
+            "worktree_path": "", "recipes": [], "preview_only": True}
+    if not tid or len(tid) > 64 or any(ord(ch) < 32 for ch in tid):
+        return 400, dict(base, ok=False, error=_t("缺少任务 id"))
+    try:
+        tasks = _read_tasks_strict(_home())
+    except Exception as e:
+        return 500, dict(base, ok=False, corrupt=True,
+                         error=_t("任务数据损坏或不可读：{}", _pc_sanitize_text(str(e), 160)))
+    task = next((t for t in tasks if str(t.get("id")).strip().lstrip("#") == tid), None)
+    if task is None:
+        return 404, dict(base, ok=False, error=_t("没有任务 #{}", tid))
+    wt, werr = _trusted_recipes_worktree(proj, task)
+    if werr:
+        return 400, dict(base, ok=False, error=werr)
+    if not wt:
+        return 200, base
+    try:
+        wm = _engine_module("worktree")
+    except Exception as e:
+        return 500, dict(base, ok=False,
+                         error=_t("worktree 引擎不可用：{}", _pc_sanitize_text(str(e), 160)))
+    recipe_name = getattr(wm, "RECIPES_FILENAME", ".thub-recipes.json")
+    local_file = Path(wt) / recipe_name
+    state_file = _home() / "state" / "worktree-recipes.json"
+    recipe_file = None
+    try:
+        if os.path.lexists(str(local_file)):
+            recipe_file = local_file
+        elif os.path.lexists(str(state_file)):
+            recipe_file = state_file
+    except OSError:
+        recipe_file = None
+    try:
+        preview = (wm.load_recipes_preview(wt, recipe_file=recipe_file)
+                   if recipe_file is not None else wm.load_recipes_preview(wt))
+    except Exception as e:
+        code = 400 if isinstance(e, getattr(wm, "WorkspaceError", RuntimeError)) else 500
+        return code, dict(base, ok=False,
+                          error=_t("读取启动配方失败：{}", _pc_sanitize_text(str(e), 200)))
+    recipes = preview.get("recipes") if isinstance(preview, dict) else []
+    if not isinstance(recipes, list):
+        recipes = []
+    base["worktree_path"] = wt
+    base["recipes"] = recipes
+    return 200, base
+
+
 def _timeline_read_action(d):
     if not isinstance(d, dict):
         return _t("出错：请求格式不对")
@@ -6738,7 +6919,8 @@ class H(BaseHTTPRequestHandler):
             return
         if not token_ok(self.headers.get("X-UI-Token")):
             self.send_error(403); return
-        if u.path in ("/api/engines/status", "/api/task_deps", "/api/task_ci", "/api/timeline"):
+        if u.path in ("/api/engines/status", "/api/task_deps", "/api/task_ci", "/api/timeline",
+                      "/api/worktree/recipes"):
             self._handle_engine_get(u, q)
             return
         if u.path == "/api/pty/info":
@@ -6895,6 +7077,17 @@ class H(BaseHTTPRequestHandler):
             ctx = use_project(proj) if proj else nullcontext()
             with ctx:
                 code, payload = _timeline_get_payload(proj, q)
+            self.reply_json(payload, code)
+            return
+        if u.path == "/api/worktree/recipes":
+            try:
+                proj = _api_project(q)
+            except KeyError:
+                self.reply_json({"ok": False, "error": _t("项目不存在或名称非法")}, 404)
+                return
+            ctx = use_project(proj) if proj else nullcontext()
+            with ctx:
+                code, payload = _worktree_recipes_payload(proj, q)
             self.reply_json(payload, code)
             return
         if u.path == "/api/task_ci":

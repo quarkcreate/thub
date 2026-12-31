@@ -2116,6 +2116,256 @@ def merge_workspace(task, target_ref=None, *, approved=False, accepted=False,
                        "error": "", "workspace": ws})
         return result
 
+# ---------- v2.13.0 启动配方只读预览（严禁执行任何命令） ----------
+RECIPES_FILENAME = ".thub-recipes.json"
+RECIPES_MAX_BYTES = 64 * 1024
+RECIPE_KINDS = ("deps", "service", "check", "custom")
+
+
+def _recipe_inside(path, base):
+    try:
+        p = os.path.normpath(str(path))
+        b = os.path.normpath(str(base))
+        return p == b or p.startswith(b + os.sep)
+    except (OSError, ValueError):
+        return False
+
+
+def _recipe_cwd(raw, workdir_abs, workdir_real):
+    if raw is None or raw == "":
+        return workdir_abs
+    if not isinstance(raw, str):
+        raise _err("invalid recipe cwd")
+    s = raw.strip()
+    if not s or len(s) > 1024 or "\x00" in s or any(ord(ch) < 32 for ch in s):
+        raise _err("invalid recipe cwd")
+    if s.startswith("~"):
+        raise _err("recipe cwd escapes workdir")
+    cand = os.path.normpath(s if os.path.isabs(s) else os.path.join(workdir_abs, s))
+    if not _recipe_inside(cand, workdir_abs):
+        raise _err("recipe cwd escapes workdir")
+    try:
+        real = os.path.realpath(cand)
+    except (OSError, ValueError):
+        raise _err("invalid recipe cwd")
+    if not _recipe_inside(real, workdir_real):
+        raise _err("recipe cwd escapes workdir via symlink")
+    return cand
+
+
+def _recipe_has_rm_rf(command):
+    for m in re.finditer(r"(?<![\w.-])rm\s+([^;&|()\n]+)", str(command or ""), re.I):
+        recursive = force = False
+        for tok in re.split(r"\s+", m.group(1).strip()):
+            if not tok or not tok.startswith("-"):
+                break
+            low = tok.lower()
+            if low == "--recursive":
+                recursive = True
+            elif low == "--force":
+                force = True
+            elif low.startswith("--"):
+                continue
+            else:
+                letters = low[1:]
+                if "r" in letters:
+                    recursive = True
+                if "f" in letters:
+                    force = True
+        if recursive and force:
+            return True
+    return False
+
+
+def _recipe_command_path_escape(command, workdir_abs, workdir_real):
+    cmd = str(command or "")
+    for m in re.finditer(r"(?<![\w:./-])(/[^\s\"'`;|&()<>]*)", cmd):
+        raw = m.group(1).rstrip(",:")
+        if not raw:
+            continue
+        cand = os.path.normpath(raw)
+        try:
+            real = os.path.realpath(cand)
+        except (OSError, ValueError):
+            real = cand
+        if _recipe_inside(cand, workdir_abs) and _recipe_inside(real, workdir_real):
+            continue
+        return True
+    for m in re.finditer(r"(?:^|[\s='\"(@])(~/[^\s\"'`;|&()<>]*)", cmd):
+        try:
+            cand = os.path.normpath(os.path.expanduser(m.group(1)))
+            real = os.path.realpath(cand)
+        except (OSError, ValueError):
+            return True
+        if _recipe_inside(cand, workdir_abs) and _recipe_inside(real, workdir_real):
+            continue
+        return True
+    # 相对路径向上越界（../ 或 a/../../b）
+    if re.search(r"(?:^|[\s='\"(@])(?:[^\s'\"()]*/)?\.\.(?:/|$|[\s'\"();|&])", cmd):
+        return True
+    return False
+
+
+def _recipe_command_risks(command, workdir_abs, workdir_real):
+    cmd = str(command or "")
+    out = []
+    if re.search(r"(?<![\w-])sudo(?![\w-])", cmd, re.I):
+        out.append("sudo")
+    if _recipe_has_rm_rf(cmd):
+        out.append("rm -rf")
+    if re.search(
+            r"\b(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?"
+            r"(?:(?:[^\s|'\"`;()&<>]+/)?env\s+)?"
+            r"(?:[^\s|'\"`;()&<>]+/)?(?:ba|z|da|k)?sh\b",
+            cmd, re.I):
+        out.append("curl|sh")
+    if re.search(r"\bchmod\s+(?:-[A-Za-z]+\s+)*(?:0?777|a\+rwx|ugo\+rwx)\b", cmd, re.I):
+        out.append("chmod 777")
+    if _recipe_command_path_escape(cmd, workdir_abs, workdir_real):
+        out.append("absolute_path_escape")
+    return out
+
+
+def _read_recipes_bytes(path):
+    try:
+        fd = os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        if getattr(e, "errno", None) in (errno.ELOOP, errno.EMLINK):
+            raise _err("recipes file must not be a symlink")
+        raise _err(f"cannot read recipes: {e}")
+    try:
+        try:
+            st = os.fstat(fd)
+        except OSError as e:
+            raise _err(f"cannot stat recipes: {e}")
+        if not stat.S_ISREG(st.st_mode):
+            raise _err("recipes path is not a regular file")
+        if st.st_size > RECIPES_MAX_BYTES:
+            raise _err("recipes file too large (>64KB)")
+        chunks = []
+        total = 0
+        while True:
+            b = os.read(fd, 8192)
+            if not b:
+                break
+            total += len(b)
+            if total > RECIPES_MAX_BYTES:
+                raise _err("recipes file too large (>64KB)")
+            chunks.append(b)
+        return b"".join(chunks)
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def _parse_recipes_json(raw, workdir_abs, workdir_real):
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise _err("invalid recipes JSON: not UTF-8")
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        raise _err("invalid recipes JSON")
+    if isinstance(data, dict):
+        if "recipes" not in data:
+            raise _err("invalid recipes structure: missing recipes")
+        items = data.get("recipes")
+    elif isinstance(data, list):
+        items = data
+    else:
+        raise _err("invalid recipes structure: expected object with recipes list")
+    if not isinstance(items, list):
+        raise _err("invalid recipes structure: recipes must be a list")
+    out = []
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict):
+            raise _err(f"invalid recipe #{idx + 1}: expected object")
+        name = item.get("name")
+        if (not isinstance(name, str) or not name.strip() or len(name.strip()) > 128
+                or any(ord(ch) < 32 for ch in name)):
+            raise _err(f"invalid recipe #{idx + 1}: name required")
+        name = name.strip()
+        kind = item.get("kind")
+        if not isinstance(kind, str) or kind.strip().lower() not in RECIPE_KINDS:
+            raise _err(f"invalid recipe {name}: kind must be one of {', '.join(RECIPE_KINDS)}")
+        kind = kind.strip().lower()
+        desc = item.get("description", "")
+        if desc is None:
+            desc = ""
+        if not isinstance(desc, str):
+            raise _err(f"invalid recipe {name}: description must be string")
+        if len(desc) > 4000 or "\x00" in desc:
+            raise _err(f"invalid recipe {name}: description invalid")
+        cwd = _recipe_cwd(item.get("cwd"), workdir_abs, workdir_real)
+        raw_cmds = item.get("commands")
+        if not isinstance(raw_cmds, list):
+            raise _err(f"invalid recipe {name}: commands must be a list of strings")
+        commands = []
+        for c in raw_cmds:
+            if not isinstance(c, str) or not c.strip() or len(c) > 8192 or "\x00" in c:
+                raise _err(f"invalid recipe {name}: command must be non-empty string")
+            commands.append(c)
+        risks = []
+        for c in commands:
+            for r in _recipe_command_risks(c, workdir_abs, workdir_real):
+                if r not in risks:
+                    risks.append(r)
+        out.append({
+            "name": name,
+            "kind": kind,
+            "description": desc,
+            "cwd": cwd,
+            "commands": commands,
+            "risks": risks,
+            "preview_only": True,
+        })
+    return out
+
+
+def load_recipes_preview(workdir, recipe_file=None):
+    """只读解析声明式启动配方（绝不执行任何命令）。
+
+    默认读取 <workdir>/.thub-recipes.json；也可显式指定 recipe_file（如 state/worktree-recipes.json）。
+    返回 {"ok": True, "recipes": [...], "preview_only": True}；缺文件视为无配方。
+    软链、超过 64KB、损坏 JSON、非法结构、cwd 越界一律 fail-closed 抛 WorkspaceError。
+    """
+    if not isinstance(workdir, (str, os.PathLike)):
+        raise _err("workdir required")
+    wd_raw = str(workdir)
+    if not wd_raw.strip() or "\x00" in wd_raw or len(wd_raw) > 4096:
+        raise _err("invalid workdir")
+    try:
+        wst = os.lstat(wd_raw)
+    except OSError:
+        raise _err("workdir missing or invalid")
+    if stat.S_ISLNK(wst.st_mode) or not stat.S_ISDIR(wst.st_mode):
+        raise _err("workdir must be a real directory (not symlink)")
+    workdir_abs = os.path.normpath(os.path.abspath(wd_raw))
+    try:
+        workdir_real = os.path.realpath(workdir_abs)
+    except (OSError, ValueError):
+        raise _err("invalid workdir")
+    if recipe_file is not None:
+        if not isinstance(recipe_file, (str, os.PathLike)):
+            raise _err("invalid recipe_file")
+        rf = str(recipe_file)
+        if not rf.strip() or "\x00" in rf or len(rf) > 4096:
+            raise _err("invalid recipe_file")
+        path = Path(rf)
+    else:
+        path = Path(workdir_abs) / RECIPES_FILENAME
+    raw = _read_recipes_bytes(path)
+    if raw is None:
+        return {"ok": True, "recipes": [], "preview_only": True}
+    recipes = _parse_recipes_json(raw, workdir_abs, workdir_real)
+    return {"ok": True, "recipes": recipes, "preview_only": True}
+
+
 def save_tasks_atomic(path, tasks):
     """原子写回任务记录（workspace 随 task 保存）。"""
     p = Path(path)

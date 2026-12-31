@@ -976,6 +976,7 @@
   .wtl-meta .wb-link { margin-left:auto; }
   .wtl-text { margin-top:3px; font-size:12px; white-space:pre-wrap; word-break:break-word; }
   .wtl-invalid { margin-top:8px; }
+  .wr-cwd { font-size:11px; margin:4px 0; word-break:break-all; } .wr-recipe { border-top:1px solid var(--line); padding:6px 0; } .wr-head { display:flex; gap:5px; align-items:center; flex-wrap:wrap; } .wr-cmds { margin:4px 0; padding:6px 8px; border-radius:6px; background:var(--surface-1); font:11px/1.45 var(--mono); white-space:pre-wrap; word-break:break-word; overflow-x:auto; } .wr-risks { display:flex; gap:4px; flex-wrap:wrap; margin:3px 0; } .wr-risk { font-size:10px; line-height:1.5; padding:0 5px; }
 </style>
 </head>
 <body>
@@ -1313,6 +1314,7 @@
   <div id="cStages" class="tstages"></div>
   <button type="button" id="cWorktree" class="tworktree" style="display:none" onclick="taskCopyWorktree(this)"></button>
   <div class="row" style="justify-content:flex-start"><button type="button" id="cNext" class="primary" onclick="taskNextActionClick('', false)"></button></div>
+  <details id="cRecipes" style="margin:8px 0" ontoggle="if(this.open && typeof wbRecipesLoad === 'function') wbRecipesLoad()"><summary>启动配方（预览）</summary><div class="hint">仅预览，不自动执行</div><div id="cRecipesBody"><button type="button" id="cRecipesLoadBtn" class="wb-link" onclick="wbRecipesLoad(true)">加载配方</button></div></details>
   <h4>时间线</h4><div id="notes"></div>
   <h4>验收</h4><div id="reviewBox" class="hint"></div>
   <h4>改动（负责人工作目录的 git diff）</h4><div id="diffBox" class="hint">加载中…</div>
@@ -5391,7 +5393,6 @@ function dropSuggest() {
   }
   suggested = "";
 }
-
 const HQG = {text: "", boss: "", used: "", armed: false, locked: false, flight: 0, seq: 0, fitted: ""};
 function hqGrayShown() {
   const st = ATTACH.hqInput;
@@ -5564,7 +5565,6 @@ function toBottom() {
   if (sel) resetConvLimit(sel);
   const el = $("screen"); scrollToBottom(el); lastScreen = null; pendingRedraw = false; drawScreen();
 }
-
 const COLS = ["待办", "已分配", "进行中", "受阻", "待验收", "完成"];
 let showDone = false;
 function drawBoard() {
@@ -5582,7 +5582,6 @@ function drawBoard() {
 }
 const card = t => `<div class="card" draggable="true" ondragstart="event.dataTransfer.setData('text','${t.id}')" onclick="openCard(${t.id})">
   #${t.id} ${escRaw(t.title)}<div class="o">${esc(t.owner_label || dispOwner(t.owner, S.agents))}</div></div>`;
-
 function drawLog() {
   const el = $("log"); if (!el) return;  // 底部消息记录已去掉
   const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
@@ -6028,7 +6027,6 @@ document.addEventListener("click", e => {
 });
 $("dLabel").addEventListener("cancel", () => { labelTarget = null; });
 $("labelInput").addEventListener("input", labelPreview);
-
 function pick(n) {
   hideSlash();
   dropSuggest(); resetScreenView();
@@ -6653,9 +6651,7 @@ $("dAgent").addEventListener("close", () => {
 });
 $("dQuick").addEventListener("close", () => { afterQuickClosed(); });
 $("tTitle").addEventListener("input", () => { if ($("tTitle").value.trim()) $("tTitleErr").style.display = "none"; });
-
 let P = null;  // 模型厂商列表（/api/providers）
-
 let agentBaseEdited = false;
 let agentCreating = false;
 let agentDialogEpoch = 0;
@@ -6997,7 +6993,6 @@ async function addAgent(mkdir = false) {
     if (myEpoch === agentDialogEpoch) setAgentCreating(false);
   }
 }
-
 function taskContextAgents() {
   return HOME_VIEW ? ((HQ_STATE && HQ_STATE.agents) || []) : ((S && S.agents) || []);
 }
@@ -7178,7 +7173,6 @@ async function addTask() {
   if (sw.note) toast(sw.note);
   return true;
 }
-
 function openCard(id, opts = {}) {
   if ($("tasks").open) $("tasks").close();
   const wantProject = (opts.project !== undefined && opts.project !== null)
@@ -7210,6 +7204,7 @@ function openCard(id, opts = {}) {
   const cs = $("cStages"); if (cs) cs.innerHTML = taskStageBarHtml(t);
   const wtp = taskWorktreePath(t), cw = $("cWorktree"); if (cw) { cw.style.display = wtp ? "" : "none"; cw.dataset.worktree = wtp; cw.textContent = wtp ? "worktree " + wtp : ""; }
   const ninfo = taskNextInfo(t), cn = $("cNext"); if (cn) { cn.textContent = ninfo.label; cn.disabled = ninfo.disabled; }
+  if (typeof wbRecipesReset === "function") wbRecipesReset();
   $("notes").innerHTML = (t.notes || []).length ? t.notes.map(renderNote).join("") : '<div class="hint">' + tr("（还没有记录）") + '</div>';
   $("cTo").innerHTML = agentOptions(""); $("cTo").value = t.owner || "";
   $("cText").value = ""; $("cOut").value = "";
@@ -7330,6 +7325,7 @@ function closeDrawer() {
   rvPendingLine = null; rvDraft = ""; rvCommentsSeq++; rvCommentBusy = false;
   drawerSnapshotOnly = false; drawerRound = null; drawerGen = null;
   drawerProject = ""; drawerEpoch = 0;
+  if (typeof wbRecipesReset === "function") wbRecipesReset();
   $("drawer").classList.remove("open");
 }
 function knownPrefixes() {
@@ -7966,8 +7962,7 @@ async function applyModel() {
   const r = await actRes({act: "model_switch", name, provider, model, effort}, {toast: false});
   toast(modelSwitchText(r.msg || (r.httpOk ? "" : tr("切换失败：服务器无响应")), PLATFORM, activeTmuxSession()));
 }
-
-let W = {teams: null}, wizardAuto = false, QMAP = {}, QREC = "";
+let W = {teams: null}, wizardAuto = false, QMAP ={}, QREC = "";
 let SETTINGS = {loading: false, loaded: false, dirty: {}, seq: 0, error: ""};
 let settingsSeq = 0, settingsLoadSeq = 0;
 const CFG_FIELD_IDS = ["cfgTmp", "cfgBackup", "cfgInterval", "cfgWatchdog", "cfgNotify", "cfgMuteProjects",
@@ -8318,7 +8313,6 @@ async function saveConfig() {
   toast(tr("设置已保存"));
   refreshHome();
 }
-
 async function openQuick() {
   const mySeq = ++quickSeq;
   $("qRec").textContent = "";
@@ -8423,7 +8417,6 @@ async function doLogin(id) {
   }, 1500);
 }
 function closeLogin() { $("dLogin").close(); if (loginPoll) { clearInterval(loginPoll); loginPoll = null; } }
-
 let keyNonce = null, keyHold = false;  // keyHold：正在提交或已报错，轮询不要把弹窗关掉
 async function pollKeyRequest() {
   if (!TOKEN) return;
@@ -8461,7 +8454,6 @@ async function submitKey() {
   $("keyVal").value = ""; $("dKey").close(); keyNonce = null; keyHold = false;
   if (r.msg) toast(r.msg);
 }
-
 function updateBackupWarn() {
   const w = $("backupWarn"); if (!w) return;
   const fails = (META.projects || []).filter(p => p.backup_fail);
@@ -8645,7 +8637,6 @@ async function archiveProject(name) {
 document.addEventListener("click", e => {
   if (!e.target.closest("#sbMenu") && !e.target.closest(".sbmenu")) closeProjectMenu();
 });
-
 async function boot() {
   const mres = await fetchJSON("/api/projects");
   META = (mres.ok && mres.data && typeof mres.data === "object") ? mres.data : {multi: false, projects: [], backup_ok: true};
@@ -10730,13 +10721,11 @@ async function startWizard() {
     if (!gone()) setWizardBusy(false);
   }
 }
-
 // ---------- v1.7.0 双终端分屏对照（只读 /api/screen 副屏，不碰主终端 WS） ----------
 let splitOn = false, splitTimer = 0, splitName = "", splitSeq = 0, splitFetching = false, splitPct = 50;
 let splitProject = "", splitSending = false;
 let splitMode = "text", splitModeNote = "";
 const SPLIT_DRAFTS = new Map();
-
 function createSplitModule() {
   function draftKey(project, name) { return String(project || "") + "|" + String(name || ""); }
   function draftGet(project, name) { return SPLIT_DRAFTS.get(draftKey(project, name)) || ""; }
@@ -11678,10 +11667,9 @@ function sptyTakeoverClick() {
     }
   })();
 }
-
 // ---------- v1.6.0 全局命令面板（Cmd+K / Ctrl+K）+ Cmd+1..9 切标签 ----------
 // ---------- v2.2.0 B3 三栏工作台：右侧可收起检查器（任务 / 文件 / 差异快照） ----------
-let wbOpen = false, wbTab = "tasks", wbSelectedTaskId = null, wbSelectedFile = "", wbTimeline = {project: "", events: [], loading: false, loaded: false, error: "", filter: "all", invalidOpen: false, seq: 0};
+let wbOpen = false, wbTab = "tasks", wbSelectedTaskId = null, wbSelectedFile = "", wbTimeline = {project: "", events: [], loading: false, loaded: false, error: "", filter: "all", invalidOpen: false, seq: 0}, wbRecipes = {project: "", taskId: "", loading: false, loaded: false, error: "", data: null, seq: 0};
 let wbDiffCache = null, wbDiffLoading = false, wbDiffLoadKey = "", wbDiffError = "", wbDiffFailedKey = "";
 let wbDiffSeq = 0, wbDiffPromise = null, wbCiState = {};
 let wbTreeCache = {}, wbTreeExpanded = {}, wbTreeLoading = {}, wbTreeQuery = "", wbTreeRootName = "", wbTreeErr = "", wbTreeSeq = 0, wbTreeTimer = 0, wbTreeProj = "";
@@ -11689,7 +11677,6 @@ try {
   const savedTab = localStorage.getItem("wbTab");
   if (["tasks", "files", "diff", "timeline"].includes(savedTab)) wbTab = savedTab;
 } catch (e) {}
-
 function wbIsNarrow() {
   return typeof window !== "undefined" && Number(window.innerWidth || 0) <= 1060;
 }
@@ -12225,6 +12212,21 @@ function wbTimelineHtml() {
   const inv = invalid.length ? `<details class="wtl-invalid"${tl.invalidOpen ? " open" : ""} ontoggle="wbTimelineInvalidToggle(this.open)"><summary class="wb-sec-head">${esc(tr("已失效事件"))} (${invalid.length})</summary>${invalid.map(wbTimelineEventHtml).join("")}</details>` : "";
   return head + filters + list + inv;
 }
+function wbRecipesCopy(arg) { const s = arg && typeof arg === "object" ? ((arg.dataset && arg.dataset.commands) || "") : String(arg == null ? "" : arg); if (s && typeof ptyCopyText === "function") ptyCopyText(s, null); } function wbRecipesRiskHtml(r) { const raw = r && (r.risks != null ? r.risks : (r.warnings != null ? r.warnings : (r.risk != null ? [r.risk] : []))), arr = Array.isArray(raw) ? raw : (raw ? [raw] : []); return arr.map(x => { const text = typeof x === "string" ? x : String((x && (x.text || x.message || x.label || x.reason || x.level || x.title)) || ""); if (!text) return ""; const lvl = typeof x === "object" && x ? String(x.level || x.severity || "").toLowerCase() : ""; const tone = /danger|high|critical|高|危险|block/.test(lvl + " " + text) ? "danger" : "warn"; return `<span class="pill ${tone} wr-risk" data-risk="${escRaw(text)}">${escRaw(text)}</span>`; }).join(""); }
+function wbRecipesOne(r, idx) { r = r || {}; const name = String(r.name || r.title || r.label || r.id || ("#" + (idx + 1))), type = String(r.type || r.kind || r.category || ""), desc = String(r.description || r.desc || r.summary || r.text || ""); let raw = r.commands != null ? r.commands : (r.command != null ? r.command : (r.cmd != null ? r.cmd : [])); if (typeof raw === "string") raw = raw.split(/\r?\n/); const cmds = (Array.isArray(raw) ? raw : [raw]).map(x => typeof x === "string" ? x : ((x && (x.cmd || x.command || x.text || x.line)) || "")).filter(Boolean), cmdText = cmds.join("\n"); return `<div class="wr-recipe" data-recipe="${escRaw(name)}"><div class="wr-head"><b>${escRaw(name)}</b>${type ? `<span class="wb-tag">${escRaw(type)}</span>` : ""}${wbRecipesRiskHtml(r)}</div>${desc ? `<div class="hint">${escRaw(desc)}</div>` : ""}${cmds.length ? `<pre class="wr-cmds">${escRaw(cmdText)}</pre><button type="button" class="wb-link wr-copy" data-commands="${escRaw(cmdText)}" onclick="wbRecipesCopy(this.dataset.commands)">${esc(tr("复制命令"))}</button>` : `<div class="wb-empty">${esc(tr("没有命令"))}</div>`}</div>`; }
+function wbRecipesHtml() {
+  const st = wbRecipes; if (st.loading) return `<div class="wb-empty">${esc(tr("加载中…"))}</div>`; if (st.error && !st.loaded) return `<div class="wb-error" role="alert">${esc(st.error)} <button type="button" class="wb-link" onclick="wbRecipesLoad(true)">${esc(tr("重试"))}</button></div>`; if (!st.loaded || !st.data) return `<div class="hint">${esc(tr("仅预览，不自动执行"))}</div><button type="button" id="cRecipesLoadBtn" class="wb-link" onclick="wbRecipesLoad(true)">${esc(tr("加载配方"))}</button>`;
+  const d = st.data, cwd = String(d.cwd || d.worktree_path || d.dir || d.directory || taskWorktreePath(curCard) || ""), raw = Array.isArray(d) ? d : (Array.isArray(d.recipes) ? d.recipes : (Array.isArray(d.items) ? d.items : [])), top = wbRecipesRiskHtml(d);
+  return `<div class="hint">${esc(tr("仅预览，不自动执行"))}</div><div class="wr-cwd"><b>${esc(tr("目标目录"))}</b> <code>${escRaw(cwd || "—")}</code></div>${top ? `<div class="wr-risks">${top}</div>` : ""}${raw.length ? raw.map(wbRecipesOne).join("") : `<div class="wb-empty">${esc(tr("暂无启动配方"))}</div>`}`;
+}
+function wbRecipesRender() { const b = $("cRecipesBody"); if (b) b.innerHTML = wbRecipesHtml(); } function wbRecipesReset() { wbRecipes = {project: "", taskId: "", loading: false, loaded: false, error: "", data: null, seq: wbRecipes.seq + 1}; const d = $("cRecipes"); if (d) d.open = false; wbRecipesRender(); }
+async function wbRecipesLoad(force) {
+  const t = curCard, project = drawerProject || currentProjectName(); if (!t) return null; const taskId = String(t.id);
+  if (!force && wbRecipes.loaded && wbRecipes.project === project && wbRecipes.taskId === taskId) return wbRecipes.data; if (wbRecipes.loading && wbRecipes.project === project && wbRecipes.taskId === taskId) return null;
+  const seq = ++wbRecipes.seq; wbRecipes = {project, taskId, loading: true, loaded: false, error: "", data: null, seq}; wbRecipesRender(); let res = null; try { res = await fetchJSON("/api/worktree/recipes?project=" + encodeURIComponent(project) + "&task=" + encodeURIComponent(taskId)); } catch (e) {}
+  if (seq !== wbRecipes.seq || wbRecipes.project !== project || wbRecipes.taskId !== taskId) return null;
+  wbRecipes = !res || !res.ok || !res.data ? {project, taskId, loading: false, loaded: false, error: String((res && res.data && (res.data.error || res.data.msg)) || tr("读取失败")), data: null, seq} : {project, taskId, loading: false, loaded: true, error: "", data: res.data, seq}; wbRecipesRender(); return wbRecipes.data;
+}
 function wbRender() {
   if (!wbOpen) return;
   const tasks = wbTasks();
@@ -12253,7 +12255,6 @@ function wbRender() {
   if (body.innerHTML !== html) body.innerHTML = html;
   if (prevTop) { try { body.scrollTop = prevTop; } catch (e) {} }
 }
-
 let cmdPaletteOpen = false, cmdPaletteActive = 0, cmdPaletteMatches = [];
 function cmdPaletteSessionItems() {
   const out = [], seen = new Set();
@@ -12449,7 +12450,6 @@ document.addEventListener("keydown", e => {
     pick(a.name);
   }
 }, true);
-
 if (TOKEN) {
   boot();
 } else {
