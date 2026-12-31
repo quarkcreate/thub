@@ -1802,5 +1802,7 @@
   "路径超出项目目录": "Path escapes project directory",
   "目录不存在": "Directory not found",
   "刷新": "Refresh",
-  "预览": "Preview"
+  "预览": "Preview",
+  "文本 · 内容较宽，点此切「终端」自动重排": "Text · Wide content — click to switch to Terminal and reflow",
+  "点击切换到终端视图自动适配窗口宽度": "Click to switch to Terminal view and fit window width"
 }

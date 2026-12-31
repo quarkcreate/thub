@@ -199,7 +199,8 @@
   #keys span { color: var(--muted); font-size: var(--fs-aux); }
   #keysMore { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .raw-tag { position: absolute; right: 24px; z-index: 6; font-size: var(--fs-micro); color: var(--muted); background: var(--panel);
-             border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; pointer-events: none; }
+             border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; pointer-events: auto; cursor: pointer; }
+  .raw-tag:hover { color: var(--text); border-color: var(--accent); }
   /* #223 会话页的“原始屏幕”标签占自己一行，不和会话标签抢位置（窄屏也能全看见、全点得到） */
   #rawTag { position: static; flex: none; width: fit-content; margin: 4px 24px 0 auto; }
   /* 原始屏幕小字占一行自己的位置，不盖住正文第一行（窄屏也一样） */
@@ -5360,6 +5361,10 @@ function showRawTag(tagId, screenEl) {
   host.classList.add("raw-on");
   const hr = host.getBoundingClientRect();
   const sr = screenEl.getBoundingClientRect();
+  const wide = (screenEl.scrollWidth || 0) > (screenEl.clientWidth || 0) + 4;
+  tag.textContent = wide ? tr("文本 · 内容较宽，点此切「终端」自动重排") : tr("文本");
+  tag.title = tr("点击切换到终端视图自动适配窗口宽度");
+  tag.onclick = () => { if (tagId === "hqRawTag") setHqView("term"); else setView("term"); };
   tag.style.top = Math.max(4, Math.round(sr.top - hr.top + host.scrollTop + 6)) + "px";
   tag.style.display = "block";
 }
