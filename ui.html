@@ -999,11 +999,11 @@
   <div id="vendorBar" class="vbar" style="display:none"></div>
   <button id="taskSummary" hidden aria-haspopup="dialog" onclick="$('tasks').showModal()">任务板</button>
   <button id="pendingCenterBtn" class="pendbtn" aria-haspopup="dialog" aria-expanded="false" onclick="togglePendingCenter(event)" title="待处理"><span>待处理</span><span id="pendingCenterCount" class="pcbadge" style="display:none"></span></button>
-  <button id="wbInspectorBtn" type="button" aria-controls="wbInspector" aria-expanded="false" onclick="toggleWorkbenchInspector()" title="检查器（⌘I）">检查器</button>
   <button type="button" id="topNewProjectBtn" onclick="openProject()">＋ 新建项目</button>
   <button type="button" id="topNewAgentBtn" class="primary" onclick="openAgent()">＋ 新会话</button>
   <span class="sp"></span>
   <button id="recoverAllBtn" style="display:none" onclick="act({act:'up'})" title="把登记过的会话全部打开；断电重启后点这个">全部恢复</button>
+  <button id="wbInspectorBtn" type="button" aria-controls="wbInspector" aria-expanded="false" onclick="toggleWorkbenchInspector()" title="检查器（⌘I）">检查器</button>
   <button id="itermHeaderBtn" onclick="openTerminal()" title="在 iTerm2 里用完整终端打开">在 iTerm 打开</button>
   <span id="deliverdState" class="tag" style="display:none"></span>
   <div class="more-wrap">
@@ -7983,7 +7983,7 @@ async function loadDiff(id) {
 async function openFile(p) {
   const owner = curCard ? curCard.owner || "" : "";
   const tid = curCard ? curCard.id : "";
-  const res = await fetchJSON("/api/file?path=" + encodeURIComponent(p) + "&as=" + encodeURIComponent(owner) + "&task=" + encodeURIComponent(tid));
+  const res = await fetchJSON("/api/file?path=" + encodeURIComponent(p) + "&as=" + encodeURIComponent(owner) + "&task=" + encodeURIComponent(tid) + (CUR_PROJECT ? "&project=" + encodeURIComponent(CUR_PROJECT) : ""));
   if (!res.ok || !res.data) return toast(tr("读取失败"));
   const d = res.data;
   $("fileTitle").textContent = d.path || p;

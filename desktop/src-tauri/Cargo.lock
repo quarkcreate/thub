@@ -3025,7 +3025,7 @@ dependencies = [
 
 [[package]]
 name = "tmuxhub-desktop"
-version = "2.10.1"
+version = "2.10.2"
 dependencies = [
  "serde",
  "serde_json",

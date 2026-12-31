@@ -1540,8 +1540,8 @@ def _task(task_id):
     return None
 
 
-def read_file(path, agent=None, task_id=None):
-    """只读查看文件；允许 HUB_HOME、负责人 cwd、该任务的 start_cwd/产出目录，拒绝敏感文件。"""
+def read_file(path, agent=None, task_id=None, project=None):
+    """只读查看文件；允许 HUB_HOME、负责人 cwd、项目工作目录、该任务的 start_cwd/产出目录，拒绝敏感文件。"""
     if not (path or "").strip():
         return {"error": _t("缺少路径参数")}
     base = _safe_cwd(_agent_cwd(agent)) or _home().resolve()
@@ -1553,6 +1553,13 @@ def read_file(path, agent=None, task_id=None):
     except OSError:
         return {"error": _t("路径无效")}
     roots = [_home().resolve(), base]  # HUB_HOME + 负责人 cwd
+    if project:
+        try:
+            pwd = _project_workdir_for_tree(project)
+            if pwd:
+                roots.append(pwd)
+        except KeyError:
+            pass
     t = _task(task_id) if task_id else None
     if task_id and not t:
         return {"error": _t("没有任务 #{}", task_id)}
@@ -6238,7 +6245,7 @@ class H(BaseHTTPRequestHandler):
                                                         (q.get("dir") or [""])[0] == "1")))
                 elif u.path == "/api/file":
                     self.reply(_dumps(read_file((q.get("path") or [""])[0], (q.get("as") or [None])[0],
-                                                    (q.get("task") or [None])[0])))
+                                                    (q.get("task") or [None])[0], (q.get("project") or [None])[0])))
                 else:
                     self.send_error(404)
         except KeyError:
