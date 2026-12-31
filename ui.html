@@ -1806,7 +1806,7 @@ function ptyCloseTransport() {
   if (ptyRo) { try { ptyRo.disconnect(); } catch (e) {} ptyRo = null; }
   if (ptyTerm) { try { ptyTerm.dispose(); } catch (e) {} ptyTerm = null; }
   ptyFit = null; ptyReadonly = false; ptySentCols = 0; ptySentRows = 0;
-  ptyReady = false; termAskBarBinding = null;
+  ptyReady = false; ptyMouseSuppressed = false; ptyMouseSgr = false; termAskBarBinding = null;
   syncTermAskBar();
 }
 function ptyResetRetry() {
@@ -2308,8 +2308,8 @@ function ptyOnMessage(seq, home, data) {
   if (u8) { ptyWriteFiltered(ptyTerm, u8); return; }
   if (data && typeof data.arrayBuffer === "function") data.arrayBuffer().then(buf => { if (seq === ptyConnSeq && ptyTerm) ptyWriteFiltered(ptyTerm, new Uint8Array(buf)); }).catch(() => {});
 }
-let ptyMouseSuppressed = false;
-function ptyWriteFiltered(term, u8) { if (u8.indexOf(27) >= 0) { let s = ""; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); const f = s.replace(/\x1b\[\?(?:1000|1002|1003|1006|1015)(?:;(?:1000|1002|1003|1006|1015))*h/g, () => { ptyMouseSuppressed = true; return ""; }); if (f.length !== s.length) { const out = new Uint8Array(f.length); for (let i = 0; i < f.length; i++) out[i] = f.charCodeAt(i); u8 = out; } } term.write(u8); }
+let ptyMouseSuppressed = false, ptyMouseSgr = false;
+function ptyWriteFiltered(term, u8) { if (u8.indexOf(27) >= 0) { let s = ""; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); if (/\x1b\[\?(?:[0-9]+;)*1006(?:;[0-9]+)*h/.test(s)) ptyMouseSgr = true; if (/\x1b\[\?(?:[0-9]+;)*1006(?:;[0-9]+)*l/.test(s)) ptyMouseSgr = false; if (/\x1b\[\?(?:1000|1002|1003|1015)(?:;(?:1000|1002|1003|1015))*l/.test(s)) ptyMouseSuppressed = false; const f = s.replace(/\x1b\[\?(?:1000|1002|1003|1006|1015)(?:;(?:1000|1002|1003|1006|1015))*h/g, () => { ptyMouseSuppressed = true; return ""; }); if (f.length !== s.length) { const out = new Uint8Array(f.length); for (let i = 0; i < f.length; i++) out[i] = f.charCodeAt(i); u8 = out; } } term.write(u8); }
 function ptyOnClose(seq, home, ev) {
   ptyWs = null;
   clearTimeout(ptyConnectTimer); ptyConnectTimer = 0;
@@ -2606,7 +2606,7 @@ function ptyInitHosts() {
     host.addEventListener("mousedown", e => ptyApplySelectMode(e), true);
     host.addEventListener("mousemove", e => { if (ptySelectMode && (e.buttons & 1)) ptyApplySelectMode(e); }, true);
     host.addEventListener("mouseup", e => { if (!ptySelectMode || !ptyTerm) return; ptyApplySelectMode(e); let s = ""; try { s = ptyTerm.getSelection() || ""; } catch (x) {} if (s) ptyCopyText(s, ptyTerm); }, true);
-    host.addEventListener("wheel", e => { if (!ptyMouseSuppressed || !ptyWs || ptyWs.readyState !== 1 || ptyReadonly || e.ctrlKey || e.metaKey || Math.abs(e.deltaY) < 1) return; e.preventDefault(); e.stopPropagation(); ptyWriteText((e.deltaY < 0 ? "\x1b[<64;1;1M" : "\x1b[<65;1;1M").repeat(Math.min(5, Math.max(1, Math.round(Math.abs(e.deltaY) / 36))))); }, {capture: true, passive: false});
+    host.addEventListener("wheel", e => { if (!ptyTerm || e.ctrlKey || e.metaKey || Math.abs(e.deltaY) < 1 || !ptyMouseSuppressed || !ptyWs || ptyWs.readyState !== 1 || ptyReadonly) return; e.preventDefault(); e.stopPropagation(); const up = e.deltaY < 0, lines = Math.min(5, Math.max(1, Math.round(Math.abs(e.deltaY) / 36))), r = host.getBoundingClientRect(), cols = Math.max(1, ptyTerm.cols || 80), rows = Math.max(1, ptyTerm.rows || 24), col = Math.max(1, Math.min(cols, Math.floor(((e.clientX - r.left) / Math.max(1, r.width)) * cols) + 1)), row = Math.max(1, Math.min(rows, Math.floor(((e.clientY - r.top) / Math.max(1, r.height)) * rows) + 1)); ptyWriteBytes((ptyMouseSgr ? `\x1b[<${up ? 64 : 65};${col};${row}M` : `\x1b[M${String.fromCharCode(up ? 96 : 97)}${String.fromCharCode(Math.min(255, col + 32))}${String.fromCharCode(Math.min(255, row + 32))}`).repeat(lines)); }, {capture: true, passive: false});
   });
   ptyInitTheme();
   ptyInitSearchBar();
