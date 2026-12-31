@@ -1,6 +1,6 @@
 [package]
 name = "tmuxhub-desktop"
-version = "2.13.0"
+version = "2.14.0"
 description = "TmuxHub lightweight native desktop shell (Tauri v2)"
 authors = ["TmuxHub contributors"]
 edition = "2021"

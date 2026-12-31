@@ -3,7 +3,8 @@ use std::fs;
 use std::io::Read;
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use tauri::{http, WebviewUrl, WebviewWindowBuilder};
 
@@ -18,30 +19,45 @@ const RETRY_HTML: &str = r##"<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>THub 面板未启动</title>
+<title>THub 初始化提示</title>
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; font: 15px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
          display: flex; min-height: 100vh; align-items: center; justify-content: center; }
-  main { max-width: 560px; padding: 32px; }
+  main { max-width: 580px; padding: 32px; }
   h1 { font-size: 20px; margin: 0 0 12px; }
-  code { padding: 1px 5px; border-radius: 4px; background: rgba(127,127,127,.16); }
-  button { margin-top: 12px; padding: 8px 20px; font-size: 15px; cursor: pointer; }
-  .muted { opacity: .75; font-size: 13px; }
+  code, pre { padding: 2px 6px; border-radius: 6px; background: rgba(127,127,127,.14); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre { padding: 10px 12px; overflow-x: auto; font-size: 13px; }
+  .row { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  button { padding: 8px 18px; font-size: 14px; border-radius: 8px; border: 1px solid rgba(127,127,127,.35); background: transparent; cursor: pointer; }
+  button.primary { background: #1d63e0; color: #fff; border-color: #1d63e0; }
+  .muted { opacity: .75; font-size: 13px; margin-top: 10px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>THub 本机面板暂时连不上</h1>
-  <p>本机面板地址 <code>http://127.0.0.1:{{PORT}}/</code> 当前没有响应。</p>
-  <p>请先在终端运行 <code>hub ui</code>，或启动本机 <code>local.tmuxhub-ui</code> 后台服务，然后点击“重试连接”。</p>
-  <button id="retry" type="button">重试连接</button>
-  <p id="status" class="muted"></p>
+  <h1>{{TITLE}}</h1>
+  <p>{{DESC}}</p>
+  <pre id="cmd">{{CMD}}</pre>
+  <div class="row">
+    <button id="copy" type="button">复制命令</button>
+    <button id="retry" type="button" class="primary">重试连接</button>
+  </div>
+  <p id="status" class="muted">{{NOTE}}</p>
 </main>
 <script>
 (function () {
   var m = /^#token=([A-Za-z0-9]+)$/.exec(window.location.hash || "");
   var frag = m ? "#token=" + m[1] : "";
+  document.getElementById("copy").addEventListener("click", function () {
+    var txt = document.getElementById("cmd").textContent || "";
+    var st = document.getElementById("status");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { st.textContent = "已复制命令，粘贴到「终端」回车执行后点“重试连接”。"; }).catch(function () { st.textContent = "请手动选中上方命令复制。"; });
+    } else {
+      st.textContent = "请手动选中上方命令复制。";
+    }
+  });
   document.getElementById("retry").addEventListener("click", function () {
     document.getElementById("status").textContent = "正在重新连接本机面板…";
     window.location.href = "http://127.0.0.1:{{PORT}}/" + frag;
@@ -52,8 +68,47 @@ const RETRY_HTML: &str = r##"<!doctype html>
 </html>
 "##;
 
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+fn retry_html_with_context(port: u16, missing: &[&str], detail: Option<&str>) -> String {
+    let (title, desc, cmd, note) = if !missing.is_empty() {
+        (
+            "首次启动还差一步".to_string(),
+            format!(
+                "THub 已内置运行脚本，但当前 Mac 缺少 {}。安装后重新打开 THub 即可自动初始化并启动。",
+                html_escape(&missing.join("、"))
+            ),
+            format!("brew install {}", missing.join(" ")),
+            "装完后点击“重试连接”或重新打开 THub.app（如果没有 Homebrew，请先访问 brew.sh 安装）。".to_string(),
+        )
+    } else {
+        let desc = format!(
+            "本机面板地址 <code>http://127.0.0.1:{}/</code> 当前没有响应。",
+            port
+        );
+        let note = detail
+            .map(|d| html_escape(d))
+            .unwrap_or_else(|| "在终端运行上方命令后，点击“重试连接”即可。".to_string());
+        (
+            "THub 本机面板暂时连不上".to_string(),
+            desc,
+            "hub ui".to_string(),
+            note,
+        )
+    };
+    RETRY_HTML
+        .replace("{{PORT}}", &port.to_string())
+        .replace("{{TITLE}}", &html_escape(&title))
+        .replace("{{DESC}}", &desc)
+        .replace("{{CMD}}", &html_escape(&cmd))
+        .replace("{{NOTE}}", &note)
+}
+
+#[allow(dead_code)]
 fn retry_html(port: u16) -> String {
-    RETRY_HTML.replace("{{PORT}}", &port.to_string())
+    retry_html_with_context(port, &[], None)
 }
 
 fn valid_panel_port(port: u16) -> bool {
@@ -273,13 +328,136 @@ fn panel_hint(panel_port: u16) {
     );
 }
 
+fn expanded_path() -> String {
+    let base = env::var("PATH").unwrap_or_default();
+    let mut parts: Vec<String> = Vec::new();
+    for extra in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] {
+        if !base.split(':').any(|p| p == extra) {
+            parts.push(extra.to_string());
+        }
+    }
+    if !base.is_empty() {
+        parts.insert(0, base);
+    }
+    parts.join(":")
+}
+
+fn find_command(name: &str) -> Option<PathBuf> {
+    let path_str = expanded_path();
+    for dir in path_str.split(':') {
+        if dir.is_empty() {
+            continue;
+        }
+        let cand = Path::new(dir).join(name);
+        if cand.is_file() {
+            return Some(cand);
+        }
+    }
+    None
+}
+
+fn missing_prereqs() -> Vec<&'static str> {
+    let mut missing = Vec::new();
+    if find_command("python3").is_none() {
+        missing.push("python3");
+    }
+    if find_command("tmux").is_none() {
+        missing.push("tmux");
+    }
+    missing
+}
+
+/// 查找内置在 THub.app/Contents/Resources/runtime 中的轻量运行时。
+fn bundled_runtime_dir() -> Option<PathBuf> {
+    let exe = env::current_exe().ok()?;
+    let contents = exe.parent()?.parent()?;
+    let rt = contents.join("Resources").join("runtime");
+    if rt.join("install.sh").is_file() {
+        Some(rt)
+    } else {
+        None
+    }
+}
+
+/// 面板未启动且 App 内置运行时 + 依赖齐全时，静默执行 install.sh 并等待就绪。
+fn bootstrap_local_panel(runtime_dir: &Path) -> Result<PanelTarget, String> {
+    let installer = runtime_dir.join("install.sh");
+    eprintln!("[THub] 检测到本机面板未启动，正在使用内置运行时自动初始化：{}", installer.display());
+    let mut child = Command::new("/bin/sh")
+        .arg(&installer)
+        .arg("--skip-open")
+        .current_dir(runtime_dir)
+        .env("PATH", expanded_path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("无法启动自动安装脚本：{}", e))?;
+    let deadline = Instant::now() + Duration::from_secs(25);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("自动初始化超时（25s），请在终端运行 hub ui 检查。".to_string());
+                }
+                std::thread::sleep(Duration::from_millis(120));
+            }
+            Err(e) => return Err(format!("等待自动初始化失败：{}", e)),
+        }
+    };
+    if !status.success() {
+        return Err(format!("自动初始化退出码 {:?}，请在终端检查 tmux/python3 环境。", status.code()));
+    }
+    let wait_end = Instant::now() + Duration::from_secs(6);
+    loop {
+        let tgt = load_panel_target();
+        if panel_reachable(tgt.port) {
+            return Ok(tgt);
+        }
+        if Instant::now() >= wait_end {
+            return Err("已完成安装但本机面板尚未响应，请稍等几秒后点“重试连接”。".to_string());
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let target = load_panel_target();
+    let mut target = load_panel_target();
+    let mut reachable = panel_reachable(target.port);
+    let mut missing: Vec<&'static str> = Vec::new();
+    let mut boot_err: Option<String> = None;
+
+    if !reachable {
+        if let Some(rt) = bundled_runtime_dir() {
+            missing = missing_prereqs();
+            if missing.is_empty() {
+                match bootstrap_local_panel(&rt) {
+                    Ok(new_target) => {
+                        target = new_target;
+                        reachable = true;
+                    }
+                    Err(err) => {
+                        eprintln!("[THub] {}", err);
+                        boot_err = Some(err);
+                    }
+                }
+            } else {
+                eprintln!("[THub] 缺少运行依赖：{}", missing.join(", "));
+            }
+        }
+    }
+
     let panel_port = target.port;
+    let missing_owned: Vec<String> = missing.iter().map(|s| s.to_string()).collect();
+    let boot_err_owned = boot_err.clone();
     tauri::Builder::default()
         .register_uri_scheme_protocol(RETRY_SCHEME, move |_ctx, _request| {
-            let html = retry_html(panel_port);
+            let refs: Vec<&str> = missing_owned.iter().map(String::as_str).collect();
+            let html = retry_html_with_context(panel_port, &refs, boot_err_owned.as_deref());
             http::Response::builder()
                 .status(200)
                 .header("Content-Type", "text/html; charset=utf-8")
@@ -288,7 +466,6 @@ pub fn run() {
                 .expect("static retry response")
         })
         .setup(move |app| {
-            let reachable = panel_reachable(target.port);
             let token = target.token_for_origin();
             if !reachable {
                 panel_hint(target.port);

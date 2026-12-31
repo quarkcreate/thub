@@ -1,5 +1,11 @@
 # 更新记录 / Changelog
 
+## 2.14.0（2026-12-31）
+- **`.dmg` 双击即用（内置轻量运行时 + 首次自动初始化）**：
+  - 新增可复现构建脚本 `desktop/build_dmg.sh`，将纯 Python/UI 运行时（`install.sh`、`hub`、`hub*.py`、`ui.py`、`ui.html`、`lang/`、`static/`、`templates/`，不含 `.git`/`tests/`）内嵌进 `THub.app/Contents/Resources/runtime/`。
+  - `desktop/src-tauri/src/lib.rs` 在面板不可达时自动补齐 Homebrew `PATH`（`/opt/homebrew/bin`、`/usr/local/bin`），检测到 `python3` + `tmux` 后自动静默执行 `install.sh --skip-open` 并轮询等待最多 `6s` 直接进入主界面。
+  - 若新 Mac 缺少 `python3` 或 `tmux`，弹出友好的前置指引页并附带 **`brew install ...` 一键复制** 与 **重试连接** 按钮（保持原有 `O_NOFOLLOW` / 无 IPC 提权边界）。
+
 ## 2.13.0（2026-12-31）
 - **Wave 3 — worktree 启动配方只读预览（`#383` + `#384`）**：
   - `hubworktree.py` 新增只读声明式配方解析 `load_recipes_preview()`（默认 `<workdir>/.thub-recipes.json` 或 `state/worktree-recipes.json`，**零执行**；`O_NOFOLLOW | O_NONBLOCK` + `fstat S_ISREG` 防软链与 FIFO 阻塞、>64KB/坏 JSON/越界 fail-closed；风险识别覆盖 `sudo`/`rm -rf`/`curl | /bin/sh` & `bash`/`chmod 777`/词法+realpath 绝对路径逃逸）。
