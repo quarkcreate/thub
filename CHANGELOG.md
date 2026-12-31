@@ -1,5 +1,13 @@
 # 更新记录 / Changelog
 
+## 2.11.0（2026-12-30）
+- **Wave 1 — 任务→交付主流程串联（`#379` + `#378`）**：
+  - `ui.py` `/api/state` 任务视图新增只读派生字段 `stage`（`todo/isolated/running/diff/rework/review/done`）、`next_action`（`isolate/start/view_diff/rework/review/merge_or_keep/none`）与安全校验后的 `worktree_path`（不改 `tasks.json` 存储结构、兼容旧任务）。
+  - `#wbInspector` 任务卡与 `#drawer` 顶部新增紧凑 **7 步阶段条**、可点击复制的目标 `worktree` 路径、以及严格映射 7 个 `next_action` token 的**下一步主按钮**（未知/不可执行项禁用，杜绝误标完成）。
+- **Wave 1 — 危险操作四要素说明与新手概念速览（`#378`）**：
+  - `#dConfirm` 危险确认框（停止/删除会话、归档项目）明确展示**写入目录 / 是否启动 / 失败恢复 / 归档保留**四要素；项目菜单新增归档项目入口。
+  - `#dWizard` 首次向导新增默认折叠、可跳过的「概念速览」（项目 / 总管 / 会话 / 任务 / worktree / 验收）；同步 7 语 `lang/*.json`，零新增轮询。
+
 ## 2.10.5（2026-12-30）
 - **修复终端滚轮无法滚动**：
   - 切换会话/重连时在 `ptyCloseTransport()` 中重置 `ptyMouseSuppressed` / `ptyMouseSgr`，并在检测到鼠标追踪关闭序列（`\x1b[?1000..1015l`）时自动解除拦截。

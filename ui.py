@@ -4143,6 +4143,183 @@ def app_version():
         return "dev"
 
 
+def _task_worktree_path(t):
+    """任务的目标 worktree 路径：仅当明确属于 worktree 工作区、路径存在且安全时透传。"""
+    if not isinstance(t, dict):
+        return ""
+    ws = t.get("workspace") if isinstance(t.get("workspace"), dict) else None
+    mode = ""
+    raw = None
+    if ws is not None:
+        mode = str(ws.get("mode") or "").strip()
+        if not mode:
+            mode = str(t.get("workspace_mode") or "").strip()
+        raw = ws.get("path")
+    else:
+        mode = str(t.get("workspace_mode") or "").strip()
+        raw = t.get("worktree_path")
+    if mode != "worktree":
+        return ""
+    if not isinstance(raw, str):
+        return ""
+    raw = raw.strip()
+    if not raw or len(raw) > 4096 or "\0" in raw or any(ord(c) < 32 for c in raw):
+        return ""
+    if not os.path.isabs(raw):
+        return ""
+    if any(part == ".." for part in Path(raw).parts):
+        return ""
+    try:
+        st = os.lstat(raw)
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+            return ""
+        real = os.path.realpath(raw)
+        # 路径自身及任何祖先目录都不允许是软链接（防越界/替换）
+        if os.path.normpath(os.path.abspath(raw)) != real:
+            return ""
+        if _in_system_dirs(Path(real)) or _sensitive(Path(real)):
+            return ""
+        root = ws.get("workspace_root") if ws is not None else None
+        if isinstance(root, str) and root.strip():
+            if "\0" in root or not os.path.isabs(root):
+                return ""
+            rst = os.lstat(root)
+            if stat.S_ISLNK(rst.st_mode) or not stat.S_ISDIR(rst.st_mode):
+                return ""
+            rreal = os.path.realpath(root)
+            if os.path.normpath(os.path.abspath(root)) != rreal:
+                return ""
+            if real != rreal and not real.startswith(rreal + os.sep):
+                return ""
+    except (OSError, ValueError):
+        return ""
+    return raw
+
+
+def _task_review_verdict(t):
+    """当前交付轮次的最新验收结论：accept/rework/''（含旧任务 legacy 与备注兼容）。"""
+    if not isinstance(t, dict):
+        return ""
+    disp = str(t.get("dispatch_state") or "").strip().lower()
+    reviews = t.get("reviews")
+    rnd = _pc_task_round(t)
+    latest = None
+    if isinstance(reviews, list):
+        for r in reviews:
+            if isinstance(r, dict) and _pc_review_round(r) == rnd:
+                latest = r
+    if latest is not None:
+        v = str(latest.get("verdict") or "").strip().lower()
+        if v in ("accept", "accepted"):
+            return "accept"
+        if v in ("rework", "rejected"):
+            return "rework"
+        return ""
+    legacy = t.get("legacy")
+    if isinstance(legacy, dict):
+        try:
+            lr = int(legacy.get("round") or 1)
+        except (TypeError, ValueError):
+            lr = 1
+        if lr == rnd:
+            if legacy.get("accepted") or legacy.get("needs_accept") is False:
+                return "accept"
+            if legacy.get("reworked") or legacy.get("needs_accept") is True and legacy.get("rework"):
+                return "rework"
+    if disp == "accepted":
+        return "accept"
+    if disp == "rework" or t.get("rework_reason") or t.get("rework_ts"):
+        return "rework"
+    if isinstance(reviews, list) and reviews and latest is None:
+        # 只有旧轮次 review：不把旧结论套到当前轮；看旧任务备注兼容
+        pass
+    owner = str(t.get("owner") or "").strip()
+    done_ts = _pc_parse_ts(t.get("done_ts"))
+    notes = t.get("notes") if isinstance(t.get("notes"), list) else []
+    for n in reversed(notes):
+        if not isinstance(n, (str, int, float)):
+            continue
+        ts_s, who, body = _pc_note_parts(str(n))
+        body = str(body or "")
+        if re.search(r"验收通过|\bACCEPTED\b(?!\s*\?)", body):
+            if who != owner or who == "boss":
+                return "accept"
+        if re.search(r"返工[：:]|返工批注|(?:\bREWORK\b)\s*[:：]", body):
+            if (who != owner or who == "boss") and (not done_ts or _pc_parse_ts(ts_s) >= done_ts):
+                return "rework"
+    return ""
+
+
+def _task_has_diff(t):
+    """任务是否已有可查看的交付差异（新任务 delivery_snapshot / 显式 diff 字段；旧任务保守为否）。"""
+    if not isinstance(t, dict):
+        return False
+    snap = t.get("delivery_snapshot")
+    if isinstance(snap, dict) and snap:
+        return True
+    if t.get("snapshot_ts"):
+        return True
+    d = t.get("diff")
+    if isinstance(d, str) and d.strip():
+        return True
+    if isinstance(d, (list, dict)) and d:
+        return True
+    try:
+        if int(t.get("diff_chars") or 0) > 0:
+            return True
+    except (TypeError, ValueError):
+        pass
+    return False
+
+
+def _task_stage_fields(t):
+    """只读派生任务阶段/下一步/目标 worktree 路径；旧任务缺字段照常工作，绝不写回存储。"""
+    wt_path = _task_worktree_path(t)
+    if not isinstance(t, dict):
+        return "todo", "start", wt_path
+    status = str(t.get("status") or "").strip()
+    low = status.lower()
+    ws = t.get("workspace") if isinstance(t.get("workspace"), dict) else None
+    ws_mode = str((ws or {}).get("mode") or t.get("workspace_mode") or "").strip()
+    ws_state = str((ws or {}).get("state") or "").strip().lower()
+    disp = str(t.get("dispatch_state") or "").strip().lower()
+    verdict = _task_review_verdict(t)
+    done = _pc_status_is(status, "完成") or low in ("done", "completed", "已完成")
+    blocked = _pc_status_is(status, "受阻") or low in ("blocked", "受阻")
+    todo = status in ("待办", "待处理", "待分配", "已分配") or low in (
+        "todo", "pending", "assigned", "new", "")
+    isolated = bool(ws and ws_mode in ("worktree", "shared", "readonly")
+                    and ws_state not in ("archived", "cleaned", "merged"))
+    if done or disp == "accepted":
+        if verdict == "accept":
+            active_wt = (ws_mode == "worktree"
+                         and ws_state not in ("merged", "archived", "cleaned")
+                         and not (ws or {}).get("merged_ts") and not (ws or {}).get("cleaned_ts"))
+            return "done", ("merge_or_keep" if active_wt else "none"), wt_path
+        if verdict == "rework":
+            return "rework", "rework", wt_path
+        if _task_has_diff(t):
+            return "diff", "view_diff", wt_path
+        return "review", "review", wt_path
+    if verdict == "rework":
+        return "rework", "rework", wt_path
+    if disp == "review":
+        return "review", "review", wt_path
+    if disp in ("running", "dispatched"):
+        return "running", "none", wt_path
+    if todo:
+        if isolated:
+            return "isolated", "start", wt_path
+        return "todo", "isolate", wt_path
+    if blocked or status in ("进行中",) or low in ("running", "in_progress", "in-progress", "working"):
+        return "running", "none", wt_path
+    if status in ("待验收", "验收中") or low in ("review", "reviewing"):
+        return "review", "review", wt_path
+    if isolated:
+        return "isolated", "start", wt_path
+    return "todo", "isolate", wt_path
+
+
 def state(refresh_agy_usage=False, poll_agy_usage=False):
     reg = load(_home() / "agents.json", {"boss": None, "agents": {}})
     tasks = load(_home() / "tasks.json", {"items": []})["items"]
@@ -4159,6 +4336,11 @@ def state(refresh_agy_usage=False, poll_agy_usage=False):
             ws = t.get("workspace")
             if isinstance(ws, dict) and isinstance(ws.get("mode"), str) and ws.get("mode"):
                 t["workspace_mode"] = ws["mode"]
+        # v2.11.0 Wave 1 T1：只读派生阶段/下一步/worktree 路径（不改 tasks.json 存储）
+        stage, next_action, wt_path = _task_stage_fields(t)
+        t["stage"] = stage
+        t["next_action"] = next_action
+        t["worktree_path"] = wt_path
     pids = pane_pids()
     agents = []
     for n, a in reg["agents"].items():

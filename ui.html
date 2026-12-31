@@ -9,21 +9,18 @@
 <link rel="stylesheet" href="/static/xterm/xterm.css">
 <style>
   :root {
-    /* v2.7.0 发布前审美：微暖灰底 + 白卡片极淡描边，同心圆角与标题字距 */
-    --bg: #f5f3ef; --panel: #fff; --line: #e8e5df; --text: #1f1f1d; --muted: #77766f;
+        --bg: #f5f3ef; --panel: #fff; --line: #e8e5df; --text: #1f1f1d; --muted: #77766f;
     --card-bg: #fff; --card-line: color-mix(in srgb, var(--text) 7%, transparent);
     --card-shadow: 0 1px 2px rgba(0,0,0,.03);
     --radius-card: 12px; --radius-control: 8px; --radius-badge: 6px; --tracking-title: -0.015em;
     --accent: #2f6fde; --busy: #2f6fde; --idle: #2e9d5b; --ask: #d9822b; --quota: #c0392b; --off: #b5b4ad;
-    /* 固定状态色语义：品牌色只用于主操作；状态色只表达含义，不随主题更换 */
-    --state-ok: var(--idle); --state-warn: var(--ask); --state-danger: var(--quota); --state-info: var(--busy); --state-bg: #0891b2; --state-off: var(--off);
+        --state-ok: var(--idle); --state-warn: var(--ask); --state-danger: var(--quota); --state-info: var(--busy); --state-bg: #0891b2; --state-off: var(--off);
     /* 柔和背景层次：减少嵌套边框，用底色和留白区分区域 */
     --surface-1: color-mix(in srgb, var(--text) 3%, var(--panel));
     --surface-2: color-mix(in srgb, var(--text) 6%, var(--panel));
     --surface-3: color-mix(in srgb, var(--text) 9%, var(--panel));
     --surface-hover: color-mix(in srgb, var(--text) 5%, var(--panel));
-    /* 统一字号层级：正文 14、区块标题 15、弹窗标题 16、辅助说明 12 */
-    --fs-title: 16px; --fs-section: 15px; --fs-body: 14px; --fs-small: 13px; --fs-aux: 12px; --fs-micro: 11px;
+        --fs-title: 16px; --fs-section: 15px; --fs-body: 14px; --fs-small: 13px; --fs-aux: 12px; --fs-micro: 11px;
     --font-body: -apple-system, "PingFang SC", sans-serif; --sans: var(--font-body);
     --mono: "SF Mono", Menlo, Consolas, monospace; --font-mono: var(--mono);
     --dur-fast: 120ms; --dur-base: 180ms; --ease: ease;
@@ -182,8 +179,7 @@
   .menuhint { flex: none; padding: 2px 14px 0; font-size: var(--fs-micro); color: var(--muted); }
   #banner { display: none; padding: 8px 14px; background: color-mix(in srgb, var(--ask) 15%, var(--panel)); border-bottom: 1px solid var(--line); flex: none; }
   #screen { flex: 1 1 auto; margin: 0; padding: 12px 14px; overflow: auto; font: 12.5px/1.45 var(--mono); white-space: pre;
-            background: var(--panel); min-height: 100px; }  /* 不自动折行：CLI 已按终端宽度排好版，浏览器再折一次会把表格打乱 */
-  #pinned { margin: 0; padding: 4px 14px 6px; font: 12.5px/1.45 var(--mono); white-space: pre;
+            background: var(--panel); min-height: 100px; }    #pinned { margin: 0; padding: 4px 14px 6px; font: 12.5px/1.45 var(--mono); white-space: pre;
             background: var(--panel); border-top: 1px solid var(--line); flex: none; max-height: min(14vh, 160px); overflow: auto; }
   .browserow { display: flex; gap: 6px; align-items: center; }
   .browserow input { flex: 1 1 auto; min-width: 0; width: auto; }
@@ -201,10 +197,8 @@
   .raw-tag { position: absolute; right: 24px; z-index: 6; font-size: var(--fs-micro); color: var(--muted); background: var(--panel);
              border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; pointer-events: auto; cursor: pointer; }
   .raw-tag:hover { color: var(--text); border-color: var(--accent); }
-  /* #223 会话页的“原始屏幕”标签占自己一行，不和会话标签抢位置（窄屏也能全看见、全点得到） */
-  #rawTag { position: static; flex: none; width: fit-content; margin: 4px 24px 0 auto; }
-  /* 原始屏幕小字占一行自己的位置，不盖住正文第一行（窄屏也一样） */
-  #center.raw-on #screen { padding-top: 32px; }
+    #rawTag { position: static; flex: none; width: fit-content; margin: 4px 24px 0 auto; }
+    #center.raw-on #screen { padding-top: 32px; }
   #inputrow, #hqRow { display: flex; gap: 8px; margin: 4px 14px 4px; padding: 6px 8px; align-items: flex-end;
                       background: var(--card-bg); border: 1px solid var(--card-line); border-radius: var(--radius-card);
                       transition: border-color .12s, box-shadow .12s; }
@@ -242,8 +236,7 @@
                     background: rgba(0,0,0,.6); color: #fff; }
   /* 拖文件的结果写在这一行，长了自己滚，不挤输入框 */
   .attachhint { padding: 0 14px 4px; margin-top: 0; max-height: 132px; overflow-y: auto; overflow-wrap: anywhere; }
-  /* 没加进来的要一眼看见：正文字号，主题的红色和文字色调和，深浅色都看得清 */
-  .attachfail { font-size: var(--fs-body); color: color-mix(in srgb, var(--quota) 65%, var(--text)); }
+    .attachfail { font-size: var(--fs-body); color: color-mix(in srgb, var(--quota) 65%, var(--text)); }
   #hqImgHint { padding: 0 0 4px; flex-shrink: 0; }   /* 首页是纵向弹性布局，不许把它压成一行 */
   .attachdrop { outline: 2px dashed var(--accent); outline-offset: 2px; }
   .slashitem { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
@@ -381,8 +374,7 @@
   .rv-badge-stale { font-size: 10px; border: 1px solid var(--off); border-radius: var(--radius-badge); padding: 0 4px; color: var(--muted); }
   .askbox { font: 12px/1.45 var(--mono); background: var(--bg); padding: 8px; border-radius: 8px; max-height: min(25vh, 300px); overflow: auto;
             white-space: pre-wrap; margin: 6px 0; }
-  /* #238 codex/agy 原始屏幕：等宽、不折叠、可滚动看全部行；按钮在原始屏幕下面 */
-  .askraw { margin: 6px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 6px 8px; }
+    .askraw { margin: 6px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 6px 8px; }
   .askrawmeta { font-size: var(--fs-aux); color: var(--muted); margin-bottom: 4px; }
   .askrawscreen { margin: 0; padding: 6px 8px; max-height: min(34vh, 300px); overflow: auto; white-space: pre;
                   font: 12px/1.45 var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
@@ -407,8 +399,7 @@
   /* 多项目首页 */
   #home { display: none; grid-template-columns: 1fr; min-height: 0; min-width: 0; overflow: hidden; }
   #homeLeft { position: relative; min-height: 0; min-width: 0; overflow: hidden; overscroll-behavior: contain; padding: 16px 20px; display: flex; flex-direction: column; }
-  /* #241 首页：上半部分自己滚，发送框固定在可视区底部，不再被待确认/原始屏幕挤到屏幕外 */
-  #hqBanner, #pendingBox { flex: none; }  /* 不再各自套滚动框：里面的命令区限高，按钮才总在眼前 */
+    #hqBanner, #pendingBox { flex: none; }  /* 不再各自套滚动框：里面的命令区限高，按钮才总在眼前 */
   #pendingBox .pendcard > pre { max-height: min(22vh, 220px); }
   #hqNewHint, #newHint { display: none; align-self: center; flex: none; margin: 4px 0 0; }
   #hqScreen, #hqConv { flex: 1; margin: 0; padding: 14px 16px; overflow: auto; font: 12.5px/1.5 var(--mono); white-space: pre-wrap;
@@ -436,8 +427,7 @@
   .uimsg .uimeta button { font-size: var(--fs-micro); padding: 1px 7px; }
   .uimsg .uimsgtext { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 var(--mono); margin: 4px 0 0; background: transparent; padding: 0; max-height: 160px; overflow: auto; }
   #userInboxList { max-height: 170px; overflow-y: auto; }
-  /* 暂停后由消息区接管唯一的主滚动，输入行仍在滚动区外。 */
-  #homeLeft.chief-off #homeScroll { display:block; flex:1 1 0; min-height:0; overflow-y:auto; overflow-x:hidden; }
+    #homeLeft.chief-off #homeScroll { display:block; flex:1 1 0; min-height:0; overflow-y:auto; overflow-x:hidden; }
   #userInboxMore { margin-top: 4px; font-size: var(--fs-aux); padding: 2px 8px; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   /* #190 输入框上方的排队消息：限高自己滚动，每条带取消 */
@@ -485,8 +475,7 @@
   .sbdot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--off); }
   .sbdot.green { background: var(--idle); } .sbdot.gray { background: var(--off); } .sbdot.bg { background: var(--state-bg); }
   .sbdot.red { background: var(--quota); } .sbdot.warn { background: var(--ask); }
-  /* v1.5.3 侧栏会话行：厂商 CLI 内联 SVG 图标 + 右下角状态小圆点（保留 .sbdot 旧选择器/颜色语义） */
-  .sbcli { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: none; }
+    .sbcli { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: none; }
   .sbcli > .vsvg { width: 14px; height: 14px; }
   .sbcli > .sbdot { position: absolute; right: -1px; bottom: -1px; width: 7px; height: 7px; border: 1.5px solid var(--panel); box-sizing: content-box; }
   .sbcli.sbcli-idle > .vsvg { opacity: .72; }
@@ -518,16 +507,14 @@
   .pfilters::-webkit-scrollbar { display: none; }
   .fpill { border-radius: 999px; padding: 1px 6px; font-size: var(--fs-micro); color: var(--muted); border: 1px solid var(--line); background: transparent; flex: none; white-space: nowrap; }
   .fpill.sel { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, var(--panel)); }
-  /* 侧栏只有选中的行才用底色+边框；未选中的额度用完/等你确认只留小标签和圆点（首页待确认卡片仍保留淡琥珀底） */
-  .pendcard.tint-attn {
+    .pendcard.tint-attn {
     background: color-mix(in srgb, var(--ask) 10%, var(--panel)); border-color: color-mix(in srgb, var(--ask) 35%, var(--line)); }
   .sbitem.pcompact { padding: 6px 8px; }
   .sbtag { font-size: 10px; padding: 0 4px; border-radius: var(--radius-badge); color: var(--ask); border: 1px solid color-mix(in srgb, var(--ask) 45%, var(--line)); margin-left: 5px; font-weight: 500; flex: none; white-space: nowrap; }
   .sbtext { min-width: 0; display: flex; flex-direction: column; flex: 1; line-height: 1.25; }
   .sbnameline { display: flex; align-items: center; min-width: 0; }
   .sbnameline .sbname { min-width: 0; flex: 0 1 auto; }
-  /* 项目名与额度标签抢位置时：项目名先省略；额度标签保留足够宽度让“会话名 额度用完”完整可读，恢复时间放不下再省略 */
-  .sbnameline .sbtag.sbtag-quota { display: inline-flex; align-items: center; flex: 0 0 auto; max-width: 48%; min-width: 0;
+    .sbnameline .sbtag.sbtag-quota { display: inline-flex; align-items: center; flex: 0 0 auto; max-width: 48%; min-width: 0;
     margin-left: 4px; padding: 0 3px; overflow: hidden; }
   /* 会话名太长时缩会话名，“额度用完”始终完整 */
   .sbtag-quota .st-short { display: inline-flex; flex: none; white-space: pre; max-width: 100%; min-width: 0; overflow: hidden; }
@@ -587,8 +574,7 @@
   body.sidebar-collapsed #sbNew::before { content: "＋"; }
   body.sidebar-collapsed .fpill:not(.sel) { display: none; }
   body.sidebar-collapsed .sbitem { justify-content: center; padding: 8px 4px; margin: 4px 6px; }
-  /* 首页两个数字由轮询设置行内 display，折叠时放在角上，不参与横向排列。 */
-  body.sidebar-collapsed #sbHq { position: relative; }
+    body.sidebar-collapsed #sbHq { position: relative; }
   body.sidebar-collapsed #sbHq .sbcount { position: absolute; right: -4px; max-width: 100%; overflow: hidden; }
   body.sidebar-collapsed #sbHqInbox { top: -3px; }
   body.sidebar-collapsed #sbHqPending { bottom: -3px; }
@@ -607,14 +593,12 @@
   .pendcard .psum { font-size: var(--fs-aux); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 3px 0; }
   .pendcard pre { white-space: pre-wrap; font: 12px/1.4 var(--mono); margin: 4px 0; max-height: 38vh; overflow: auto; }
   @media (max-width: 899px) { header { gap: 6px; padding: 6px 8px; } }
-  /* 中栏窄又开着确认框：按键和状态条各排一行、可横向滚动，给下面的屏幕留地方（确认框高度不减，至少能看 10 行） */
-  @media (max-width: 1100px) and (max-height: 950px) {
+    @media (max-width: 1100px) and (max-height: 950px) {
     #center:has(#banner .askbox) #keys { flex-wrap: nowrap; overflow-x: auto; }
     #center:has(#banner .askbox) #keys > * { flex: none; }
     #center:has(#banner .askbox) #statusbar { display: block; white-space: nowrap; overflow-x: auto; }
   }
-  /* #223 矮屏：确认框和排队都在时，发送框和允许/拒绝按钮始终可见，中间内容自己滚动 */
-  @media (max-height: 640px) {
+    @media (max-height: 640px) {
     .askbox { max-height: 86px; }  /* 至少看得到 4 行命令 */
     .askrawscreen, .pendcard .askrawscreen { max-height: 130px; }
     .askraw { padding: 4px 6px; }
@@ -762,16 +746,14 @@
   }
   .read summary { display:block; }
   #pendingBox button { overflow-wrap:anywhere; max-width:100%; }
-  /* 内嵌真终端（xterm.js）：占满会话区，断开/不可用时降级到原始抓屏 */
-  .term-wrap { display:none; flex-direction:column; flex:1 1 0px; min-height:120px; min-width:0; overflow:hidden;
+    .term-wrap { display:none; flex-direction:column; flex:1 1 0px; min-height:120px; min-width:0; overflow:hidden;
                background:var(--card-bg); border:1px solid var(--card-line); border-radius:var(--radius-card); box-shadow:var(--card-shadow); }
   #termWrap, #hqTermWrap { flex:1 1 0px; min-height:120px; padding:6px 8px 8px; }
   #termWrap, #hqTermWrap { padding: 10px 12px; }
   .term-host { flex:1 1 auto; min-height:0; min-width:0; width:100%; padding:0; overflow:hidden; background:var(--panel); position:relative; }
   .term-host .xterm { height:100%; width:100%; }
   .term-host .xterm-viewport { background:transparent !important; }
-  /* v1.6.0 残影缓存独立纯文本覆盖层：只盖住旧屏，首帧真实输出到达即移除，不碰 xterm 写队列 */
-  .term-warm-overlay { position:absolute; inset:0; z-index:4; display:flex; align-items:flex-end; padding:0 2px 2px;
+    .term-warm-overlay { position:absolute; inset:0; z-index:4; display:flex; align-items:flex-end; padding:0 2px 2px;
     overflow:hidden; pointer-events:none; background:var(--panel); color:var(--text);
     font:13px/1.15 "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; white-space:pre; }
   .term-notice { display:none; flex:none; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 10px; font-size:12px;
@@ -779,15 +761,13 @@
   .term-notice.conflict, .term-notice.taken { background:color-mix(in srgb, var(--ask) 18%, var(--panel)); }
   .term-notice.readonly { background:color-mix(in srgb, var(--ask) 12%, var(--panel)); }
   .term-notice button { flex:none; }
-  /* v1.9.0 终端确认框快捷操作条：紧跟 #termNotice 正下方，仅终端视图且会话等确认时显示 */
-  .term-askbar { display:none; flex:none; align-items:center; gap:4px; flex-wrap:nowrap; padding:4px 8px;
+    .term-askbar { display:none; flex:none; align-items:center; gap:4px; flex-wrap:nowrap; padding:4px 8px;
                  background:color-mix(in srgb, var(--ask) 10%, var(--panel)); border-bottom:1px solid var(--line); }
   .term-askbar button { flex:none; min-width:26px; padding:2px 8px; font-size:12px; line-height:1.3; border-radius:6px; }
   .term-askbar button[data-key="1"] { font-weight:600; }
   .term-hint { display:none; flex:none; padding:4px 14px; font-size:12px; color:var(--muted);
                background:color-mix(in srgb, var(--ask) 10%, var(--panel)); border-bottom:1px solid var(--line); }
-  /* 终端视图默认隐藏底部网页输入框（真·单框），点「排队发送」再展开 */
-  body.view-term:not(.term-composer-open) #inputrow,
+    body.view-term:not(.term-composer-open) #inputrow,
   body.view-term:not(.term-composer-open) #inputImgHint,
   body.view-term:not(.term-composer-open) #inputAttach,
   body.view-term:not(.term-composer-open) #hqRow,
@@ -796,8 +776,7 @@
   body.view-term:not(.term-composer-open) #hqAttach { display:none !important; }
   body.view-term #termQueueBtn,
   body.view-term #hqTermQueueBtn { display:inline-flex !important; }
-  /* v1.5.2 真终端：底部按键栏与状态栏压成紧凑单行，把高度让给终端 */
-  body.view-term #keys { flex-wrap:nowrap; overflow-x:auto; gap:2px; padding:1px 10px; align-items:center; scrollbar-width:none; }
+    body.view-term #keys { flex-wrap:nowrap; overflow-x:auto; gap:2px; padding:1px 10px; align-items:center; scrollbar-width:none; }
   body.view-term #keys::-webkit-scrollbar { display:none; }
   body.view-term #keys > * { flex:none; white-space:nowrap; }
   body.view-term #keys button { padding:1px 6px; font-size:11px; line-height:1.2; border-radius:4px; }
@@ -808,17 +787,14 @@
   body.view-term #statusbar > span { flex:none; }
   body.view-term #statusbar .sb-refresh { flex:none; padding:0 4px; margin-left:2px; font-size:12px; line-height:1.1;
                                           border-color:transparent; background:transparent; color:var(--muted); }
-  /* v1.5.3 底栏再压到 ~28px：按键栏 14px + 额度条 14px，只显示极简额度 */
-  body.view-term #keys { padding:0 10px; }
+    body.view-term #keys { padding:0 10px; }
   body.view-term #keys button { padding:0 5px; font-size:10px; line-height:1.1; border-radius:4px; }
   body.view-term #keys span { font-size:10px; }
   body.view-term #statusbar { padding:0 10px; font:10.5px/1.1 var(--mono); gap:0 4px; }
-  /* v1.5.4 顶栏精简：终端视图已有底部 Orca 极薄额度栏与两级浮层，隐藏重复的顶栏额度条和常驻本机临时盘长提示 */
-  body.view-term #vendorBar,
+    body.view-term #vendorBar,
   body.view-term #storageWarn { display:none !important; }
   body.view-term #taskSummary { max-width:min(16vw, 190px); padding:2px 8px; font-size:12px; }
-  /* v1.5.5 极薄额度条固定到左侧栏底部（Orca 左下角），右侧按键栏恢复舒适高度 */
-  #sbQuota { display:flex; align-items:center; gap:2px; flex:none; height:28px; padding:0 6px; box-sizing:border-box;
+    #sbQuota { display:flex; align-items:center; gap:2px; flex:none; height:28px; padding:0 6px; box-sizing:border-box;
              border-top:1px solid var(--line); background:var(--panel); overflow:hidden; }
   #sbQuota .qstrip { flex:1 1 auto; min-width:0; overflow:hidden; gap:6px; padding:2px 4px; }
   #sbQuota .qlabel { font-size:10px; }
@@ -945,8 +921,7 @@
   #wbBackdrop { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.3); z-index: 44; }
   @media (min-width: 1440px) { body { --wb-w: 380px; } }
   @media (max-width: 1320px) { body { --wb-w: 310px; } }
-  /* <=1060px 窄屏：检查器改为覆盖抽屉，主栏保持单滚动区与底部输入框布局 */
-  @media (max-width: 1060px) {
+    @media (max-width: 1060px) {
     body.wb-open { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
     body.wb-open #wbInspector { display: flex; position: fixed; top: 0; right: 0; bottom: 0; z-index: 45;
                                 width: min(360px, 90vw); max-width: 100vw; border-left: 1px solid var(--line);
@@ -989,6 +964,10 @@
   .rv-line, .diffrow, footer, #statusbar, #hqStatusbar { font-family: var(--font-mono); }
   .sbnosession .sbnewbtn { margin-top: 0; }
   #dConfirm .confirm-danger { background: var(--state-danger); border-color: var(--state-danger); color: #fff; }
+  .tstages { display:flex; gap:3px; overflow-x:auto; margin:6px 0; }
+  .tstage { flex:none; font-size:10px; padding:1px 6px; border-radius:6px; background:var(--surface-1); color:var(--muted); white-space:nowrap; }
+  .tstage.done { color: var(--state-ok); } .tstage.cur { background: var(--accent); color: #fff; font-weight: 600; }
+  .tworktree { display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border:0; background:var(--surface-1); color:var(--muted); font:10.5px/1.4 var(--mono); padding:1px 6px; border-radius:6px; margin:2px 0 4px; text-align:left; }
 </style>
 </head>
 <body>
@@ -1070,6 +1049,7 @@
   <div class="path" id="sbMenuPath"></div>
   <button id="sbMenuFinderBtn" onclick="sbMenuFinder()">在 Finder 中打开</button>
   <button onclick="sbMenuCopy()">复制工作目录</button>
+  <button id="sbMenuArchiveBtn" onclick="sbMenuArchive()">归档项目</button>
 </div>
 <div id="pathMenu" class="sbmenu-pop" role="menu" style="display:none">
   <div class="path" id="pathMenuPath"></div>
@@ -1087,6 +1067,10 @@
 <dialog id="dConfirm" style="width:400px;max-width:92vw" aria-labelledby="dConfirmTitle" onclick="if(event.target===this)confirmFinish(false)" oncancel="event.preventDefault();confirmFinish(false)" onclose="confirmFinish(false,true)">
   <h3 id="dConfirmTitle" style="display:none"></h3>
   <div id="dConfirmMsg" class="hint" style="white-space:pre-wrap;word-break:break-word;color:var(--text);font-size:var(--fs-small);line-height:1.6;margin:8px 0 16px"></div>
+  <div id="dConfirmFacts" class="hint" style="display:none;margin:0 0 12px;font-size:12px;line-height:1.7">
+    <div><b>写入目录</b> <span id="dConfirmDir"></span></div><div><b>是否启动</b> <span id="dConfirmStart"></span></div>
+    <div><b>失败恢复</b> <span id="dConfirmRecover"></span></div><div><b>归档保留</b> <span id="dConfirmKeep"></span></div>
+  </div>
   <div class="row"><button type="button" id="dConfirmCancel" onclick="confirmFinish(false)">取消</button><button type="button" id="dConfirmOk" class="primary" onclick="confirmFinish(true)">OK</button></div>
 </dialog>
 <dialog id="dLabel">
@@ -1314,10 +1298,12 @@
   </details>
   <div class="row"><button onclick="dTask.close()">取消</button><button class="primary" onclick="addTask()">创建</button></div>
 </dialog>
-
 <aside id="drawer">
   <div class="dhead"><h3 id="cTitle"></h3><button onclick="closeDrawer()">关闭</button></div>
   <div class="hint" id="cMeta"></div>
+  <div id="cStages" class="tstages"></div>
+  <button type="button" id="cWorktree" class="tworktree" style="display:none" onclick="taskCopyWorktree(this)"></button>
+  <div class="row" style="justify-content:flex-start"><button type="button" id="cNext" class="primary" onclick="taskNextActionClick('', false)"></button></div>
   <h4>时间线</h4><div id="notes"></div>
   <h4>验收</h4><div id="reviewBox" class="hint"></div>
   <h4>改动（负责人工作目录的 git diff）</h4><div id="diffBox" class="hint">加载中…</div>
@@ -1336,12 +1322,16 @@
   <input id="cDepends" name="depends_on" data-field="depends_on" placeholder="12, 15" autocomplete="off">
   <div class="row" style="justify-content:flex-start"><button type="button" onclick="cardSaveMeta()">保存属性</button></div>
   <div class="row"><button onclick="cardAct('note')">加备注</button><button onclick="cardAct('block')">标记受阻</button>
-    <button onclick="cardAct('assign')">改派</button><button class="primary" onclick="cardAct('done')">标记完成</button></div>
+    <button onclick="cardAct('assign')">改派</button><button onclick="cardAct('done')">标记完成</button></div>
 </aside>
-
 <dialog id="dWizard">
   <h3>开始使用（首次向导）</h3>
   <div class="hint">大总管 = 替你盯所有项目的助理；不开的话，就由你自己直接和每个项目的总管说话。这里先帮你建一个项目和一个项目总管。</div>
+  <details id="wizConcepts" style="margin:8px 0">
+    <summary>概念速览（可跳过）</summary>
+    <div class="hint">项目=工作目录与协作范围；总管=盯进度的助理；会话=运行的助手；任务=交给会话的工作；worktree=任务独立目录；验收=看改动后通过或返工。</div>
+    <button type="button" onclick="this.closest('details').open=false">跳过说明</button>
+  </details>
   <label>项目名（英文/拼音，不要空格）</label>
   <input id="wizName" autocomplete="off" placeholder="比如 alpha" oninput="wizNameChanged()">
   <div class="field-err" id="wizNameErr" role="alert"></div>
@@ -1365,7 +1355,6 @@
   <div class="hint" id="wizMsg"></div>
   <div class="row"><button type="button" onclick="dWizard.close()">稍后再说</button><button type="button" class="primary" id="wizCreateBtn" onclick="startWizard()">创建并启动</button></div>
 </dialog>
-
 <dialog id="dSettings">
   <h3>设置</h3>
   <div id="cfgLoadBar" class="hint" style="display:none;margin:-4px 0 8px"><span id="cfgLoadMsg"></span> <button type="button" id="cfgRetryBtn" onclick="loadSettings()" style="display:none">重试</button></div>
@@ -1420,7 +1409,6 @@
     <button onclick="dSettings.close()">关闭</button>
     <button class="primary" id="cfgSaveBtn" onclick="saveConfig()">保存设置</button></div>
 </dialog>
-
 <dialog id="dProject">
   <h3>新建项目</h3>
   <div id="pLoadBar" class="hint" style="display:none;margin:-4px 0 8px"><span id="pLoadMsg"></span> <button type="button" id="pLoadRetry" onclick="loadProjectOptions()" style="display:none">重试</button></div>
@@ -1443,7 +1431,6 @@
   <div class="row"><button onclick="dProject.close()">取消</button>
     <button class="primary" id="pCreateBtn" onclick="createProject()">创建项目</button></div>
 </dialog>
-
 <dialog id="dModel">
   <h3>切换模型</h3>
   <div class="hint" id="mCur"></div>
@@ -1463,21 +1450,18 @@
   <div class="hint" id="modelSwitchHint">切换模型可能会短暂重启，对话会保留。</div>
   <div class="row"><button onclick="dModel.close()">取消</button><button class="primary" onclick="applyModel()">切换</button></div>
 </dialog>
-
 <dialog id="dQuick" style="width:640px">
   <h3>快速接入（先用一家）</h3>
   <div class="hint" id="qRec"></div>
   <div id="qList" class="hint">加载中…</div>
   <div class="row"><button onclick="dQuick.close()">关闭</button><button onclick="openQuick()">重新检测</button></div>
 </dialog>
-
 <dialog id="dLogin">
   <h3>登录 <span id="loginName"></span></h3>
   <div class="hint">在弹出的浏览器里完成官方登录；完成后点“重新检测”。</div>
   <pre id="loginScreen" class="diffpre" style="max-height:50vh">启动中…</pre>
   <div class="row"><button onclick="closeLogin()">关闭</button><button class="primary" onclick="openQuick()">重新检测</button></div>
 </dialog>
-
 <dialog id="dBrowse" style="width:560px">
   <h3>选择工作目录</h3>
   <div class="hint" id="bPath"></div>
@@ -1486,7 +1470,6 @@
   <div id="bList" style="max-height:50vh;overflow:auto"></div>
   <div class="row"><button onclick="dBrowse.close()">关闭</button></div>
 </dialog>
-
 <dialog id="dKey">
   <h3>安全输入 API Key</h3>
   <div class="hint" id="keyHint"></div>
@@ -1494,16 +1477,13 @@
   <div class="field-err" id="keyErr" role="alert"></div>
   <div class="row"><button onclick="dKey.close()">稍后</button><button class="primary" onclick="submitKey()">提交</button></div>
 </dialog>
-
 <dialog id="dFile">
   <h3 id="fileTitle"></h3>
   <pre id="fileBody"></pre>
   <div class="row"><button onclick="dFile.close()">关闭</button></div>
 </dialog>
-
 <div id="slashPop"></div>
 <div id="toast"></div>
-
 <script src="/static/xterm/xterm.js"></script>
 <script src="/static/xterm/addon-fit.js"></script>
 <script src="/static/xterm/addon-web-links.js"></script>
@@ -1511,7 +1491,6 @@
 <script src="/static/xterm/addon-webgl.js"></script>
 <script>
 // I18N-BEGIN （中英双语：判断只看中文，英文只在显示时用；供 tests/web 用 node 单测）
-// 页面由面板后台送出时，把下面四个值换成英文回退表、当前语言表、可用语言列表和设置里的语言
 var EN = /*EN*/{}/*EN*/, CAT = /*CAT*/{}/*CAT*/, LANG_CFG = /*LANG*/""/*LANG*/, LANGS = /*LANGS*/[]/*LANGS*/;
 var LANG_CODES = (Array.isArray(LANGS) && LANGS.length ? LANGS.map(x => x && x.code).filter(Boolean) : ["zh", "en"]);
 var LANG = LANG_CFG || (typeof localStorage !== "undefined" && localStorage.lang) ||
@@ -1542,7 +1521,6 @@ function tr(zh, ...args) {
   if (e !== z) remember(SHOWN, e, z);
   return e;
 }
-// 后台来的话要显示时用：查得到当前语言就换，缺 key 回退英文，再回退原样
 function L(v) {
   if (LANG === "zh" || typeof v !== "string") return v;
   const d = activeDict(v);
@@ -1569,7 +1547,6 @@ function lookup(s) {
   if (m && (e = lookup(m[2])) !== null) return m[1] + ": " + e;
   return null;
 }
-// 记住一句后台的话，连同去掉前缀以后的后半句（面板常把“名字: ”“出错：”“启动失败——”去掉再显示）
 var CUTS = [[/^出错：/, /^Error: /], [/^[A-Za-z0-9_.\-]+: /, /^[A-Za-z0-9_.\-]+: /], [/^启动失败\s*[—\-:：]+\s*/, /^start failed: /i]];
 function learn(zh, en) {
   zh = String(zh).trim(); en = String(en).trim();
@@ -1591,7 +1568,6 @@ function learnAll(o) {
   }
 }
 function learned(o) { learnAll(o); return o; }
-// 判断函数的入口：只许拿中文。万一传进来的是面板显示过的英文，还原成中文；测试里直接报错
 function J(v) {
   if (LANG !== "en" || typeof v !== "string" || !SHOWN.has(v)) return v;
   if (JUDGE_STRICT) throw new Error("判断函数拿到了英文：" + v);
@@ -1623,7 +1599,6 @@ let pendingRequestSeq = 0, pendingRequestError = "", pcComposingEl = null;
 let pendingRedraw = false, hqPendingRedraw = false, lastHqScreen = "";
 let storedViewPref = ""; try { storedViewPref = localStorage.viewMode || ""; } catch (e) {}
 let viewMode = (storedViewPref === "chat" || storedViewPref === "raw") ? storedViewPref : "term";  // v1.5.0 默认内嵌真终端，显式选过 chat/raw 才尊重旧选择
-// v1.9.3 A5：旧 chat 入口统一隐藏——启动时把 chat/未知偏好迁移为 term，raw 保留，并写回归一值
 if (viewMode === "chat") viewMode = "term";
 storedViewPref = viewMode;
 try { localStorage.viewMode = storedViewPref; } catch (e) {}
@@ -1956,7 +1931,6 @@ function syncTermAskBar() {
   bar.style.display = "flex";
 }
 async function askBarSend(k) {
-  // 点击时重新核对实时状态：未就绪/只读/当前不是 ask 时直接忽略并隐藏，不做无效 key 回退
   if (!termAskBarVisible() || ptyReadonly || !ptyTerm || ptyState !== "open" ||
       !ptyTarget || ptyTarget.name !== sel) {
     syncTermAskBar(); hideTermAskBarNow();
@@ -1986,7 +1960,6 @@ function ptyFitNow(seq) {
   if (seq !== ptyConnSeq || !ptyTerm || !ptyTarget) return;
   const e = ptyEls(ptyTarget.home);
   if (!e.host || !e.host.offsetParent) return;
-  // v1.6.1 确认框/菜单打开期间若容器尺寸未变化则跳过 fit/resize，防止 agy/codex 重绘留残影
   const selAg = (typeof S !== "undefined" && S && Array.isArray(S.agents) && ptyTarget.name)
     ? S.agents.find(x => x && x.name === ptyTarget.name) : null;
   if (ptySentCols > 0 && ptySentRows > 0 && selAg && (selAg.st === "ask" || selAg.menu)) {
@@ -1995,7 +1968,6 @@ function ptyFitNow(seq) {
   }
   ptyTerm._lastHostW = e.host.clientWidth; ptyTerm._lastHostH = e.host.clientHeight;
   if (ptyFit) { try { ptyFit.fit(); } catch (err) {} }
-  // FitAddon 按容器尺寸取整可能多出半行/半列；再按内容区宽高各夹一次，防止横线折行错位
   try {
     const hs = getComputedStyle(e.host);
     const availW = e.host.clientWidth - (parseFloat(hs.paddingLeft) || 0) - (parseFloat(hs.paddingRight) || 0);
@@ -2023,7 +1995,6 @@ function ptyFitAfterLayout(seq) {
     if (seq === ptyConnSeq && ptyTerm) ptyFitNow(seq);
   }, 150);
 }
-// v1.6.0 离线插件：web-links 仅放行 http/https，search 悬浮搜索条，webgl 失败/丢上下文自动回退
 function ptySafeHttpUrl(uri) {
   try {
     const u = new URL(String(uri || ""));
@@ -2077,7 +2048,6 @@ function ptySnapshotTerminal(term) {
   try {
     const buf = term && term.buffer && term.buffer.active;
     if (!buf) return "";
-    // 从底部往上收集，按 UTF-8 字节预算停止，避免先把全部滚动历史拼成超大临时字符串
     const lines = [];
     let bytes = 0;
     for (let i = buf.length - 1; i >= 0; i--) {
@@ -2322,7 +2292,6 @@ function ptyOnClose(seq, home, ev) {
   }
   const target = ptyTarget;
   const key = target ? target.key : ptyCurrentKey(home);
-  // 已连接过的会话意外断开（如面板重启/短暂抖动）：静音自动重连 2 次（1s、2s 退避），失败才降级回原始屏幕
   if ((ptyState === "open" || ptyRetryActive(key)) && target && key && viewMode === "term") {
     if (ptyScheduleRetry(seq, home, key)) return;
   }
@@ -2564,7 +2533,6 @@ function ptyHostPaste(e, home) {
   (async () => {
     const paths = [];
     for (const f of imgs) {
-      // 每张图上传前都重新核验原项目/目标/连接/可写状态，上传请求显式带原项目
       if (!ptyPasteStillOk(home, seq, ws, project, name)) break;
       try {
         const r = await fetchT("/api/upload" + "?project=" + encodeURIComponent(project), {method: "POST",
@@ -2622,7 +2590,6 @@ function ptyInitHosts() {
 function showNoToken() {
   document.body.innerHTML = `<div style="padding:48px;font:15px/1.8 -apple-system,sans-serif"><h2>${tr("需要访问 token")}</h2><p>${tr("请点原来带口令的面板链接重新打开；没有链接就在终端运行")} <code>hub web</code>${tr("（会带上本机 token）。")}</p></div>`;
 }
-
 // PURE-BEGIN
 // 保留文件级边界，提示本身可能含有中文或英文分号。
 function attachmentNotices(note, hints) {
@@ -2648,7 +2615,6 @@ function taskOverview(tasks, agents) {
 }
 // （纯函数：无 DOM 依赖，供 tests/web 用 node 单测）
 var esc = s => escRaw(L(String(s ?? "")));
-// 用户和模型写的字（对话、终端画面、任务标题和备注）原样显示，不查对照表
 var escRaw = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 // v1.6.0 切会话残影缓存：LRU，最多 12 个会话，每个最多 40KB 纯文本
 const PTY_CACHE_MAX = 12, PTY_CACHE_BYTES = 40 * 1024;
@@ -2766,7 +2732,6 @@ function balanceItems(bal, th, compact) {
     }
     return out;
   }
-  // 直连按量余额：只显示金额+币种；缺字段整项不显示（绝不拼 undefined/0）
   if (bal.remaining === null || bal.remaining === undefined) return out;
   const allow = Number(bal.allowance || 0);
   const pct = allow > 0 ? usagePct(bal.remaining, allow) : null;
@@ -2778,7 +2743,6 @@ function balanceItems(bal, th, compact) {
   return out;
 }
 function rawHtml(text, agent, cwd) {
-  // 终端内容必须原样显示（里面可能有等你确认的命令）；只换 hub 自己打印的“已退出”那一整行
   return (text || "").split("\n").map(l => {
     const gone = l.match(/^\[hub\] (\S+) (?:已退出，hub up|has exited; run hub up) (\S+) (?:可重开|to reopen it)\s*$/);
     if (gone && gone[1] === gone[2]) return esc(tr("[hub] {} 已退出，可在面板点“恢复”重开", gone[1]));
@@ -2826,7 +2790,6 @@ function statusItems(a, th) {
   if (st.updated_ts) items.push(`${tr("更新")} ${esc(fmtTime(st.updated_ts))}`);
   return items;
 }
-// v1.5.2 真终端紧凑状态栏：只保留极简额度徽章（不带恢复时间），完整明细放到 title
 function statusQuotaItems(a, th) {
   th = th || {ok: 60, warn: 20};
   const u = (a && a.usage) || {}, st = u.status || {}, bal = u.balance || {}, out = [];
@@ -2905,12 +2868,10 @@ async function sendQuestionKey(project, name, k) {
 }
 function pendingHasSameAsk(project, name, a) {
   const sig = askSigOf(a), q = askIsQuestion(project, name, a);
-  // 问卷里按 ↑↓ 指纹就变，卡片和横幅刷新有先后；同一会话都是问卷就算同一个框，免得又闪出两处
   return (window._pendingItems || []).some(it =>
     String(it.project || "") === String(project || "") && it.name === name &&
     (askSigOf(it) === sig || (q && askIsQuestion(it.project, it.name, it))));
 }
-// 确认框的“允许”按钮和说明：面板没认出选项、或没有“只允许这一次”时，不给按钮，写明怎么操作
 function askGuide(choice, text) {
   if (choice === "question") return {allow: false, tip: ASK_QUESTION_TIP};
   if (choice === "unreadable") return {allow: false, tip: tr("屏幕上有确认框，但面板认不出它的选项。请在 ⌨ 按键里用上下键加回车")};
@@ -2920,8 +2881,6 @@ function askGuide(choice, text) {
   const n = String(text || "").split("\n").length;
   return {allow: true, tip: n > 12 ? tr("共 {} 行，请在框里往下滚，看完再决定", n) : tr("↑↓ 选择，回车确认")};
 }
-// #212 确认框“点一下看全”：只有后端从滚动历史确认拿到完整开头、且缓存的和当前是同一个框，
-// 才把完整内容当作已看清的框（给允许按钮）；否则仍按 partial 处理不给允许
 function askSigOf(a) { return String((a && (a.ask_sig != null ? a.ask_sig : (a.ask_text || ""))) || ""); }
 function askViewState(a, cached) {
   const x = a || {};
@@ -2934,7 +2893,6 @@ function askViewState(a, cached) {
   if (same && c.err) return {text: String(x.ask_text || ""), choice: "partial", full: false, loading: false, err: String(c.err)};
   return {text: String(x.ask_text || ""), choice, full: false, loading: false, err: ""};
 }
-// #238 只有登记类型 codex/agy，且没认出框顶标题（unknown_top）或命令太长没显示全（partial），才给“看原始屏幕”与看后允许
 function askRawEligible(a, av) {
   const kind = String((a && a.kind) || "");
   return (kind === "codex" || kind === "agy") && !!(av && (av.choice === "unknown_top" || av.choice === "partial"));
@@ -2956,15 +2914,12 @@ function askRawStateSigOf(a) {
   const raw = String((a && (a.ask_raw_sig != null ? a.ask_raw_sig : "")) || "");
   return askSigOf(a) + "|" + raw;
 }
-// #247 首页待确认命令框滚动保持用：同一个会话同一个确认框 key 稳定，换确认框/session 就变
 function pendAskScrollKey(it, av) {
   return [String((it && it.project) || ""), String((it && it.name) || ""), askSigOf(it)].join("|");
 }
 function askRawStillValid(cache, a) {
   return !!(cache && cache.stateSig === askRawStateSigOf(a));
 }
-// #223 看全文缓存和当前屏幕核对：当时看到的完整行必须仍连续出现在屏幕末尾附近（后面只允许少量页脚），
-// 否则说明已经换成另一个确认框（哪怕滚动出去的顶部不同、可见部分一样），旧全文要立刻收起
 function askFullStillOnScreen(fullText, screenText) {
   const norm = s => String(s ?? "").split(/\r?\n/).map(l => l.replace(/\s+$/, "").replace(/^(\s*)[❯›>](\s*\d+\.\s)/, "$1 $2"))  // 只移动了光标，还是同一个框
     .filter(l => l.trim() && !/^─{20,}\s*$/.test(l));
@@ -3180,8 +3135,7 @@ function agentShort(a) {
   if (a.st === "quota") return tr("额度用完");
   if (a.st === "off") return tr("已退出");
   return a.status_label || a.st || "";
-}
-// 会话名后面的小标记：有消息排着发不出去。字要短，完整原因悬停看
+} // 会话名后面的小标记：有消息排着发不出去。字要短，完整原因悬停看
 function undeliveredMark(a) {
   const u = a && a.undelivered;
   if (!u) return "";
@@ -3202,8 +3156,6 @@ function projectHover(p) {
   if (p.backup_fail) s += `\n${tr("备份{}失败：", p.backup_fail.overdue ? tr("连续") : "")}${backupReasonText(p.backup_fail.reason || "")}`;
   return s;
 }
-// 侧栏项目行的“额度用完”小标签：单个会话写「会话名 额度用完 · 09:38 恢复」，多个会话写「N 个会话额度用完」；
-// detail 是多行明细，放进项目行的 title 提示里。数据来自 /api/sidebar 的 quota_sessions（缺字段时退回旧口径的数量）。
 function quotaTagInfo(p, now = Date.now()) {
   p = p || {};
   const list = (Array.isArray(p.quota_sessions) ? p.quota_sessions : []).filter(x => x && (x.name || x.label));
@@ -3398,12 +3350,10 @@ function imageCapability(images) {
   if (images === false) return {send: false, hint: tr("该会话暂不支持图片")};
   return {send: true, hint: tr("未验证：该会话可能无法读取图片")};
 }
-// 拖文件：路径插进终端输入框，有安全字符以外的字就加单引号（中文不用）
 function shellQuote(p) {
   const s = String(p);
   return /^[\p{L}\p{M}\p{N}_\-.\/:@%+,=]+$/u.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'";
 }
-// 只认本机的 file:// 地址；认不出、解不开、带控制字符的一律返回空串
 function fileUrlPath(url) {
   const m = String(url || "").trim().match(/^file:\/\/([^\/?#]*)(\/[^?#]*)$/i);
   if (!m || (m[1] && m[1].toLowerCase() !== "localhost") || /%2f/i.test(m[2])) return "";
@@ -3463,7 +3413,6 @@ function labelCheck(raw, agents, selfName) {
   }
   return {ok: true, value: s, warn};
 }
-// #247 新建会话名字下面当场写重名提示（不拦创建；英文名重名仍由提交校验拦）
 function agentNameWarn(raw, agents) {
   const s = String(raw == null ? "" : raw).trim();
   if (!s || Array.from(s).length > 20 || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(s)) return "";
@@ -3776,7 +3725,6 @@ function modelLabel(provider, id) {
   const row = modelOptions(provider).find(m => m.id === id);
   return row ? row.name : String(id ?? "");
 }
-// v1.5.2 思考强度：只有厂商声明 efforts 时才显示下拉；兼容旧后端无此字段
 const EFFORT_LEVELS = ["low", "medium", "high"];
 function providerEfforts(provider) {
   const raw = provider && provider.efforts;
@@ -3822,7 +3770,6 @@ function fillModelEffort(provider, current) {
   sel.innerHTML = opts.join("");
   row.style.display = "block";
 }
-// #174 模型下拉：默认项（空值=用厂商默认）+ 模型列表 + “手动填写…”项
 var MANUAL_MODEL = "__manual__";
 var MODEL_SWITCH_HINT = tr("切换模型可能会短暂重启，对话会保留。");
 function modelDefaultText(provider) {
@@ -3869,8 +3816,7 @@ function modelSelectHtml(provider, rows, current) {
 function modelChosenValue(selValue, manualValue, hidden) {
   if (hidden || selValue === MANUAL_MODEL) return String(manualValue ?? "").trim();
   return String(selValue ?? "");
-}
-// #177 新任务弹窗：产出目录 / 建议模型下拉（默认折叠在“更多选项”）
+} // #177 新任务弹窗：产出目录 / 建议模型下拉（默认折叠在“更多选项”）
 var OUT_OTHER = "__other__";
 function shortenPathLabel(path, max = 42) {
   const s = String(path ?? "");
@@ -3981,7 +3927,6 @@ function launchFailureReason(msg, platform, tmuxSession) {
   msg = J(msg);
   const s = uiText(String(msg == null ? "" : msg), platform, tmuxSession).trim();
   if (!s) return "";
-  // 成败由后端判断并带上这句标记；这里不再猜词，免得会话名含 fail 时误报
   const m = s.match(/会话已创建，但没启动起来[:：]\s*([\s\S]*)/);
   if (!m) return "";
   // 只保留原因：去掉 hub attach 的提示行（界面上不显示命令提示）
@@ -3989,7 +3934,6 @@ function launchFailureReason(msg, platform, tmuxSession) {
     .filter(l => l && !/^hub attach --tabs\b/.test(l));
   return lines.join("\n").trim() || m[1].trim() || s;
 }
-// #182 可暂停大总管：最近用过的项目选择 / 给你的消息（纯文本，无链接）
 function chiefPickProject(stored, names) {
   const list = (names || []).filter(Boolean);
   return (stored && list.includes(stored)) ? stored : (list[0] || "");
@@ -4011,7 +3955,6 @@ function userInboxItemHtml(it) {
   const btn = `<button data-id="${esc(v.id)}" onclick="markInboxRead(this.dataset.id)">${tr("标为已读")}</button>`;
   return `<div class="uimsg ${v.read ? "read" : ""}" data-id="${esc(v.id)}"><div class="uimeta"><b>${esc(v.who)}</b><span>${esc(v.time)}</span>${btn}</div><pre class="uimsgtext">${esc(v.text)}</pre></div>`;
 }
-// #190 排队消息：正文只显示第一行（悬停看全文），纯文本，不显示内部编号；每条可取消
 function queuedWaitReason(st) {  // 对方现在的状态就是没送出去的原因
   return {menu: tr("会话停在菜单上，选完或退出后会自动送到"), ask: tr("对方屏幕上有一个确认框，处理后会自动送到"), off: tr("对方还没启动，启动后会自动送到"),
     login: tr("对方需要先登录，登录后会自动送到"), quota: tr("对方额度用完了，恢复后会自动送到")}[st] || "";
@@ -4032,12 +3975,10 @@ function queuedItemHtml(it, opts) {
     (reason ? `<div class="qreason">${esc(reason)}</div>` : "") +
     (err ? `<div class="qreason qerr">${esc(err)}</div>` : "") + `</div>`;
 }
-// hub send 失败时后端照样 200 + ok:true，只能认成功的原话；不认识的一律当失败，绝不说“已发送”
 function sendAccepted(r) {
   if (r) J(r.msg);
   return !!(r && r.httpOk && r.ok && /消息已排队|: 已排队（|转给用户/.test(String(r.msg || "")));
 }
-// 发送后的底部提示：大白话，不带内部编号；queued：发完后再查，这条是否还在排队（查不到就按还在排队说）
 function sendToastText(msg, queued = true) {
   msg = J(msg);
   const s = String(msg ?? "").trim();
@@ -4049,7 +3990,6 @@ function sendToastText(msg, queued = true) {
   }
   return tr("已送达");
 }
-// 输入框草稿按“项目 + 会话”分开：首页大总管输入框也按收件会话分开
 function draftKey(kind, project, name) {
   return String(kind || "p") + ":" + String(project || "") + "|" + String(name || "");
 }
@@ -4109,12 +4049,10 @@ function quotaShortHtml(short) {
   const m = String(short || "").match(/^(.*?)( ?(?:额度用完|Limit reached))$/);
   return m ? `<span class="st-who">${esc(m[1])}</span><span class="st-state">${esc(m[2])}</span>` : esc(short);
 }
-// #194 首次向导：工作目录默认 ~/hub-projects/<项目名>，跟着项目名变，用户改过就不再覆盖
 function wizardWorkdir(name, touched, current) {
   if (touched) return String(current ?? "");
   return "~/hub-projects/" + String(name ?? "").trim();
 }
-// 全新安装（大总管还是装好时的默认暂停）且除 hq 外没有任何项目时才自动弹向导；老用户哪怕只用大总管也不弹
 function nonHqProjects(meta) {
   const rows = (meta && Array.isArray(meta.projects)) ? meta.projects : [];
   return rows.filter(p => p && p.name && p.name !== "hq");
@@ -4133,7 +4071,6 @@ function cleanCliText(raw) {
     .filter(x => x && !x.startsWith("hub ") && !x.includes("hub attach --tabs")).join("；");
 }
 // 解析 hub project new 的真实输出（HTTP 200 ok:true 也可能是失败文字）：
-// 成功："项目 X 已创建：<home>"，前面可能带成员登记失败行 "<name>: <原因>"；失败是 SystemExit 文字（如 "项目 X 已存在"）。
 function projectNewResult(msg) {
   msg = J(msg);
   const raw = String(msg == null ? "" : msg).replace(/^出错：/, "");
@@ -4151,8 +4088,6 @@ function projectNewResult(msg) {
   const fail = fails.find(f => f.name === "boss") || fails[0] || null;
   return {ok: !fail, created: true, bossFailed: fail ? fail.reason : "", failedName: fail ? fail.name : "", reason: ""};
 }
-// 解析 hub up 真实输出：成功是 "boss: 新建会话 / 恢复会话 / 已在运行"；
-// 启动失败是 "boss: 启动失败——原因" 或 "boss: 需要登录；跳过启动" 等，必须如实报没启动
 function upLaunchResult(msg, name = "boss") {
   msg = J(msg);
   const nm = String(name || "boss");
@@ -4169,7 +4104,6 @@ function upLaunchResult(msg, name = "boss") {
   if (ours.some(l => /新建会话|恢复会话|已在运行/.test(strip(l)))) return {ok: true, reason: ""};
   return {ok: false, reason: cleanCliText(ours.length ? strip(ours[0]) : lines.join("\n")) || tr("没有返回启动结果")};
 }
-// #247 新建项目后启动团队：按 hub up 的真实输出判断团队有没有起来（成功/失败都不说“点启动即可启动”）
 function projectTeamUpResult(msg, httpOk = true) {
   msg = J(msg);
   if (!httpOk) return {ok: false, reason: cleanCliText(String(msg == null ? "" : msg)) || tr("启动请求失败")};
@@ -4188,7 +4122,6 @@ function projectTeamUpResult(msg, httpOk = true) {
 function projectCreatedUpText(name, r) {
   return r.ok ? tr("项目 {} 已创建，团队已启动", name) : `${tr("项目 {} 已创建，但团队没启动起来：", name)}${r.reason}`;
 }
-// #256 平台判断：后端状态接口带 platform；缺省按 Mac（老接口/现有测试默认），只有明确 linux 才换说法
 function platformIsMac(p) {
   return String(p == null ? "" : p).trim().toLowerCase() !== "linux";
 }
@@ -4212,7 +4145,6 @@ function needsLoginText(platform, session) {
     ? tr("需要重新登录：点“在 iTerm 打开”完成登录，登录前不会自动启动。")
     : tr("需要重新登录：请在终端运行 {} 完成登录，登录前不会自动启动。", tmuxAttachHint(session));
 }
-// 把 hub 自己的提示换成面板上点哪里；不认识的文字原样保留，不改成败。只用于操作结果，不能用于终端屏幕
 // 英文那份同样把命令行说法换成面板上点哪里
 function uiTextEn(v, platform, tmuxSession) {
   const attach = platformIsMac(platform) ? "click “Open in iTerm” at the top" : tmuxAttachHint(tmuxSession);
@@ -4302,7 +4234,6 @@ function sessionNeverStarted(a, conv) {
   const lbl = String(a.status_label || "");
   return a.st === "off" && (lbl === "未运行" || lbl === "未启动");
 }
-// #212/#223 手动停用且没有对话记录的会话（不管以前有没有启动过）：对话页写明状态并给启动按钮，不再空白
 function sessionStoppedUnused(a, conv) {
   if (!a || a.stopped !== true) return false;
   if (a.running === true) return false;
@@ -4326,8 +4257,6 @@ function startActionFailed(r, msg, name) {
   // 认不出成功标志时不当成功，避免把未知失败说成已启动
   return !/新建会话|恢复会话|已在运行|已启动|启动成功/.test(probe);
 }
-// #212 向导启动后马上退出的原因：只看本次启动标记之后、去掉 hub 自己的退出提示和 shell 提示符
-// 启动标记按界面语言打印；换语言前开的会话还是老样子，所以两种都认
 function startMarkers(name) { return ["[hub] 启动标记 " + name, "[hub] start marker " + name]; }
 function wizardExitReason(screen, name) {
   const nm = String(name || "boss");
@@ -4349,7 +4278,6 @@ function wizardExitReason(screen, name) {
   }
   return cleanCliText(out.slice(-4).join("\n"));
 }
-// #231 项目页 iTerm 提示：仅项目页、数据明确说 show:true 且没装/会话/接入都确定没被排除时才显示
 // #256 非 Mac 没接终端是常态，不常驻提示；顶栏按钮可以复制命令
 function itermHintVisible(it, homeView, platform) {
   if (homeView || !it || it.show !== true) return false;
@@ -4373,7 +4301,6 @@ function projectWorkdirAutoMkdir(name, workdir, touched) {
   return !touched && !!n && !!wd && wd === suggestWorkdir(n, "");
 }
 // PURE-END
-
 function toast(m, ms = 3000) { const t = $("toast"); t.textContent = L(m); t.style.opacity = 1; clearTimeout(t._h); t._h = setTimeout(() => t.style.opacity = 0, ms); }
 function activeTmuxSession() {
   const st = (!HOME_VIEW && S && (!CUR_PROJECT || S.project === CUR_PROJECT)) ? S.tmux_session : "";
@@ -4384,7 +4311,6 @@ function activeTmuxSession() {
   if (META && META.project) return tmuxAttachSession(META.project);
   return tmuxAttachSession("", "");
 }
-// 顶栏按钮：Mac 打开 iTerm；其他系统复制 tmux 命令，由用户到自己的终端里运行
 function openTerminal() {
   if (platformIsMac(PLATFORM)) return act({act: "iterm"});
   copyText(tmuxAttachHint(activeTmuxSession()));
@@ -4426,12 +4352,10 @@ function netProblem(status) {
     if (Date.now() - netWarnAt[500] > 8000) { netWarnAt[500] = Date.now(); toast(tr("服务器出错（HTTP {}），先保留上次数据", status)); }
   }
 }
-// 统一请求：检查 HTTP 状态（403 口令失效 / 5xx 弱提示并保留旧数据），返回 {ok, status, data}
 async function fetchJSON(url, opts = {}) {
   let r;
   try { r = await fetchT(url, opts); } catch (e) { return {ok: false, status: 0, data: null}; }
   if (!r.ok) { netProblem(r.status); return {ok: false, status: r.status, data: null}; }
-  // 只有主状态/侧栏请求恢复成功才撤掉“口令失效”横幅；其它接口返回 200 不代表口令有效（403 时它们也可能失败/未校验）
   if (/^\/api\/(state|sidebar)\b/.test(url)) {
     const aw = $("authWarn"); if (aw && aw.style.display !== "none") aw.style.display = "none";
   }
@@ -4451,7 +4375,6 @@ async function actRes(d, opts = {}) {
   }
   return {ok, httpOk: res.ok, status: res.status, msg, code: typeof j.code === "string" ? j.code : ""};
 }
-// 确认框有没有真的按下“允许”：只认后台给的代号，不看文字（文字会随语言变）；没有代号就当没按成
 function actApproved(r) {
   return !!(r && r.httpOk === true && r.ok === true && r.code === "approved");
 }
@@ -4553,7 +4476,6 @@ async function refreshAgyUsage() {
   renderVendorBar(S.vendors);
 }
 
-// #231 项目页顶部：项目 tmux 会话在、但没有任何客户端接入时提示 iTerm 窗口没打开
 function resetItermHint() {
   itermHintBusy = false;
   itermHintSeq += 1;
@@ -4605,7 +4527,6 @@ async function openItermHint() {
     btn.textContent = tr("在 iTerm 打开");
     return;
   }
-  // 打开成功：先隐藏并稍等后端看到客户端接入，避免缓存期内又闪出来
   itermHintSuppress = {project, until: Date.now() + 8000};
   if (err) err.textContent = "";
   btn.disabled = false;
@@ -4614,7 +4535,6 @@ async function openItermHint() {
   refresh();
 }
 
-// #212 确认框看全：按 项目|会话 缓存从滚动历史拿到的完整内容；确认框变了（ask_sig 变）自动作废
 let ASK_FULL = {};
 function askCacheKey(project, name) { return (project || "") + "|" + (name || ""); }
 function askViewFor(project, name, a) { return askViewState(a, ASK_FULL[askCacheKey(project, name)]); }
@@ -4687,7 +4607,6 @@ function rerenderAskUI(project, name) {
   }
 }
 
-// #238 codex/agy unknown_top 看原始屏幕（三处共用：项目页、首页待确认、大总管页）
 let ASK_RAW = {};
 let ASK_RAW_MSG = {};
 function askRawViewFor(project, name, a) {
@@ -4910,7 +4829,6 @@ function drawHead() {
     applyAskRawScroll(b, prevRawScroll);
   }
   else if (a.st === "quota" || (a.st === "off" && quotaWaiting(a))) {
-    // 额度用完：到点会自动恢复原会话并继续任务；也可以先把它名下任务转交
     const cands = S.agents.filter(x => x.name !== a.name && x.st === "idle");
     const when = a.quota_reset_at ? fmtTime(a.quota_reset_at) : "";
     b.style.display = "block";
@@ -4967,7 +4885,6 @@ function toggleTermComposer() {
     if (inp) inp.focus();
   }
 }
-// v1.9.3 A5：项目/首页共用视图切换逻辑；旧 chat 入口统一隐藏（chat/未知兜底为 term，raw 保留）
 function applyViewMode(m, home) {
   const mode = m === "raw" ? "raw" : "term";
   viewMode = mode; storedViewPref = mode; try { localStorage.viewMode = mode; } catch (e) {}
@@ -4987,7 +4904,6 @@ function applyViewMode(m, home) {
   drawScreen();
 }
 function setView(m) {
-  // 共用 applyViewMode(m, false)：ptyStop(); ptyFailKey = ""; if (m === "term") { screenSeq++; ... }
   // renderStatus(selectedStatusAgent(S.agents, sel)); drawScreen();
   return applyViewMode(m, false);
 }
@@ -5001,7 +4917,6 @@ function setKeysBar(open, auto) {
 }
 function toggleKeys() { setKeysBar(!keysOpen, false); }
 function keysAskKey(project, a) {
-  // ask_text 是屏幕最后几行：去掉光标位置和选项下面的状态行，免得光标一动就当成新确认框
   const lines = String((a && a.ask_text) || "").split("\n").map(l => l.replace(/^\s*[❯›>]\s*/, "").replace(/\s+/g, " ").trim());
   let end = lines.length - 1;
   while (end >= 0 && !/^\d+[.)]\s/.test(lines[end])) end--;
@@ -5013,7 +4928,6 @@ function syncKeysBar(project, agents, selected) {
   const list = agents || [];
   const active = {};
   for (const ag of list) if (ag && ag.st === "ask") active[keysAskKey(proj, ag)] = true;
-  // 当前项目里已经不在等确认（或换成新确认框）的旧记录清掉；别的项目的记录保留
   for (const k of Object.keys(keysAskExpanded)) {
     if (k.startsWith(proj + "|") && !active[k]) delete keysAskExpanded[k];
   }
@@ -5024,19 +4938,16 @@ function syncKeysBar(project, agents, selected) {
   const key = keysAskKey(proj, selected);
   const question = askIsQuestion(proj, selected.name, selected);
   if (!keysAskExpanded[key]) {
-    // 这一次确认框第一次见到：自动展开一次；用户收起、或切走再切回同一个确认框，都不再弹开
     keysAskExpanded[key] = true;
     if (!question && !keysOpen) setKeysBar(true, true);
   } else if (question && keysAskAuto) {
     setKeysBar(false, false);  // 问卷卡片自己带 6 个按键，不再重复弹出一排
   }
 }
-// 每个会话当前显示多少条：点“加载更早的消息”加一档；切会话或点“回到底部”时还原
 const CONV_PAGE = 40, CONV_STEP = 100;
 let convLimits = {}, convMoreSeq = 0;
 function convKey(name) { return CUR_PROJECT + "|" + name; }
 function resetConvLimit(name) { delete convLimits[convKey(name)]; convMoreSeq++; }
-// 原来的第一条消息现在排在第几：新消息只会加在后面，从“一条都没新增”的位置往前找
 function findOldFirst(now, old, oldCount) {
   if (!old.length) return -1;
   for (let i = now.length - oldCount; i >= 0; i--)
@@ -5055,19 +4966,16 @@ async function loadEarlier(btn) {
   if (my !== convMoreSeq || projectNow !== CUR_PROJECT || !el.contains(btn) || name !== (hq ? hqBossName() : sel)) return;
   if (!conv.ok) { btn.disabled = false; btn.textContent = tr("加载失败，点这里重试"); return; }
   convLimits[key] = limit;
-  // 作废还在路上的轮询，免得拿旧条数的内容盖掉；新内容加在上面，保持正在看的位置不动
   if (hq) hqSeq++; else screenSeq++;
   const oldMsgs = [...el.querySelectorAll(".msg")], n0 = oldMsgs.length;
   const oldHtml = oldMsgs.slice(0, 5).map(x => x.outerHTML);
   const oldTop = n0 ? oldMsgs[0].getBoundingClientRect().top : 0, fromBottom = el.scrollHeight - el.scrollTop;
   el.innerHTML = conv.html;
   if (hq) lastHqScreen = conv.html; else lastScreen = conv.html;
-  // 等待期间可能又来了新消息（加在底部），所以认准原来的第一条，不按到底部的距离算
   const msgs = [...el.querySelectorAll(".msg")], at = findOldFirst(msgs.map(x => x.outerHTML), oldHtml, n0);
   if (at >= 0) el.scrollTop += msgs[at].getBoundingClientRect().top - oldTop;
   else el.scrollTop = el.scrollHeight - fromBottom;
 }
-// 发件人：项目名和会话名原样，固定称呼（用户（终端）、来源未核实、看门狗…）换成当前语言
 function fromShown(v) {
   const s = String(v || ""), i = s.lastIndexOf("/") + 1;
   return s.slice(0, i) + L(s.slice(i));
@@ -5235,10 +5143,8 @@ document.addEventListener("keydown", e => {
   }
 }, true);
 function setHqView(m) {
-  // 共用 applyViewMode(m, true)：ptyStop(); ptyFailKey = ""; if (m === "term") { hqSeq++; ... } drawHqScreen();
   return applyViewMode(m, true);
 }
-// 不在 ResizeObserver 的布局通知期写回 DOM。每个观察器每帧最多更新一次，
 // 执行时重新读取尺寸，避免使用同一帧中间状态的高度。
 function frameResizeObserver(update) {
   let scheduled = false;
@@ -5251,7 +5157,6 @@ function frameResizeObserver(update) {
     });
   });
 }
-// 按上一次可见尺寸下的滚动位置判断，避免把布局变化当成用户上翻。
 function watchBottom(el) {
   let follow = true, height = el.clientHeight;
   el.addEventListener("scroll", () => {
@@ -5285,7 +5190,6 @@ if (typeof ResizeObserver !== "undefined") {
 function scrollToBottom(el) {
   if (!el) return;
   el.scrollTop = el.scrollHeight;
-  // 图片/字体/布局可能在下一帧才定高：再贴一次底，避免切会话后停在顶部
   // 这一帧里用户已经往上翻了就不再贴，免得把人拉回底部
   const top = el.scrollTop;
   const again = () => { if (el.scrollTop >= top - 1) el.scrollTop = el.scrollHeight; };
@@ -5396,8 +5300,6 @@ async function drawScreen() {
     return;
   }
   if (ptyTarget || ptyTerm) ptyStop();
-  // 同一会话上一次取屏还没回来时，2 秒轮询不再发起新请求：否则每次 ++screenSeq 都会让慢响应作废，
-  // 响应超过 2 秒（机器忙/抓屏慢）时屏幕永远刷不出来。切会话/切项目会 ++screenSeq，不受影响。
   const flightKey = projectNow + "|" + target;
   if (screenFlight && screenFlight.key === flightKey && screenFlight.seq === screenSeq &&
       Date.now() - screenFlight.t < 20000) return;
@@ -5414,7 +5316,6 @@ async function drawScreen() {
   let j = null;
   try { j = learned(await r.json()); } catch (e) { return; }
   if (!j) return;
-  // JSON 解析也是异步的：解析完再核对一次目标/视图，切到终端后旧响应不能再改建议、按键栏和 pinned
   if (mySeq !== screenSeq || target !== sel || projectNow !== CUR_PROJECT || ptyEffectiveMode() === "term") return;
   const t = j.text;
   fillSuggest(j.suggest || "");
@@ -5426,7 +5327,6 @@ async function drawScreen() {
   let k = rows.length - 1; while (k >= 0 && !rows[k].trimStart().startsWith("❯")) k--;
   let cut = k; while (cut > 0 && !rows[cut - 1].includes("────")) cut--;
   cut = k > 0 && cut > 0 ? cut - 1 : rows.length;
-  // 等确认时上面的确认框已经写着同样的内容，不在底部再重复一遍；看原始屏幕/问卷时整屏都放进去
   const asking = !!(a && a.st === "ask");
   const inMenu = !!(a && a.menu);  // 菜单就在终端屏幕里，整屏照原样显示
   if (rows.length - cut > 6 || inMenu || (asking && (mode !== "chat" || askIsQuestion(CUR_PROJECT, target, a)))) cut = rows.length;
@@ -5475,7 +5375,6 @@ async function drawScreen() {
       scrollToBottom(el); pendingRedraw = false; $("newHint").style.display = "none";
       return;
     }
-    // 没有对话视图时不解释，直接显示屏幕内容；右上角小字“原始屏幕”
     const fb = rawHtml(body, target, a && a.cwd);
     if (fb === lastScreen && !switched) { pendingRedraw = false; $("newHint").style.display = "none"; showRawTag("rawTag", el); return; }
     el.innerHTML = fb; lastScreen = fb; showRawTag("rawTag", el);
@@ -5504,13 +5403,11 @@ async function drawScreen() {
   el.innerHTML = html; lastScreen = html; showRawTag("rawTag", el);
   scrollToBottom(el); pendingRedraw = false; $("newHint").style.display = "none";
 }
-// 会话给出的“建议回复”直接放进输入框并选中：回车即发送，直接打字就替换掉
 let suggested = "";
 function fillSuggest(sg) {
   const el = $("input"), st = ATTACH.input;
   if (el.value && el.value !== suggested) { suggested = ""; return; }  // 用户自己在写，不打扰
   if ((CUR_PROJECT || (META && META.project)) === "hq") sg = "";   // 这一页也是发给大总管，算用户授权，不能一按回车就发出去
-  // 框下面挂着拖进来或粘贴的图时不填新的，免得回车多带一句没写过的话
   if (sg !== suggested && (st.items.length || st.uploading > 0)) sg = "";
   if (sg === suggested) return;
   el.value = sg; suggested = sg; el.fitHeight?.();
@@ -5532,8 +5429,6 @@ function dropSuggest() {
 }
 
 // ---------- 总管页的灰字：只当占位文字显示，不进 value ----------
-// 从面板发给大总管的话算用户本人授权，所以回车要先在灰字出现后用鼠标点过框；发的只能是显示着的那句。
-// used 是刚发过消息时的那句（屏幕没换之前不再显示）；locked 是点过以后那句变了（光标离开或再点之前不换新的）
 const HQG = {text: "", boss: "", used: "", armed: false, locked: false, flight: 0, seq: 0, fitted: ""};
 function hqGrayShown() {
   const st = ATTACH.hqInput;
@@ -5549,7 +5444,6 @@ function renderHqPlaceholder() {
   if (el.placeholder !== text) el.placeholder = text;
   fitHqGray(el, gray ? text : "", base);
 }
-// 长的灰字要整句看得见，框跟着长高；高到放不下就干脆不显示，免得发出没看全的话
 function fitHqGray(el, text, base) {
   if (!text) { el.style.minHeight = ""; HQG.fitted = ""; return; }
   if (el.value !== "" || COMPOSING.hqInput || !el.offsetParent) return;
@@ -5624,7 +5518,6 @@ addEventListener("mouseup", () => { screenDragging = false; hqDragging = false; 
     openPathMenu(link, r.left, r.bottom);
   });
 });
-// 能获得焦点的元素，从它开头按下鼠标拖不出选区：按着的时候先拿掉 tabindex，松手再放回来（键盘还能选到）
 document.addEventListener("mousedown", e => {
   const link = e.target.closest && e.target.closest(".plink");
   if (!link) return;
@@ -6013,7 +5906,6 @@ document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || e.isComposing || e.keyCode === 229) return;
   closeVendorPop();
   if (quotaPopOpen) { closeQuotaPop(); return; }
-  // 有 <dialog open> 时 Esc 归浏览器关弹窗；否则依次关浮动菜单、再关任务抽屉
   if (document.querySelector("dialog[open]")) return;
   const sm = $("sbMenu"), am = $("agentMenu");
   const menuOpen = (sm && sm.style.display !== "none") || (am && am.style.display !== "none");
@@ -6046,7 +5938,7 @@ function confirmFinish(v, fromClose) {
   if (d && d.open && typeof d.close === "function") { d._ignoreClose = (d._ignoreClose || 0) + 1; try { d.close(); } catch (e) { d._ignoreClose = Math.max(0, d._ignoreClose - 1); } }
   if (r) r(!!v);
 }
-async function uiConfirm(msg, opts) {
+async function uiConfirm(msg, opts, factsArg) {
   opts = opts || {};
   const d = $("dConfirm");
   if (!d) return typeof document === "undefined" && typeof confirm === "function" ? !!confirm(String(msg == null ? "" : msg)) : false;
@@ -6057,6 +5949,16 @@ async function uiConfirm(msg, opts) {
   if (tx) tx.textContent = String(msg == null ? "" : msg);
   if (cancel) cancel.textContent = tr("取消");
   if (ok) { ok.textContent = opts.okText || "OK"; ok.className = opts.danger ? "confirm-danger" : "primary"; }
+  const facts = opts.details || opts.facts || (factsArg && (factsArg.details || factsArg)), fb = $("dConfirmFacts");
+  if (fb) {
+    const show = !!(opts.danger || facts);
+    fb.style.display = show ? "" : "none";
+    if (show) {
+      const f = facts || {}, val = (a, b, d) => a != null && a !== "" ? a : (b != null && b !== "" ? b : d), put = (id, v) => { const e = $(id); if (e) e.textContent = String(v); };
+      put("dConfirmDir", val(f.dir, f.write_dir, "—")); put("dConfirmStart", val(f.start, f.launch, "—"));
+      put("dConfirmRecover", val(f.recover, f.recovery, "—")); put("dConfirmKeep", val(f.keep, f.archive, "—"));
+    }
+  }
   return await new Promise(resolve => {
     confirmResolve = resolve;
     try { if (!d.open) d.showModal(); } catch (e) { try { d.setAttribute("open", ""); } catch (_) {} }
@@ -6084,10 +5986,10 @@ function copyAgentIdFromMenu() {
   if (n) ptyCopyText(String(n), null);
 }
 async function stopAgentFromMenu() {
-  const n = agentMenuTarget, project = agentMenuProject || currentProjectName();
+  const n = agentMenuTarget, project = agentMenuProject || currentProjectName(), a = (S && Array.isArray(S.agents) && S.agents.find(x => x && x.name === n)) || {};
   closeAgentMenu();
   if (!n) return;
-  if (!(await uiConfirm(tr("停止 {}？对话已存盘，之后点恢复可接上", n), {title: tr("停止"), okText: tr("停止"), danger: true}))) return;
+  if (!(await uiConfirm(tr("停止 {}？对话已存盘，之后点恢复可接上", n), {title: tr("停止"), okText: tr("停止"), danger: true}, {details: {dir: a.cwd || "—", start: tr("不启动：只停止当前会话"), recover: tr("对话已存盘，可点恢复接上"), keep: tr("保留会话登记，不归档")}}))) return;
   if (currentProjectName() !== project || (stateProject() && stateProject() !== project)) { toast(tr("对象已失效，请刷新")); return; }
   const r = await actRes({act: "stop", project, name: n}, {toast: false, skipRefresh: true});
   if (r && r.msg) toast(r.msg);
@@ -6100,8 +6002,8 @@ async function deleteAgentFromMenu() {
   if (!n || !a) { toast(tr("对象已失效，请刷新")); return; }
   if (currentProjectName() !== project || (stateProject() && stateProject() !== project)) { toast(tr("对象已失效，请刷新")); return; }
   const shown = a.label || n;
-  if (!(await uiConfirm(tr("删除会话：显示名「{}」 · 会话 ID「{}」？", shown, n), {title: tr("删除"), okText: tr("删除"), danger: true}))) return;
-  if (!(await uiConfirm(tr("再次确认：删除显示名「{}」（会话 ID「{}」）？将先停止会话，再移除登记并归档相关消息，不可恢复。", shown, n), {title: tr("删除"), okText: tr("删除"), danger: true}))) return;
+  if (!(await uiConfirm(tr("删除会话：显示名「{}」 · 会话 ID「{}」？", shown, n), {title: tr("删除"), okText: tr("删除"), danger: true}, {details: {dir: a.cwd || "—", start: tr("不启动：先停止会话再删除"), recover: tr("失败可重试；删除不可恢复"), keep: tr("移除登记，相关消息归档保留")}}))) return;
+  if (!(await uiConfirm(tr("再次确认：删除显示名「{}」（会话 ID「{}」）？将先停止会话，再移除登记并归档相关消息，不可恢复。", shown, n), {title: tr("删除"), okText: tr("删除"), danger: true}, {details: {dir: a.cwd || "—", start: tr("不启动：先停止会话再删除"), recover: tr("失败可重试；删除不可恢复"), keep: tr("移除登记，相关消息归档保留")}}))) return;
   const r = await actRes({act: "session_delete", project, name: n}, {toast: false, skipRefresh: true});
   if (r && r.msg) toast(r.msg);
   if (!r || !r.httpOk || !r.ok) return;
@@ -6188,7 +6090,6 @@ async function key(k) {
   if (!r.httpOk || !r.ok) { toast(r.msg || tr("按键没发出去")); return; }
   toast(keyToastText(k));
 }
-// hub send 不管送没送到都回“已排队（编号）”，所以发完再查一次这条还在不在排队
 async function sentStillQueued(project, name, msg) {
   if (/代发/.test(String(msg || ""))) return true;  // 还在待发箱里，对方的排队列表查不到
   const id = (String(msg || "").match(/已排队（([0-9a-f]+)）/) || [])[1];
@@ -6212,7 +6113,6 @@ async function send() {
   const to = sel, proj = CUR_PROJECT;
   const r = await actRes({act: "send", project: proj, name: to, text: text}, {toast: false});
   if (!sendAccepted(r)) {
-    // 没发出去：原文放回输入框（图片以路径形式留在文字里）；已切到别的会话就不放，免得发错人
     if (sel === to && CUR_PROJECT === proj && !HOME_VIEW && DRAFT_KEYS.input === ikey) {
       const now = $("input").value;
       suggested = "";   // 用户按过发送了，放回来的算用户的话
@@ -6229,8 +6129,6 @@ async function send() {
 }
 // 回车提交的统一入口。中文输入法有两个坑：
 //  1) 选字阶段 keydown 的 isComposing 为 true，或部分环境只给 keyCode===229；
-//  2) Safari 等在“回车上屏英文”那一下，compositionend 先于 keydown 触发，
-//     此时 isComposing 已是 false，会把一个回车当成发送 → 指令只发出一半。
 // 所以额外记录 compositionend 时间，结束后 100ms 内的回车一律忽略。
 function bindEnter(el, fn) {
   if (!el) return;
@@ -6369,7 +6267,6 @@ function inputDraftKey() {
   return draftKey("p", proj, sel || "");
 }
 function hqDraftKey() {
-  // 只按项目分：总管的名字要等状态回来才知道，放进键里会让刚打的字对不上
   let proj = (META && META.project) || "hq";
   if (HOME_VIEW && typeof chiefPaused === "function" && chiefPaused()) {
     const rows = chiefProjectRows();
@@ -6385,7 +6282,6 @@ function attachBucket(scope) {
   return b;
 }
 function syncDrafts() {
-  // 先存当前输入框里的内容（程序直接改 value 也能保住），再按新会话恢复对应草稿和附件
   const ik = inputDraftKey();
   if (ik !== DRAFT_KEYS.input) dropSuggest();
   if (DRAFT_KEYS.input) DRAFTS[DRAFT_KEYS.input] = suggested && $("input").value === suggested ? "" : $("input").value;
@@ -6440,7 +6336,6 @@ function attachCap(scope) { return imageCapability(attachAgent(scope).images); }
 function updateAttachUI(scope) {
   const st = ATTACH[scope], refs = attachRefs(scope);
   if (!refs.bar) return;
-  // 还没加载到会话信息（S.agents 未返回/尚未选中）时先不显示“未验证/不支持”提示，避免进项目页时闪一下
   const ag = attachAgent(scope);
   const cap = (ag && ag.name) ? attachCap(scope) : {send: true, hint: ""};
   const wait = st.pending > 0 ? tr("正在查找或复制 {} 个文件…", st.pending) : "";
@@ -6534,7 +6429,6 @@ function addImageFiles(scope, files) {
   if (scope === "input") dropSuggest();   // 和拖图片一样，不把没动过的灰字带出去
   use.forEach(f => uploadAttachment(scope, f));
 }
-// ---------- 拖文件：先用拖放数据里的 file://，没有就按文件信息查原文件，再不行才复制（文件夹不复制） ----------
 const DROP_MAX = 20, COPY_MAX = 20 * 1024 * 1024, IMAGE_MAX = 10 * 1024 * 1024;
 let dropQueue = Promise.resolve();   // 两个输入框、连拖几次都排这一队：后台一次只查一个
 let dropGiveUp = 0;                  // 后台完全不回应时加一：当时在跑和排队的批次都不再发请求
@@ -6587,7 +6481,6 @@ function dirWhy(reason) {
     return tr("这次没查成");
   return tr("没找到它的位置");
 }
-// 同一个原因最多列两个名字。名字不经过 tr，免得叫“上传”的文件被翻译
 function dropNames(names) {
   return names.slice(0, 2).join(tr("、")) + (names.length > 2 ? tr(" 等 {} 个", names.length) : "");
 }
@@ -6647,7 +6540,6 @@ async function resolveDrop(job, e) {
     if (silent) throw {dead: true};   // 太大不能复制，也就没有第二个请求可试
     dropFail(job, e, tr("超过 20MB，没有复制")); return;
   }
-  // 查找都没回应的，复制不再等那么久；后台回过话、只是在传大文件的照给 60 秒
   const wait = silent ? 15000 : 60000;
   const r = e.att && f.size <= IMAGE_MAX
     ? await dropRequest(job, "/api/upload", {method: "POST", headers: {"Content-Type": f.type || "application/octet-stream"}, body: f}, wait)
@@ -6889,7 +6781,6 @@ async function openAgent() {
   setAgentCreating(false);
   clearAgentErrors();
   agentBaseEdited = false;
-  // 每次打开都是干净表单：关掉再开不串上次（或上次去快速接入时）的内容
   $("aName").value = ""; $("aBase").value = ""; $("aRole").value = "";
   const home = !!HOME_VIEW && !!(META && META.multi);
   if (home && !SIDEBAR) await loadSidebar();  // 侧栏每隔几秒就刷新，有数据就不等，弹窗立刻打开
@@ -6951,7 +6842,6 @@ function modelSelectFillEls(sel, inp, provider, rows, current) {
 function agyManualSnapshot(sel, inp) {
   return {text: inp && inp.style.display !== "none" ? inp.value : null};
 }
-// agy 清单异步到达时：如果用户已经在手填框里改了字（或选了“手动填写…”），保留手填内容，不能清掉
 function agyFillPreservingManual(sel, inp, p, rows, snap) {
   if (!sel || !inp) return;
   const manualNow = (sel.style.display !== "none" && sel.value === MANUAL_MODEL)
@@ -7018,14 +6908,12 @@ function fillProvider(keep) {
     modelSelectFillEls($("aModelSel"), $("aModel"), p, undefined, cur);
     applyKeepModel("aModelSel", "aModel", keep);
   }
-  // C3：没配 Key 的厂商不再就地填 Key，改为一行说明 + “去快速接入”
   const needKey = !!(p.needs_key && !p.has_key);
   $("keyRow").style.display = needKey ? "block" : "none";
   if (!needKey) { const ke = $("aKeyErr"); if (ke) ke.textContent = ""; }
   const n = modelOptions(p).length;
   $("mhint").textContent = L(p.tips || "") + (n ? tr("（共 {} 个建议模型，点模型框选）", n) : (p.id === "agy" ? tr("（模型清单从 agy 读取，点模型框选）") : ""));
-}
-// 快速接入关闭后：重新读厂商/检测结果，刷新还开着的弹窗（保留已填内容）
+} // 快速接入关闭后：重新读厂商/检测结果，刷新还开着的弹窗（保留已填内容）
 async function afterQuickClosed() {
   const agentOpen = $("dAgent") && $("dAgent").open;
   const wizOpen = $("dWizard") && $("dWizard").open;
@@ -7193,7 +7081,6 @@ function currentProjectWorkdir() {
   return "";
 }
 function agentProjectList() { return agentProjectChoices(SIDEBAR, META); }
-// 查重只看要建进去的那个项目；名单来自侧栏每个项目自带的 names（S.agents 是上一个看过的项目，不能用）
 function agentDupList() {
   if (!(HOME_VIEW && META && META.multi)) return S.agents || [];
   const p = agentProjectById($("aProject") ? $("aProject").value : "");
@@ -7300,7 +7187,6 @@ async function openTask() {
   if ($("tDepends")) $("tDepends").value = "";
   tModelTouched = false;
   $("tMore").open = false;  // 每次打开都是折叠的
-  // 目录都是现成数据，打开时就填好，不等模型清单，免得冲掉用户已选的
   const outTasks = HOME_VIEW ? ((HQ_STATE && HQ_STATE.tasks) || []) : (S.tasks || []);
   const outAgents = taskContextAgents();
   const choices = outputDirChoices(currentProjectWorkdir(), outAgents, outTasks);
@@ -7335,7 +7221,6 @@ async function addTask() {
   const dependsOn = wbParseDepsInput($("tDepends") ? $("tDepends").value : "");
   dTask.close();
   resetTaskForm();  // 先清空再发：等请求返回时用户可能已经在写下一个任务
-  // 直接选了“交给谁”：和任务卡指派一样，先问要不要切模型，再把任务发出去（反过来会话已经用旧模型开工了）
   const sw = to && toAgent && suggest ? await applySuggestedModel(suggest, to, toAgent) : {};
   const msg = await act({act: "task_add", title, to, output_dir: outputDir, suggest_model: suggest,
     workspace_mode: workspaceMode, depends_on: dependsOn});
@@ -7372,6 +7257,9 @@ function openCard(id, opts = {}) {
   if (t.started_ts) bits.push(`${tr("开始")} ${t.started_ts}`);
   if (t.done_ts) bits.push(`${tr("完成")} ${t.done_ts}`);
   $("cMeta").textContent = bits.join(" · ");
+  const cs = $("cStages"); if (cs) cs.innerHTML = taskStageBarHtml(t);
+  const wtp = taskWorktreePath(t), cw = $("cWorktree"); if (cw) { cw.style.display = wtp ? "" : "none"; cw.dataset.worktree = wtp; cw.textContent = wtp ? "worktree " + wtp : ""; }
+  const ninfo = taskNextInfo(t), cn = $("cNext"); if (cn) { cn.textContent = ninfo.label; cn.disabled = ninfo.disabled; }
   $("notes").innerHTML = (t.notes || []).length ? t.notes.map(renderNote).join("") : '<div class="hint">' + tr("（还没有记录）") + '</div>';
   $("cTo").innerHTML = agentOptions(""); $("cTo").value = t.owner || "";
   $("cText").value = ""; $("cOut").value = "";
@@ -7460,7 +7348,6 @@ async function cardOut() {
   await act({act: "task_output", project, id, dir: v});
   if (!drawerProjectValid(project, epoch)) return;
   $("cOut").value = "";
-  // 立刻记到本地任务对象：不等 2 秒轮询，刚登记的目录马上出现在新任务下拉里
   for (const tasks of [S.tasks, HQ_STATE && HQ_STATE.tasks]) {
     for (const task of (tasks || [])) {
       if (String(task.id) !== String(id)) continue;
@@ -7503,7 +7390,6 @@ function knownPrefixes() {
 }
 const NOTE_WHO = {"我": "You", "终端": "Terminal", "系统": "System", "看门狗": "Watchdog"};
 function renderNote(line) {
-  // 开头是“时间 谁: ”：固定的几个称呼换成当前语言，备注正文不动
   if (LANG === "en") line = line.replace(/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (我|终端|系统|看门狗): /, (_, t, who) => `${t} ${NOTE_WHO[who]}: `);
   let html = escRaw(line);
   for (const p of extractPaths(line, knownPrefixes())) {
@@ -7961,7 +7847,6 @@ async function loadDiff(id) {
   let url = "/api/task_diff?id=" + encodeURIComponent(id);
   if (snapOnly) url += "&snapshot_only=1&gen=" + encodeURIComponent(gen);
   const res = await fetchJSON(url);
-  // 快速切换任务卡时旧 diff 晚到：序号、项目或当前任务对不上就丢弃
   if (mySeq !== diffSeq || !drawerProjectValid(project, epoch) || !curCard || String(curCard.id) !== String(id)) return;
   if (!res.ok || !res.data) { $("diffBox").textContent = tr("读取失败"); return; }
   const d = res.data;
@@ -8026,7 +7911,6 @@ function rememberSwitch(taskId, prev) {  // 记下原模型，任务完成后询
   if (!prev) return;
   try { localStorage.setItem("sw_" + taskId, JSON.stringify(prev)); } catch (e) {}
 }
-// 切换了就返回 {prev: 原来的 {name, provider, model}}；跨厂商不切，返回 {note: 说明}，由调用方和结果一起提示
 async function applySuggestedModel(suggestModel, to, a) {
   if (!P) await loadProviders();
   const dec = suggestModelDecision(P || [], tAgyRows || [], suggestModel, a);
@@ -8466,7 +8350,6 @@ async function saveConfig() {
     else toast(failed);
     return;
   }
-  // 两个放宽确认的开关：把后台现在的真实值读回来显示，不信页面自己记的
   const back = await fetchJSON("/api/config");
   const real = back && back.ok && back.data && back.data.config;
   const wrong = [];
@@ -8491,7 +8374,6 @@ async function saveConfig() {
 // ---------- 快速接入 / 配置助手 ----------
 async function openQuick() {
   const mySeq = ++quickSeq;
-  // 先开弹窗并显示“检测中…”，避免异步响应晚到时再 showModal 抢走别的弹窗的焦点
   $("qRec").textContent = "";
   $("qList").innerHTML = '<div class="hint quick-loading">' + tr("检测中…（正在检查本机 CLI 与可接入的厂商）") + '</div>';
   if (!$("dQuick").open) $("dQuick").showModal();
@@ -8569,7 +8451,6 @@ async function useHelper(id) {
   const r = await actRes({act: "connect_helper", provider: id}, {toast: false});
   if (!r.ok) { const m = r.msg || tr("创建配置助手失败"); if (!quickErr(id, m)) toast(m); return; }
   dQuick.close();
-  // 新手要能立刻看到助手：创建后直接选中它；首页则跳到当前项目视图
   sel = localStorage.sel = "setup-helper";
   if (HOME_VIEW) location.hash = "#/p/" + encodeURIComponent(CUR_PROJECT || META.project || "hq");
   else { refresh(); drawScreen(); $("input").focus(); }
@@ -8625,7 +8506,6 @@ async function submitKey() {
   keyHold = true;
   const r = await actRes({act: "key_submit", nonce, key: k}, {toast: false});
   if (keyNonce !== nonce) return;  // 等待期间来了新的请求：弹窗已换成新的，不动它
-  // 后端保存失败也返回 200，原因在文字里；提交过一次后这次请求就作废了
   if (actLooksFailed(r) || /已过期|不匹配/.test(String(r.msg || ""))) {
     const m = `${redactKey(r.msg || tr("提交失败"), k)}${tr("。这次请求已结束，请让配置助手重新请求一次")}`;
     if (ke) ke.textContent = L(m); else toast(m);
@@ -8807,6 +8687,17 @@ function sbMenuCopy() {
   navigator.clipboard.writeText(p.workdir).then(() => toast(tr("已复制工作目录")))
     .catch(() => toast(tr("复制失败，请手动选择")));
 }
+function sbMenuArchive() { const p = sbMenuProject; closeProjectMenu(); if (p) archiveProject(p.name); }
+async function archiveProject(name) {
+  if (!name) return false;
+  const all = (SIDEBAR && (SIDEBAR.projects || []).concat(SIDEBAR.archived || [])) || [];
+  const p = all.find(x => x && x.name === name) || {};
+  if (!(await uiConfirm(tr("归档项目「{}」？", name), {title: tr("归档项目"), okText: tr("归档项目"), danger: true}, {details: {dir: p.workdir || p.dir || "—", start: tr("不启动：只归档项目"), recover: tr("失败可重试，不影响项目文件"), keep: tr("移入归档区，保留历史与消息")}}))) return false;
+  const r = await actRes({act: "project_archive", name}, {toast: false, skipRefresh: true});
+  if (r && r.msg) toast(r.msg);
+  if (r && r.httpOk && r.ok) { await loadSidebar(); return true; }
+  return false;
+}
 document.addEventListener("click", e => {
   if (!e.target.closest("#sbMenu") && !e.target.closest(".sbmenu")) closeProjectMenu();
 });
@@ -8850,10 +8741,8 @@ async function boot() {
   setInterval(() => { if (!document.hidden) loadSidebar(); }, 2500);
   setInterval(() => { if (!document.hidden) loadPending(); }, 3000);
   setInterval(() => { if (!document.hidden) pollKeyRequest(); }, 2000);
-  // v1.7.0 后台通知：仅当页面隐藏且已授权时低频检查 ask 状态转场（不动前台绘制轮询）
   setInterval(() => { if (document.hidden) pollHiddenAskNotifications(); }, 3000);
 }
-// 切项目/回首页：关掉任务详情抽屉并清掉上一个项目的临时 UI（避免在旧抽屉里跨项目误改同 ID 任务）
 function resetProjectUI() {
   closeDrawer();
   curCard = null;
@@ -9341,7 +9230,6 @@ function renderPendingCenterDetail() {
   }
   const reviewTa = $("pcReviewReason");
   if (reviewTa && String(reviewTa.dataset.pcid || "") === String(it.id) && pcDetailTextareaActive(reviewTa)) {
-    // 正在输入/组合输入：不替换 innerHTML，保住焦点、光标和输入法候选；只原地更新过期标记与按钮状态
     const staleNow = !!it.stale;
     det.querySelectorAll("button:not(.pcback)").forEach(b => { b.disabled = staleNow; });
     let banner = det.querySelector("#pcDetailStale");
@@ -9755,7 +9643,6 @@ function applyChiefLayout(paused) {
   const home = $("homeLeft");
   if (home && home.classList.contains("chief-off") !== !!paused) {
     home.classList.toggle("chief-off", !!paused);
-    // 只在模式切换时设置默认值，轮询不能把手动收起的列表重新打开。
     $("userInboxBox").open = !!paused;
     $("homeScroll").scrollTop = 0;
   }
@@ -9785,7 +9672,6 @@ function renderChiefNotice(rows, name) {
   notice.style.display = "flex";
   notice.innerHTML = `<span>${esc(row.title)} ${tr("的总管 {} 现在没启动{}，消息还没发出；请先点“启动”。", esc(row.bossLabel || row.boss), esc(st))}</span><button data-project="${esc(row.name)}" data-name="${esc(row.boss)}" onclick="startProjectChief(this.dataset.project,this.dataset.name)">${tr("启动")}</button>`;
 }
-// #194 提示卡：有多个项目且大总管仍暂停时出现一次；暂不记到后端全局配置
 function renderChiefHint() {
   const box = $("chiefHintCard"); if (!box) return;
   const show = chiefHintVisible(CHIEF_HINT, chiefPaused());
@@ -9988,7 +9874,6 @@ async function markInboxRead(id) {
   await loadUserInbox();
   await loadSidebar();
 }
-// #190 排队消息：只查当前看着的一个会话，跟现有刷新走；后台不查，晚到旧结果丢弃
 let QUEUED = {key: "", items: [], errors: {}, canceling: {}, html: ""};
 let queuedSeq = 0;
 function homeQueuedTarget() {
@@ -10329,7 +10214,6 @@ function flashKeyHint(k) {
 }
 async function forwardAskKey(k, t) {
   flashKeyHint(k);
-  // 原样发按键：光标在哪就确认哪，绝不走 approve 把光标拉回 Yes。菜单带上指纹，后台按之前重看屏幕
   await act(Object.assign({act: "key", project: t.project, name: t.name, key: k}, t.menu ? {menu_sig: t.sig} : {ask_sig: t.sig}));
 }
 const heldKeys = new Set();  // 已经转发、还没松开的键：按住不放和松开时都不能落到面板按钮上
@@ -10359,7 +10243,6 @@ document.addEventListener("keydown", e => {
       editingText = ae.textContent || "";
     }
   }
-  // 只有正在编辑非空文字时才不抢键；按钮/链接/空白处/空输入框都转发给等着人按键的会话
   if (!canForwardAskKey(tag, !!(ae && ae.isContentEditable), overlayOpen, !!t, e.repeat && !arrow,
                         e.altKey || e.ctrlKey || e.metaKey || (e.shiftKey && e.key !== "Tab") || e.isComposing,
                         editingText)) return;
@@ -10395,7 +10278,6 @@ async function hqSend(byMouse) {   // byMouse：鼠标点的发送按钮；焦�
   }
   const ready = st.items.filter(x => x.status === "done" && x.path && (paused || x.owner === hqBossName()));
   const paths = ready.map(x => x.sendPath || x.path);
-  // 框空着发灰字：鼠标点按钮是用户自己的动作；回车要灰字出现后点过框
   const gray = draft === "" && !paused && !st.items.length && (byMouse === true || HQG.armed) ? hqGrayShown() : "";
   if (!v && !paths.length && !gray) return;
   if (paths.length && !attachCap("hqInput").send) { toast(tr("该会话不支持图片")); return; }
@@ -10415,7 +10297,6 @@ async function hqSend(byMouse) {   // byMouse：鼠标点的发送按钮；焦�
       if (errEl) errEl.textContent = L(msg) || (r.status ? tr("发送失败（HTTP {}）", r.status) : tr("发送失败：服务器无响应"));
       return;
     }
-    // 只清掉已经发出去的：等待期间接着打的字、新加的图要留着，发过的图不能再发一遍
     if (DRAFT_KEYS.hqInput === hkey) {
       if (inp.value.startsWith(draft)) inp.value = inp.value.slice(draft.length).trimStart();
       inp.fitHeight?.();
@@ -10460,7 +10341,6 @@ function openProject() {
   const my = ++projSeq;
   PROJ = {loading: true, loaded: false, seq: my, error: ""};
   browseTargetId = "pWorkdir";
-  // 先同步弹出并清空表单；用户先填的内容等数据回来不被覆盖（数据只填厂商/模板下拉）
   $("pName").value = ""; $("pTitle").value = ""; $("pGoal").value = "";
   $("pWorkdir").value = ""; $("pMkdir").checked = false; $("pUp").checked = true;
   projWorkdirTouched = false;
@@ -10602,7 +10482,6 @@ function bindWorkdirDrop(id) {
   });
 }
 ["aCwd", "pWorkdir", "wizWorkdir"].forEach(bindWorkdirDrop);
-// hub up 开了窗口就说“新建会话”，命令找不到或启动后马上退出它不知道：和向导一样再看几秒，确认活着才说已启动
 async function checkProjectStarted(name, r) {
   if (r.ok) {
     const list = async () => {
@@ -10644,7 +10523,6 @@ async function createProject(forceMkdir = false) {
   const res = await fetchJSON("/api/act", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(d)});
   const j = res.data || {};
   if (j.msg) j.msg = uiText(j.msg, PLATFORM, activeTmuxSession());
-  // 以后端成功文案为准；失败显示在原处且弹窗不关，避免禁区目录报错后仍跳进不存在的项目
   if (!(res.ok && /项目 .+ 已创建/.test(j.msg || ""))) {
     const emsg = String(j.msg || j.error || "创建项目失败").replace(/^出错：/, "")
       .replace(/[（(]\s*加\s*--mkdir\s*可创建\s*[）)]/g, "").trim();
@@ -10695,7 +10573,6 @@ function setWizardBusy(on) {
 }
 let WIZ = {dirTouched: false, created: null, busy: false};
 let wizModelSeq = 0;
-// 首次向导（#194）：只建一个项目和一个项目总管，走 project_new；要填的只有项目名、工作目录、厂商和模型
 async function openWizard() {
   WIZ = {dirTouched: false, created: null, busy: false};
   setWizardBusy(false);
@@ -10740,7 +10617,6 @@ function fillWizardModel(p, cur, keep) {
   const hint = $("wizModelHint");
   if (hint) hint.textContent = L(p.tips || "") + (n ? tr("（共 {} 个建议模型，点模型框选）", n) : (p.id === "agy" ? tr("（模型清单从 agy 读取，点模型框选）") : ""));
 }
-// 厂商下拉只列检测到能用（已配 Key / 已登录）的；一个都没有时引导去快速接入
 function fillWizardProviders(keep) {
   const list = usableProviders();
   const sel = $("wizProv");
@@ -10772,11 +10648,9 @@ function wizProvChanged() {
 async function loadProviders(force = false) {
   if (P && !force) return;
   const res = await fetchJSON("/api/providers");
-  // 读取失败保持 null：下次打开弹窗/切页会再读，不能永久当成“没有厂商”
   if (res.ok && Array.isArray(res.data)) P = res.data;
 }
 function copyText(t) { if (navigator.clipboard) navigator.clipboard.writeText(t); toast(`${tr("已复制：")}${t}`); }
-// 向导启动总管后确认它真的在运行（命令启动后马上退出的情况不能说已启动）
 function wizardAgentOf(st, boss) {
   const list = (st && st.data && Array.isArray(st.data.agents)) ? st.data.agents : [];
   return list.find(a => a && a.name === (boss || "boss")) || null;
@@ -10789,7 +10663,6 @@ function wizardLooksStarted(a) {
 async function confirmWizardStarted(name, boss) {
   const bname = boss || "boss";
   const t0 = Date.now(), START_MS = 8000, OBSERVE_MS = 6000, HOLD_MS = 3000;
-  // 启动脚本先 sleep 1.5 秒再起 CLI：这期间窗口里只有启动标记，不能当成 CLI 已经跑起来
   const onlyMarker = scr => {
     const ls = String(scr || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     return !ls.length || ls.every(l => startMarkers(bname).includes(l));
@@ -10824,7 +10697,6 @@ async function confirmWizardStarted(name, boss) {
   if (exited(lastA, lastScr) || !wizardLooksStarted(lastA)) return {ok: false, reason: failReason(lastA, lastScr)};
   return {ok: true, reason: ""};
 }
-// 向导建好项目后启动总管；失败时如实说“已建好但没启动起来”，再点只重试启动不重复建项目
 async function startWizardProjectUp(name, boss) {
   const mine = WIZ, gone = () => WIZ !== mine || !$("dWizard").open;  // 等待期间关了弹窗，或关掉又重开
   $("wizMsg").textContent = tr("正在启动总管，稍等…");
@@ -10847,7 +10719,6 @@ async function startWizardProjectUp(name, boss) {
   WIZ.created = null;
   toast(tr("已建好项目 {}，总管已启动", name));
   $("dWizard").close();
-  // 完成后回首页，输入框前“发给”直接选中新项目的总管（大总管暂停时）
   try { if (name) localStorage.setItem(CHIEF_TO_KEY, name); } catch (e) {}
   chiefToProject = name;
   await loadSidebar();
@@ -10860,7 +10731,6 @@ async function startWizardProjectUp(name, boss) {
   }
   return true;
 }
-// 向导已经关掉（或重开了新的）：只用底部提示报结果，不碰现在开着的弹窗和收件人选择
 function wizardBackgroundDone(name, ur) {
   toast(ur.ok ? tr("已建好项目 {}，总管已启动", name) : `${tr("项目 {} 已建好，但总管没启动起来：", name)}${cleanCliText(ur.reason) || ur.reason}`);
   loadSidebar(); if (HOME_VIEW) refreshHome();
@@ -10928,8 +10798,6 @@ let splitProject = "", splitSending = false;
 let splitMode = "text", splitModeNote = "";
 const SPLIT_DRAFTS = new Map();
 
-// C5-step2：分屏控制边界的工厂封装。目标选择/失效占位/草稿/文本轮询/可写门禁集中在这里；
-// 全局函数仅作保持内联事件与旧测试兼容的薄封装，不在这里绑定任何 DOM 监听。
 function createSplitModule() {
   function draftKey(project, name) { return String(project || "") + "|" + String(name || ""); }
   function draftGet(project, name) { return SPLIT_DRAFTS.get(draftKey(project, name)) || ""; }
@@ -10983,7 +10851,6 @@ function createSplitModule() {
     const others = otherAgents();
     const keep = !!before && others.some(a => a.name === before);
     const beforeKnown = !!before && !!targetAgent(before);
-    // 目标会话被移除时保留失效占位，不自动改选其它会话（C），需用户手选
     const missingPlaceholder = !!before && !keep && !beforeKnown;
     return { before, others, keep, beforeKnown, missingPlaceholder,
              nextName: (!keep && !missingPlaceholder) ? (others[0] ? others[0].name : "") : before };
@@ -11096,7 +10963,6 @@ function syncSplitPane() {
   if (!splitProject) splitProject = splitCurrentProject();
   const before = splitName;
   if (SPLIT_MOD.termTargetInvalid(before)) {
-    // 已连目标失效：立即销毁旧 WS/xterm 并回退文本；保留原目标，绝不自动改连其它会话
     splitFallbackToText(tr("终端连接已关闭，已切回文本模式"));
     drawSplitSelect(true);
     return;
@@ -11191,7 +11057,6 @@ async function sendSplit() {
   const project = splitCurrentProject(), to = splitName;
   splitSending = true;
   if (btn) btn.disabled = true;
-  // 先清空当前目标输入框/草稿，让请求期间新打的字独立保存；迟到的成功响应绝不再清屏
   inp.value = "";
   if (inp.fitHeight) inp.fitHeight();
   splitDraftSet(project, to, "");
@@ -11206,11 +11071,9 @@ async function sendSplit() {
     const replyMsg = r && (r.msg || r.text);  // actRes 返回的提示在 msg 字段
     const stillSame = splitOn && splitName === to && splitCurrentProject() === project;
     if (ok) {
-      // 不清输入框/草稿：若等待期间用户又给 A 打了新字或切到 B 打了 B，都必须保留
       if (replyMsg) toast(L(replyMsg));
       if (stillSame && typeof refreshSplitScreen === "function") refreshSplitScreen();
     } else {
-      // 失败保留原稿：回到同一目标时把原稿放在新打的字前面；已切到别的目标时只恢复原目标的草稿
       if (stillSame) {
         const now = inp.value;
         const merged = now ? raw + "\n" + now : raw;
@@ -11581,7 +11444,6 @@ function sptyHostPaste(e) {
   (async () => {
     const paths = [];
     for (const f of imgs) {
-      // 每张图上传前重新核验 seq/原项目/目标会话/连接/可写状态，上传请求显式带原项目
       if (!sptyPasteContextOk(seq, ws, project, name)) break;
       try {
         const r = await fetchT("/api/upload" + "?project=" + encodeURIComponent(project), {method: "POST",
@@ -12104,6 +11966,61 @@ function wbTaskDeps(t) {
   }
   return out;
 }
+const TASK_STAGE_LABELS = ["待办", "隔离", "执行", "差异", "返工", "验收", "完成"], TASK_STAGE_IDS = ["todo", "isolate", "run", "diff", "rework", "review", "done"];
+function taskStageIdx(t) {
+  t = t || {}; const raw = t.stage;
+  if (typeof raw === "number" && isFinite(raw)) return Math.max(0, Math.min(6, raw >= 1 && raw <= 7 ? raw - 1 : raw));
+  if (raw != null && String(raw).trim()) {
+    const s = String(raw).trim().toLowerCase(), map = {todo:0,"待办":0,isolate:1,"隔离":1,run:2,execute:2,"执行":2,diff:3,"差异":3,rework:4,"返工":4,review:5,"验收":5,done:6,"完成":6};
+    if (map[s] != null) return map[s];
+    for (const [k, i] of [["隔离",1],["isolate",1],["返工",4],["rework",4],["验收",5],["review",5],["完成",6],["done",6],["差异",3],["diff",3],["执行",2],["run",2],["doing",2],["待办",0],["todo",0]]) if (s.includes(k)) return i;
+  }
+  const rs = Array.isArray(t.reviews) ? t.reviews : [], last = rs.length ? rs[rs.length - 1] : null, st = String(t.status || t.state || "").toLowerCase();
+  if (last && /rework|返工/.test(String(last.verdict || last.result || "").toLowerCase())) return 4;
+  if (/待验收|to.?review|review/.test(st)) return 5;
+  if (/完成|done|closed|complete/.test(st)) return 6;
+  if (/进行中|执行|doing|running|in.?progress|受阻|blocked/.test(st)) return 2;
+  return t.worktree_path ? 1 : 0;
+}
+function taskStageBarHtml(t) { const idx = taskStageIdx(t); return `<div class="tstages" data-stage="${TASK_STAGE_IDS[idx]}">` + TASK_STAGE_LABELS.map((s, i) => `<span class="tstage${i < idx ? " done" : i === idx ? " cur" : ""}" data-stage="${TASK_STAGE_IDS[i]}"${i === idx ? ' aria-current="step"' : ""}>${esc(tr(s))}</span>`).join("") + `</div>`; }
+function taskWorktreePath(t) { return String((t && (t.worktree_path || (t.worktree && t.worktree.path) || t.worktree || "")) || "").trim(); }
+function taskWorktreeHtml(t) { const p = taskWorktreePath(t); return p ? `<button type="button" class="tworktree" data-worktree="${escRaw(p)}" title="${esc(tr("拷贝路径"))}" onclick="event.stopPropagation();taskCopyWorktree(this)">worktree ${escRaw(p)}</button>` : ""; }
+function taskCopyWorktree(el) { const p = el && el.dataset ? (el.dataset.worktree || "") : ""; if (p && typeof ptyCopyText === "function") ptyCopyText(p, null); }
+const TASK_NEXT_ACTIONS = {
+  isolate: {label: "隔离工作区", action: "isolate", disabled: true}, start: {label: "开始执行", action: "start"},
+  view_diff: {label: "查看差异", action: "view_diff"}, rework: {label: "返工", action: "rework"},
+  review: {label: "打开验收", action: "review"}, merge_or_keep: {label: "合并或保留", action: "merge_or_keep"},
+  none: {label: "无下一步", action: "none", disabled: true}
+};
+function taskNextInfo(t) {
+  const na = t && (t.next_action != null ? t.next_action : t.nextAction), obj = !!(na && typeof na === "object");
+  const token = String(obj ? (na.token || na.act || na.action || na.kind || na.id || "") : (na == null ? "" : na)).trim().toLowerCase();
+  if (token) {
+    const m = TASK_NEXT_ACTIONS[token];
+    if (m) return {label: tr(m.label), act: m.action, disabled: !!m.disabled};
+    const label = obj ? String(na.label || na.text || na.title || na.name || "").trim() : String(na).trim();
+    return {label: label || token, act: "none", disabled: true};
+  }
+  if (obj && (na.label || na.text || na.title || na.name)) return {label: String(na.label || na.text || na.title || na.name).trim(), act: "none", disabled: true};
+  const idx = taskStageIdx(t), st = String((t && (t.status || t.state)) || "").toLowerCase();
+  if (idx === 4 || /返工|rework/.test(st)) return {label: tr("返工"), act: "rework", disabled: false};
+  if (idx === 5 || /待验收|to.?review|review/.test(st)) return {label: tr("打开验收"), act: "review", disabled: false};
+  if (idx === 6 || /完成|done|closed|complete/.test(st)) return {label: tr("打开验收"), act: "review", disabled: false};
+  if (idx === 3 || idx === 2 || /进行中|执行|doing|running|in.?progress|受阻|blocked|差异|diff/.test(st)) return {label: tr("查看差异"), act: "view_diff", disabled: false};
+  return {label: tr("改派"), act: "assign", disabled: false};
+}
+function taskNextAction(t) { return taskNextInfo(t).label; }
+function taskNextBtnHtml(t, inWb) { const info = taskNextInfo(t), id = String(t && t.id != null ? t.id : ""); return `<button type="button" class="primary wb-next" data-next-task="${escRaw(id)}" onclick="event.stopPropagation();taskNextActionClick(this.dataset.nextTask,${inWb ? "true" : "false"})"${info.disabled ? " disabled" : ""}>${esc(info.label)}</button>`; }
+function taskNextActionClick(id, fromWb) {
+  if (fromWb) { const t = typeof wbFindTask === "function" && id ? wbFindTask(id) : null; if (t && taskNextInfo(t).disabled) return; if (id) wbOpenTaskDrawer(id); return; }
+  if (!curCard) return;
+  const info = taskNextInfo(curCard), act = info.act;
+  if (info.disabled || !act || act === "none") return;
+  if (act === "rework") return void cardReview("rework");
+  if (act === "review") { const el = $("cReviewReason") || $("reviewBox"); if (el && el.scrollIntoView) el.scrollIntoView({block: "nearest"}); return; }
+  if (act === "view_diff" || act === "merge_or_keep") { const el = $("diffBox"); if (el && el.scrollIntoView) el.scrollIntoView({block: "nearest"}); return; }
+  if (act === "start" || act === "assign") { const el = $("cTo"); if (el && el.focus) el.focus(); return; }
+}
 function wbTaskPr(t) {
   if (!t || typeof t !== "object") return 0;
   for (const key of ["pr_number", "pr", "ci_pr", "pull_request"]) {
@@ -12183,7 +12100,8 @@ function wbTasksHtml(tasks) {
         <div class="wb-task-head tcard-head"><span class="wb-tid num">#${escRaw(id)}</span><span class="wb-badge">${esc(L(t.status || ""))}</span><span class="wb-round">${esc(tr("第 {} 轮", pcTaskCurrentRound(t)))}</span></div>
         <div class="wb-task-title tcard-title">${escRaw(t.title || "")}</div>
         <div class="wb-task-meta tcard-meta"><span>${esc(tr("负责："))}${escRaw(owner || "")}</span>${openBtn}</div>
-        <div class="wb-task-foot">${tags.join("")}${ciBtn}</div>
+        ${taskStageBarHtml(t)}${taskWorktreeHtml(t)}
+        <div class="wb-task-foot">${taskNextBtnHtml(t, true)}${tags.join("")}${ciBtn}</div>
         ${ciLine ? `<div class="wb-task-ci${ci && ci.error ? " err" : ""}" data-wb-ci-result="${escRaw(id)}" data-wb-ci-status="${escRaw(ci && ci.status || "")}">${esc(ciLine)}</div>` : ""}
       </div>`;
     }).join("");
@@ -12377,7 +12295,6 @@ function cmdPaletteActionItems() {
   add("new-agent", tr("＋ 新会话"), () => openAgent());
   if (!HOME_VIEW && sel) add("model", tr("切换模型"), () => openModel(sel));  // 首页不显示旧项目 sel 的模型切换
   const setV = m => () => applyViewMode(m, HOME_VIEW);
-  // v1.9.3 A5：旧「对话」入口统一隐藏（tr("对话") 不再作为项目/首页/⌘K 的视图动作）
   const pausedHome = HOME_VIEW && chiefPaused();
   if (!pausedHome) {
     add("view-raw", tr("切换视图") + " · " + tr("原始屏幕"), setV("raw"));
