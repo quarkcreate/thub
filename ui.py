@@ -5592,6 +5592,26 @@ def _action_unlocked(d):
             return _t("出错：项目名不对")
         with _project_action_locked(target), _projects_locked():  # 等这个项目正在启动的会话先完成
             return sh(HUB, "project", "archive", target)
+    if act == "project_delete":
+        target = str(d.get("name", ""))
+        if not valid_name(target) or target == "hq":
+            return _t("出错：该项目不能移除")
+        with _project_action_locked(target), _projects_locked():
+            reg = projects.load()
+            projs = reg.get("projects") or {}
+            meta = projs.get(target)
+            if not meta:
+                return _t("出错：项目不存在")
+            sess = str(meta.get("session") or f"hub-{target}").strip()
+            if sess and valid_name(sess):
+                try:
+                    tmux("kill-session", "-t", sess)
+                except Exception:
+                    pass
+            projs.pop(target, None)
+            reg["projects"] = projs
+            projects.save(reg)
+            return _t("已移除项目「{}」（代码目录已保留）", target)
     if act == "sched_toggle":
         return _sched_toggle_action(d)
     if act == "config_set":

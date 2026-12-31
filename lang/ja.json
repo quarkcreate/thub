@@ -1845,5 +1845,16 @@
   "刷新": "Refresh",
   "预览": "Preview",
   "文本 · 内容较宽，点此切「终端」自动重排": "Text · Wide content — click to switch to Terminal and reflow",
-  "点击切换到终端视图自动适配窗口宽度": "Click to switch to Terminal view and fit window width"
+  "点击切换到终端视图自动适配窗口宽度": "Click to switch to Terminal view and fit window width",
+  "移除项目": "Remove project",
+  "不启动：停止会话并从列表移除": "No launch: stops sessions and removes from list",
+  "代码目录与历史未删除，可随时重新添加": "Code directory and history are kept and can be re-added",
+  "代码目录完整保留": "Code directory kept intact",
+  "移除项目「{}」？不会删除代码目录。": "Remove project {}? Code directory will not be deleted.",
+  "继续": "Continue",
+  "再次确认移除「{}」？将停止其会话并从 THub 列表移除。": "Confirm removing {}? Sessions will stop and it will leave THub.",
+  "确认移除": "Confirm remove",
+  "出错：该项目不能移除": "Error: this project cannot be removed",
+  "出错：项目不存在": "Error: project does not exist",
+  "已移除项目「{}」（代码目录已保留）": "Removed project {} (code directory kept)"
 }

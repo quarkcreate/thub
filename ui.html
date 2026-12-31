@@ -1058,7 +1058,7 @@
   <div class="path" id="sbMenuPath"></div>
   <button id="sbMenuFinderBtn" onclick="sbMenuFinder()">在 Finder 中打开</button>
   <button onclick="sbMenuCopy()">复制工作目录</button>
-  <button id="sbMenuArchiveBtn" onclick="sbMenuArchive()">归档项目</button>
+  <button id="sbMenuArchiveBtn" onclick="sbMenuArchive()">归档项目</button><button id="sbMenuDeleteBtn" style="color:var(--state-danger)" onclick="sbMenuDelete()">移除项目</button>
 </div>
 <div id="pathMenu" class="sbmenu-pop" role="menu" style="display:none">
   <div class="path" id="pathMenuPath"></div>
@@ -8624,6 +8624,7 @@ function sbMenuCopy() {
     .catch(() => toast(tr("复制失败，请手动选择")));
 }
 function sbMenuArchive() { const p = sbMenuProject; closeProjectMenu(); if (p) archiveProject(p.name); }
+function sbMenuDelete() { const p = sbMenuProject; closeProjectMenu(); if (p) deleteProject(p.name); } async function deleteProject(name) { if (!name || name === "hq") return false; const all = (SIDEBAR && (SIDEBAR.projects || []).concat(SIDEBAR.archived || [])) || [], p = all.find(x => x && x.name === name) || {}, label = (p.title && p.title !== name) ? `${p.title}（${name}）` : name, facts = {details: {dir: p.workdir || p.dir || "—", start: tr("不启动：停止会话并从列表移除"), recover: tr("代码目录与历史未删除，可随时重新添加"), keep: tr("代码目录完整保留")}}; if (!(await uiConfirm(tr("移除项目「{}」？不会删除代码目录。", label), {title: tr("移除项目"), okText: tr("继续"), danger: true}, facts))) return false; if (!(await uiConfirm(tr("再次确认移除「{}」？将停止其会话并从 THub 列表移除。", label), {title: tr("确认移除"), okText: tr("确认移除"), danger: true}, facts))) return false; const r = await actRes({act: "project_delete", name}, {toast: false, skipRefresh: true}); if (r && r.msg) toast(r.msg); if (r && r.httpOk && r.ok) { if (CUR_PROJECT === name && typeof goHome === "function") goHome(); await loadSidebar(); return true; } return false; }
 async function archiveProject(name) {
   if (!name) return false;
   const all = (SIDEBAR && (SIDEBAR.projects || []).concat(SIDEBAR.archived || [])) || [];

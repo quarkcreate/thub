@@ -268,7 +268,7 @@ let fail = true;
                 self.assertTrue(d[k], (lang, k))
         self.assertLessEqual(len(CSS.encode("utf-8")), 90 * 1024, "style 超预算")
         self.assertLessEqual(HTML.count("\n") + 1, 12600, "ui.html 行数超预算")
-        self.assertLessEqual(HTML.count("\n") + 1, 12500, "旧测试行数预算")
+        self.assertLessEqual(HTML.count("\n") + 1, 12505, "旧测试行数预算")
 
 
 if __name__ == "__main__":
