@@ -1,5 +1,15 @@
 # 更新记录 / Changelog
 
+## 2.12.0（2026-12-31）
+- **Wave 2 — 可信项目动态时间线（`#381` + `#380`）**：
+  - 新增独立模块 `hubtimeline.py`（遵守模块边界守卫）：追加写 `state/timeline.jsonl`（`flock` + `0600` 权限失败 fail-closed、坏行/截断行容错跳过），新轮次 `deliver` 自动将同 `task_id` 旧 `deliver` 标为 `valid=false`（`superseded_by`）。
+  - `ui.py` 惰性加载 `hubtimeline`，新增只读 `GET /api/timeline?project=&kind=&unread=1` 与 `POST /api/act timeline_read`（单条/全部已读）。
+  - `#wbInspector` 新增按需加载的「动态」tab（零新轮询），支持 7 种事件筛选、标已读、失效事件置灰并默认折叠；同步 7 语 `lang/*.json`。
+- **Wave 2 — 表单持久化与安全并发加固（`#381` + `#380`）**：
+  - `task_add` / `task_update` 接通 `workspace_mode` 与 `depends_on` 持久化，锁内复验 `hubdeps` 未知依赖/自依赖/环（失败 fail-closed 不改状态、防并发 `#1↔#3` 环）；`_task_file_lock` 改为 `O_NOFOLLOW | O_CREAT | O_RDWR` + `S_ISREG` 防 symlink 截断。
+  - 前端 `addTask` / `cardSaveMeta` 失败或部分成功保留草稿不清空；`#dWizard` 创建项目同时透传中文显示名 `title`。
+- **投递器长消息回车防吞**：`hub` `_paste_result()` 对长消息（`>=120` 字符）将回车前等待放宽至 `0.6s`，减少粘贴后光标停在输入框未提交的情况。
+
 ## 2.11.0（2026-12-30）
 - **Wave 1 — 任务→交付主流程串联（`#379` + `#378`）**：
   - `ui.py` `/api/state` 任务视图新增只读派生字段 `stage`（`todo/isolated/running/diff/rework/review/done`）、`next_action`（`isolate/start/view_diff/rework/review/merge_or_keep/none`）与安全校验后的 `worktree_path`（不改 `tasks.json` 存储结构、兼容旧任务）。

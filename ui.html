@@ -968,6 +968,14 @@
   .tstage { flex:none; font-size:10px; padding:1px 6px; border-radius:6px; background:var(--surface-1); color:var(--muted); white-space:nowrap; }
   .tstage.done { color: var(--state-ok); } .tstage.cur { background: var(--accent); color: #fff; font-weight: 600; }
   .tworktree { display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border:0; background:var(--surface-1); color:var(--muted); font:10.5px/1.4 var(--mono); padding:1px 6px; border-radius:6px; margin:2px 0 4px; text-align:left; }
+  .wtl-filters { display:flex; gap:4px; flex-wrap:wrap; margin:0 0 8px; }
+  .wtl-ev { padding:6px 8px; border-bottom:1px solid var(--line); }
+  .wtl-ev.invalid { opacity:.5; }
+  .wtl-ev.read { opacity:.7; }
+  .wtl-meta { display:flex; gap:6px; align-items:center; font-size:11px; color:var(--muted); flex-wrap:wrap; }
+  .wtl-meta .wb-link { margin-left:auto; }
+  .wtl-text { margin-top:3px; font-size:12px; white-space:pre-wrap; word-break:break-word; }
+  .wtl-invalid { margin-top:8px; }
 </style>
 </head>
 <body>
@@ -1224,6 +1232,7 @@
       <button type="button" class="wbtab itab on" data-wbtab="tasks" data-tab="tasks" role="tab" aria-selected="true" onclick="wbSetTab('tasks')">任务 <span class="wb-count num" id="wbTaskCount">0</span></button>
       <button type="button" class="wbtab itab" data-wbtab="files" data-tab="files" role="tab" aria-selected="false" onclick="wbSetTab('files')">文件</button>
       <button type="button" class="wbtab itab" data-wbtab="diff" data-tab="diff" role="tab" aria-selected="false" onclick="wbSetTab('diff')">差异</button>
+      <button type="button" class="wbtab itab" id="wbTimelineTab" data-wbtab="timeline" data-tab="timeline" role="tab" aria-selected="false" onclick="wbSetTab('timeline')">动态 <span class="wb-count num" id="wbTimelineUnread" style="display:none"></span></button>
     </div>
     <button type="button" id="wbCloseBtn" class="wb-close" onclick="toggleWorkbenchInspector(false)" title="收起检查器" aria-label="收起检查器">✕</button>
   </div>
@@ -1335,6 +1344,8 @@
   <label>项目名（英文/拼音，不要空格）</label>
   <input id="wizName" autocomplete="off" placeholder="比如 alpha" oninput="wizNameChanged()">
   <div class="field-err" id="wizNameErr" role="alert"></div>
+  <label>显示名（中文/任意语言，可留空）</label>
+  <input id="wizTitle" autocomplete="off" placeholder="比如 我的项目">
   <label>工作目录（项目文件放这里；不存在会自动创建）</label>
   <div class="browserow"><input id="wizWorkdir" autocomplete="off" placeholder="~/hub-projects/名字" oninput="wizWorkdirEdited()">
     <button type="button" onclick="openBrowse($('wizWorkdir').value.trim(), 'wizWorkdir')">浏览…</button></div>
@@ -1513,7 +1524,6 @@ function fill(t, args) {
   let i = 0;
   return t.replace(/\{\{|\}\}|\{(\d*)\}/g, (m, n) => m === "{{" ? "{" : m === "}}" ? "}" : String(args[n ? Number(n) : i++] ?? ""));
 }
-// 面板自己的话。中文原文写死，变量用 {}
 function tr(zh, ...args) {
   const z = fill(zh, args);
   if (LANG === "zh") return z;
@@ -1554,7 +1564,6 @@ function learn(zh, en) {
   remember(FROM_HUB, zh, en);
   for (const [a, b] of CUTS) if (a.test(zh) && b.test(en)) learn(zh.replace(a, ""), en.replace(b, ""));
 }
-// 后台 JSON 里双语的项是 键 + 键_en；行数一样时逐行对应
 function learnAll(o) {
   if (LANG !== "en" || !o || typeof o !== "object") return;
   if (Array.isArray(o)) return o.forEach(learnAll);
@@ -1573,7 +1582,6 @@ function J(v) {
   if (JUDGE_STRICT) throw new Error("判断函数拿到了英文：" + v);
   return SHOWN.get(v);
 }
-// 页面里写死的文字
 function applyStatic() {
   if (LANG !== "en") return;
   document.documentElement.lang = "en";
@@ -1629,7 +1637,6 @@ function fetchT(url, opts = {}) {
   opts.headers = Object.assign({}, opts.headers, {"X-UI-Token": TOKEN});
   return fetch(withProject(url), opts);
 }
-// ---------- v1.5.0 内嵌真终端（xterm.js + /api/pty） ----------
 const PTY_SCRIPTS_OK = typeof window !== "undefined" && typeof window.Terminal === "function" &&
   !!(window.FitAddon && window.FitAddon.FitAddon);
 const PTY_THEME_LIGHT = {
@@ -1898,7 +1905,6 @@ function ptyWriteText(text) {
     return true;
   } catch (e) { return false; }
 }
-// v1.9.0 终端确认框快捷操作条：1 / 2 / 4 / ↻(Ctrl+L \x0c)
 function termAskBarVisible() {
   if (viewMode !== "term" || HOME_VIEW) return false;
   if (!ptyReady || ptyState !== "open") return false;  // 必须在服务端 ready 后、非连接中/冲突/被接管
@@ -2591,7 +2597,6 @@ function showNoToken() {
   document.body.innerHTML = `<div style="padding:48px;font:15px/1.8 -apple-system,sans-serif"><h2>${tr("需要访问 token")}</h2><p>${tr("请点原来带口令的面板链接重新打开；没有链接就在终端运行")} <code>hub web</code>${tr("（会带上本机 token）。")}</p></div>`;
 }
 // PURE-BEGIN
-// 保留文件级边界，提示本身可能含有中文或英文分号。
 function attachmentNotices(note, hints) {
   const bad = [].concat(note?.bad || []);
   const soft = hints.concat(note?.soft || []).filter(Boolean);
@@ -2613,10 +2618,8 @@ function taskOverview(tasks, agents) {
   for (const a of agents) if (a.queued > 0) stuck.push((a.label || a.name) + " " + tr("{} 条没送到", a.queued));
   return tr("任务：进行中 {} · 卡住 {}", active, stuck.length) + (stuck.length ? tr("（") + stuck.join(tr("、")) + tr("）") : "");
 }
-// （纯函数：无 DOM 依赖，供 tests/web 用 node 单测）
 var esc = s => escRaw(L(String(s ?? "")));
 var escRaw = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-// v1.6.0 切会话残影缓存：LRU，最多 12 个会话，每个最多 40KB 纯文本
 const PTY_CACHE_MAX = 12, PTY_CACHE_BYTES = 40 * 1024;
 const ptyTermCache = new Map();
 function ptyUtf8Bytes(text) {
@@ -2663,7 +2666,6 @@ function ptyCacheTake(key) {
   return v;
 }
 function ptyCacheHas(key) { return ptyTermCache.has(String(key || "")); }
-// v1.6.0 命令面板模糊筛选：多词子序列匹配，不区分大小写
 function cmdFuzzyMatch(query, text) {
   const qs = String(query || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!qs.length) return true;
@@ -2758,7 +2760,6 @@ function rawHtml(text, agent, cwd) {
 function statusItems(a, th) {
   th = th || {ok: 60, warn: 20};
   const u = a.usage || {}, st = u.status || {}, bal = u.balance || {}, items = [];
-  // 定稿 a：拿不到数据的项不显示；目录用 ~ 缩写；模型显示友好名
   const provId = a.provider || a.kind || "";
   const modelName = statusModelName(provId, st.model || a.model, (typeof P !== "undefined" && Array.isArray(P)) ? P : []);
   if (modelName) items.push(`${tr("模型")} ${esc(modelName)}`);
@@ -2905,7 +2906,6 @@ const ASK_RAW_EARLIER_NOTE = tr("只能看到这些，命令更长请到终端�
 function askRawAllowVisible(raw) {
   return !!(raw && raw.ok && raw.can_allow === true);
 }
-// #247 不能允许时的说明：后端给了 reason 就用它，没有才用默认句
 function askRawNoAllowText(raw) {
   const reason = String((raw && raw.reason) || "").trim();
   return reason || tr("这个确认框没有“只允许这一次”的选项，不能从这里允许。");
@@ -3007,7 +3007,6 @@ function extractPaths(text, prefixes) {
     if (p && p.includes("/") && !p.startsWith("http") && !out.includes(p)) out.push(p);
   };
   let s = String(text || "").replace(/https?:\/\/\S+/g, " ");  // 先去掉网址，免得 URL 里的 /a/b 被当路径
-  // 1) 引号包裹的路径（可以含空格）
   const quoted = [];
   let qm, qre = /["'`]([^"'`\n]{2,})["'`]/g;
   while ((qm = qre.exec(s))) {
@@ -3015,7 +3014,6 @@ function extractPaths(text, prefixes) {
     if (/^(~\/|\.{0,2}\/|\/)/.test(v) && v.includes("/")) { add(v); quoted.push(v); }
   }
   for (const q of quoted) s = s.split(q).join(" ");
-  // 2) 已登记 cwd / 产出目录前缀：支持目录名里带空格
   for (const raw of (prefixes || [])) {
     const pre = String(raw || "").replace(/\/+$/, "");
     if (!pre) continue;
@@ -3036,7 +3034,6 @@ function extractPaths(text, prefixes) {
       i = s.indexOf(pre);
     }
   }
-  // 3) 兜底：不含空格的绝对路径 / 家目录路径 / 相对路径
   const re = /((?:~\/|\.{0,2}\/)?[\w.@+-]+(?:\/[\w.@+-]+)+(?:\.[A-Za-z0-9]{1,10})?)/g;
   let m;
   while ((m = re.exec(s))) add(m[1]);
@@ -3144,7 +3141,6 @@ function undeliveredMark(a) {
 }
 function agentSub(a) {
   const s = agentShort(a);  // 英文状态长，和会话名放不下时不写类型（悬停能看到），名字要看得全
-  // 有“未送”标记时也不写类型，名字要看得全
   return a.undelivered || (LANG === "en" && disp(a).length + s.length > 14) ? s : (a.kind || "") + " · " + s;
 }
 function projectHover(p) {
@@ -3362,7 +3358,6 @@ function fileUrlPath(url) {
   if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(p) || p.startsWith("//") || p.startsWith("/.file/id=") || /^\/[A-Za-z]:/.test(p)) return "";
   return p.replace(/\/+$/, "");
 }
-// 整段都是 file: 地址才算（网页链接、选中的一段文字不算）
 function dropFilePaths(uriList, plain) {
   for (const text of [uriList, plain]) {
     const lines = String(text || "").split(/\r\n|\r|\n/).filter(x => x.trim() && !x.startsWith("#"));
@@ -3370,7 +3365,6 @@ function dropFilePaths(uriList, plain) {
   }
   return [];
 }
-// 按名字把地址对到拖进来的文件上；同名的个数对不上就都不认
 function matchDropPaths(names, paths) {
   const key = s => String(s).normalize("NFC");
   return names.map((n, i) => {
@@ -3379,7 +3373,6 @@ function matchDropPaths(names, paths) {
     return same[names.slice(0, i).filter(x => key(x) === key(n)).length];
   });
 }
-// 在 pos 处插入，前后和别的字隔一个空格
 function spliceText(value, pos, text) {
   const pre = value.slice(0, pos), post = value.slice(pos);
   const head = (pre && !/\s$/.test(pre) ? pre + " " : pre) + text + (/^\s/.test(post) ? "" : " ");
@@ -3528,24 +3521,19 @@ function vendorAgeText(asOf, nowMs) {
   if (d < 86400000) return `${Math.floor(d / 3600000)} ${tr("小时前")}`;
   return `${Math.floor(d / 86400000)} ${tr("天前")}`;
 }
-// v1.5.3/v1.5.5 厂商 CLI 图标（14x14 内联 SVG）+ 额度条/浮层用的纯函数
 function vendorIconSvg(key, size) {
   const k = String(key || "").toLowerCase();
   const n = Number(size) || 14;
   if (k === "claude") {
-    // 官方品牌 SVG（@lobehub/icons-static-svg）
     return `<svg class="vsvg vsvg-claude" viewBox="0 0 24 24" width="${n}" height="${n}" aria-hidden="true"><path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z" fill="#D97757" fill-rule="nonzero"></path></svg>`;
   }
   if (k === "agy") {
-    // 官方品牌 SVG（@lobehub/icons-static-svg）
     return `<svg class="vsvg vsvg-agy" viewBox="0 0 24 24" width="${n}" height="${n}" aria-hidden="true"><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="#3186FF"></path><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#lobe-icons-gemini-0-_R_0_)"></path><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#lobe-icons-gemini-1-_R_0_)"></path><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#lobe-icons-gemini-2-_R_0_)"></path><defs><linearGradient gradientUnits="userSpaceOnUse" id="lobe-icons-gemini-0-_R_0_" x1="7" x2="11" y1="15.5" y2="12"><stop stop-color="#08B962"></stop><stop offset="1" stop-color="#08B962" stop-opacity="0"></stop></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="lobe-icons-gemini-1-_R_0_" x1="8" x2="11.5" y1="5.5" y2="11"><stop stop-color="#F94543"></stop><stop offset="1" stop-color="#F94543" stop-opacity="0"></stop></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="lobe-icons-gemini-2-_R_0_" x1="3.5" x2="17.5" y1="13.5" y2="12"><stop stop-color="#FABC12"></stop><stop offset=".46" stop-color="#FABC12" stop-opacity="0"></stop></linearGradient></defs></svg>`;
   }
   if (k === "codex") {
-    // 官方品牌 SVG（@lobehub/icons-static-svg），currentColor 适配深浅色
     return `<svg class="vsvg vsvg-codex" viewBox="0 0 24 24" width="${n}" height="${n}" aria-hidden="true" fill="currentColor" fill-rule="evenodd"><path d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"></path></svg>`;
   }
   if (k === "ollama") {
-    // 官方品牌 SVG（@lobehub/icons-static-svg），currentColor 适配深浅色
     return `<svg class="vsvg vsvg-ollama" viewBox="0 0 24 24" width="${n}" height="${n}" aria-hidden="true" fill="currentColor" fill-rule="evenodd"><path d="M7.905 1.09c.216.085.411.225.588.41.295.306.544.744.734 1.263.191.522.315 1.1.362 1.68a5.054 5.054 0 012.049-.636l.051-.004c.87-.07 1.73.087 2.48.474.101.053.2.11.297.17.05-.569.172-1.134.36-1.644.19-.52.439-.957.733-1.264a1.67 1.67 0 01.589-.41c.257-.1.53-.118.796-.042.401.114.745.368 1.016.737.248.337.434.769.561 1.287.23.934.27 2.163.115 3.645l.053.04.026.019c.757.576 1.284 1.397 1.563 2.35.435 1.487.216 3.155-.534 4.088l-.018.021.002.003c.417.762.67 1.567.724 2.4l.002.03c.064 1.065-.2 2.137-.814 3.19l-.007.01.01.024c.472 1.157.62 2.322.438 3.486l-.006.039a.651.651 0 01-.747.536.648.648 0 01-.54-.742c.167-1.033.01-2.069-.48-3.123a.643.643 0 01.04-.617l.004-.006c.604-.924.854-1.83.8-2.72-.046-.779-.325-1.544-.8-2.273a.644.644 0 01.18-.886l.009-.006c.243-.159.467-.565.58-1.12a4.229 4.229 0 00-.095-1.974c-.205-.7-.58-1.284-1.105-1.683-.595-.454-1.383-.673-2.38-.61a.653.653 0 01-.632-.371c-.314-.665-.772-1.141-1.343-1.436a3.288 3.288 0 00-1.772-.332c-1.245.099-2.343.801-2.67 1.686a.652.652 0 01-.61.425c-1.067.002-1.893.252-2.497.703-.522.39-.878.935-1.066 1.588a4.07 4.07 0 00-.068 1.886c.112.558.331 1.02.582 1.269l.008.007c.212.207.257.53.109.785-.36.622-.629 1.549-.673 2.44-.05 1.018.186 1.902.719 2.536l.016.019a.643.643 0 01.095.69c-.576 1.236-.753 2.252-.562 3.052a.652.652 0 01-1.269.298c-.243-1.018-.078-2.184.473-3.498l.014-.035-.008-.012a4.339 4.339 0 01-.598-1.309l-.005-.019a5.764 5.764 0 01-.177-1.785c.044-.91.278-1.842.622-2.59l.012-.026-.002-.002c-.293-.418-.51-.953-.63-1.545l-.005-.024a5.352 5.352 0 01.093-2.49c.262-.915.777-1.701 1.536-2.269.06-.045.123-.09.186-.132-.159-1.493-.119-2.73.112-3.67.127-.518.314-.95.562-1.287.27-.368.614-.622 1.015-.737.266-.076.54-.059.797.042zm4.116 9.09c.936 0 1.8.313 2.446.855.63.527 1.005 1.235 1.005 1.94 0 .888-.406 1.58-1.133 2.022-.62.375-1.451.557-2.403.557-1.009 0-1.871-.259-2.493-.734-.617-.47-.963-1.13-.963-1.845 0-.707.398-1.417 1.056-1.946.668-.537 1.55-.849 2.485-.849zm0 .896a3.07 3.07 0 00-1.916.65c-.461.37-.722.835-.722 1.25 0 .428.21.829.61 1.134.455.347 1.124.548 1.943.548.799 0 1.473-.147 1.932-.426.463-.28.7-.686.7-1.257 0-.423-.246-.89-.683-1.256-.484-.405-1.14-.643-1.864-.643zm.662 1.21l.004.004c.12.151.095.37-.056.49l-.292.23v.446a.375.375 0 01-.376.373.375.375 0 01-.376-.373v-.46l-.271-.218a.347.347 0 01-.052-.49.353.353 0 01.494-.051l.215.172.22-.174a.353.353 0 01.49.051zm-5.04-1.919c.478 0 .867.39.867.871a.87.87 0 01-.868.871.87.87 0 01-.867-.87.87.87 0 01.867-.872zm8.706 0c.48 0 .868.39.868.871a.87.87 0 01-.868.871.87.87 0 01-.867-.87.87.87 0 01.867-.872zM7.44 2.3l-.003.002a.659.659 0 00-.285.238l-.005.006c-.138.189-.258.467-.348.832-.17.692-.216 1.631-.124 2.782.43-.128.899-.208 1.404-.237l.01-.001.019-.034c.046-.082.095-.161.148-.239.123-.771.022-1.692-.253-2.444-.134-.364-.297-.65-.453-.813a.628.628 0 00-.107-.09L7.44 2.3zm9.174.04l-.002.001a.628.628 0 00-.107.09c-.156.163-.32.45-.453.814-.29.794-.387 1.776-.23 2.572l.058.097.008.014h.03a5.184 5.184 0 011.466.212c.086-1.124.038-2.043-.128-2.722-.09-.365-.21-.643-.349-.832l-.004-.006a.659.659 0 00-.285-.239h-.004z"></path></svg>`;
   }
   return `<svg class="vsvg vsvg-default" viewBox="0 0 14 14" width="${n}" height="${n}" aria-hidden="true"><circle cx="7" cy="7" r="3" fill="currentColor"/></svg>`;
@@ -3904,7 +3892,6 @@ function suggestModelDecision(providers, agyRows, suggestModel, agent) {
   const model = String((agent && agent.model) ?? "").trim();
   const agentProvider = String((agent && (agent.provider || agent.kind)) ?? "").trim();
   if (!sm || !model || model === "默认" || model === sm) return {action: "assign", suggestProvider: "", agentProvider};
-  // 同名模型几家都有时，先看会话自己的厂商有没有
   const own = (providers || []).filter(p => p.id === agentProvider);
   const sp = modelProvidersMap(own, agyRows)[sm] || modelProvidersMap(providers, agyRows)[sm] || "";
   if (sp && agentProvider && sp !== agentProvider) return {action: "skip", suggestProvider: sp, agentProvider};
@@ -3929,7 +3916,6 @@ function launchFailureReason(msg, platform, tmuxSession) {
   if (!s) return "";
   const m = s.match(/会话已创建，但没启动起来[:：]\s*([\s\S]*)/);
   if (!m) return "";
-  // 只保留原因：去掉 hub attach 的提示行（界面上不显示命令提示）
   const lines = m[1].split(/\r?\n/).map(l => l.trim())
     .filter(l => l && !/^hub attach --tabs\b/.test(l));
   return lines.join("\n").trim() || m[1].trim() || s;
@@ -4006,7 +3992,6 @@ function keyToastText(k) {
   return {esc: tr("已按 Esc"), enter: tr("已按回车"), up: tr("已按 ↑"), down: tr("已按 ↓"),
     left: tr("已按 ←"), right: tr("已按 →"), ctrlc: tr("已中断"), tab: tr("已切换模式"), space: tr("已按空格"), tabkey: tr("已按 Tab")}[String(k || "")] || tr("已发送按键");
 }
-// 切模型的输出是命令行原文，面板只给一句白话；失败原因保留
 function modelSwitchText(msg, platform, tmuxSession) {
   msg = J(msg);
   const raw = String(msg ?? "").trim();
@@ -4062,7 +4047,6 @@ function wizardAutoWanted(meta) {
   if (!meta || !meta.multi || !rows.length) return false;  // 没拿到项目清单不猜，免得打扰老用户
   return nonHqProjects(meta).length === 0 && !!(meta.chief && meta.chief.default_paused);
 }
-// 提示卡：只有后端算出 show、且大总管确实暂停时才显示
 function chiefHintVisible(hint, paused) {
   return !!(hint && hint.show && paused);
 }
@@ -4070,7 +4054,6 @@ function cleanCliText(raw) {
   return String(raw == null ? "" : raw).split(/\r?\n/).map(x => x.trim())
     .filter(x => x && !x.startsWith("hub ") && !x.includes("hub attach --tabs")).join("；");
 }
-// 解析 hub project new 的真实输出（HTTP 200 ok:true 也可能是失败文字）：
 function projectNewResult(msg) {
   msg = J(msg);
   const raw = String(msg == null ? "" : msg).replace(/^出错：/, "");
@@ -4145,7 +4128,6 @@ function needsLoginText(platform, session) {
     ? tr("需要重新登录：点“在 iTerm 打开”完成登录，登录前不会自动启动。")
     : tr("需要重新登录：请在终端运行 {} 完成登录，登录前不会自动启动。", tmuxAttachHint(session));
 }
-// 英文那份同样把命令行说法换成面板上点哪里
 function uiTextEn(v, platform, tmuxSession) {
   const attach = platformIsMac(platform) ? "click “Open in iTerm” at the top" : tmuxAttachHint(tmuxSession);
   return String(v ?? "")
@@ -4164,7 +4146,6 @@ function uiTextEn(v, platform, tmuxSession) {
     .replace(/(?:run )?\bhub up ([A-Za-z0-9_.-]+)(?: --force)?/g, "select $1 in the panel and click “Start” or “Resume”")
     .replace(/\bhub web\b/g, "the panel link with the token");
 }
-// 改写后的中文也要能查到英文
 function uiText(value, platform, tmuxSession) {
   const out = uiTextZh(value, platform, tmuxSession);
   if (LANG === "en" && HAN.test(String(value ?? ""))) {
@@ -4185,7 +4166,6 @@ function uiTextZh(value, platform, tmuxSession) {
   if (mac) {
     s = s.replace(/^[ \t]*hub attach(?:[ \t]+--tabs)?[^\r\n]*$/gm, "").replace(/\n{2,}/g, "\n").trim();  // 顶部就有“在 iTerm 打开”，整行不要
   } else {
-    // Linux 没有 iTerm 按钮：把 hub attach 的提示换成 tmux attach -t 会话名
     s = s.replace(/^[ \t]*hub attach(?:[ \t]+--tabs)?[^\r\n]*$/gm, attach).replace(/\n{2,}/g, "\n").trim();
   }
   s = s.replace(/[（(]\s*加\s*--mkdir\s*可创建\s*[）)]/g, "");
@@ -4254,7 +4234,6 @@ function startActionFailed(r, msg, name) {
     } catch (e) {}
   }
   if (/^出错：|^没有会话|^没有项目|启动失败|跳过|需要登录|需要重新登录|无法启动|未启动|没有启动|失败|error|fail|timeout/i.test(probe)) return true;
-  // 认不出成功标志时不当成功，避免把未知失败说成已启动
   return !/新建会话|恢复会话|已在运行|已启动|启动成功/.test(probe);
 }
 function startMarkers(name) { return ["[hub] 启动标记 " + name, "[hub] start marker " + name]; }
@@ -4278,7 +4257,6 @@ function wizardExitReason(screen, name) {
   }
   return cleanCliText(out.slice(-4).join("\n"));
 }
-// #256 非 Mac 没接终端是常态，不常驻提示；顶栏按钮可以复制命令
 function itermHintVisible(it, homeView, platform) {
   if (homeView || !it || it.show !== true) return false;
   if (!platformIsMac(platform)) return false;
@@ -4393,7 +4371,6 @@ async function handoff(from) {
   await act({act: "handoff", from, to});
 }
 function actNamed(el) {
-  // 通过 data-属性传参，避免把会话名拼进 onclick 字符串（R2）
   const a = el.dataset.act, n = el.dataset.name;
   if (a === "up") {
     const session = (S.agents || []).find(x => x.name === n);
@@ -4407,7 +4384,6 @@ function actNamed(el) {
   if (a === "approve" || a === "deny") d.ask_sig = el.dataset.askSig || "";
   act(d);
 }
-
 function currentProjectName() {
   return String((CUR_PROJECT != null ? CUR_PROJECT : ((META && META.project) || "")) || "");
 }
@@ -4475,7 +4451,6 @@ async function refreshAgyUsage() {
   drawHead(); drawTabs(); drawBoard(); syncSplitPane();
   renderVendorBar(S.vendors);
 }
-
 function resetItermHint() {
   itermHintBusy = false;
   itermHintSeq += 1;
@@ -4534,7 +4509,6 @@ async function openItermHint() {
   renderItermHint({show: false});
   refresh();
 }
-
 let ASK_FULL = {};
 function askCacheKey(project, name) { return (project || "") + "|" + (name || ""); }
 function askViewFor(project, name, a) { return askViewState(a, ASK_FULL[askCacheKey(project, name)]); }
@@ -4606,7 +4580,6 @@ function rerenderAskUI(project, name) {
     if (sel === name) drawScreen();  // 终端底部那块也重画（实时内容不变）
   }
 }
-
 let ASK_RAW = {};
 let ASK_RAW_MSG = {};
 function askRawViewFor(project, name, a) {
@@ -4736,7 +4709,6 @@ async function approveRawAsk(btn) {
   loadPending();
   loadSidebar();
 }
-
 function drawHead() {
   syncTermAskBar();
   const a = selectedStatusAgent(S.agents, sel);
@@ -4847,7 +4819,6 @@ function drawHead() {
   }
   else { b.style.display = "none"; b.innerHTML = ""; }
 }
-
 async function toggleQuotaClock() {
   const button = $("quotaClock");
   const a = (S.agents || []).find(x => x.name === button.dataset.name);
@@ -4856,7 +4827,6 @@ async function toggleQuotaClock() {
   const result = await act({act: "quota-auto-resume", name: a.name, enabled});
   if (result) toast(result);
 }
-
 let termComposerOpen = (() => { try { return localStorage.getItem("termComposerOpen") !== "0"; } catch (e) { return true; } })();
 function syncTermComposerUI() {
   const effective = ptyEffectiveMode();
@@ -4904,7 +4874,6 @@ function applyViewMode(m, home) {
   drawScreen();
 }
 function setView(m) {
-  // renderStatus(selectedStatusAgent(S.agents, sel)); drawScreen();
   return applyViewMode(m, false);
 }
 let keysOpen = false, keysAskAuto = false;
@@ -5010,7 +4979,6 @@ function renderClaudeStyleStatusline(a, bar) {
   if (!bar) return false;
   if (viewMode !== "term" || !a) { bar.classList.remove("claude-style"); return false; }
   const vk = String(a.provider || a.kind || "").toLowerCase();
-  // claude / ollama 终端内部已自带 statusline.py，不再在底栏重复渲染
   if (a.kind === "claude" || vk === "claude" || vk === "ollama") {
     bar.classList.remove("claude-style"); bar.innerHTML = ""; bar.removeAttribute("title"); return false;
   }
@@ -5145,7 +5113,6 @@ document.addEventListener("keydown", e => {
 function setHqView(m) {
   return applyViewMode(m, true);
 }
-// 执行时重新读取尺寸，避免使用同一帧中间状态的高度。
 function frameResizeObserver(update) {
   let scheduled = false;
   return new ResizeObserver(() => {
@@ -5186,11 +5153,9 @@ if (typeof CSS !== "undefined" && !CSS.supports("field-sizing", "content")) {
 if (typeof ResizeObserver !== "undefined") {
   ["screen","hqScreen","hqConv"].forEach(id => watchBottom($(id)));
 }
-
 function scrollToBottom(el) {
   if (!el) return;
   el.scrollTop = el.scrollHeight;
-  // 这一帧里用户已经往上翻了就不再贴，免得把人拉回底部
   const top = el.scrollTop;
   const again = () => { if (el.scrollTop >= top - 1) el.scrollTop = el.scrollHeight; };
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(again);
@@ -5418,7 +5383,6 @@ function typingElsewhere(el) {
   const a = document.activeElement;
   return !!a && a !== el && a.getClientRects().length > 0 && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
 }
-// 没动过的灰字不是用户写的话：不进草稿，切走、拖文件时丢掉
 function dropSuggest() {
   const el = $("input");
   if (suggested && el.value === suggested) {
@@ -5428,7 +5392,6 @@ function dropSuggest() {
   suggested = "";
 }
 
-// ---------- 总管页的灰字：只当占位文字显示，不进 value ----------
 const HQG = {text: "", boss: "", used: "", armed: false, locked: false, flight: 0, seq: 0, fitted: ""};
 function hqGrayShown() {
   const st = ATTACH.hqInput;
@@ -5462,7 +5425,6 @@ function fillHqGray(sg, boss) {
   if (sg && sg === HQG.used) sg = ""; else HQG.used = "";
   if (HQG.locked && sg !== HQG.text) sg = "";
   if (sg !== HQG.text || boss !== HQG.boss) {
-    // 点进框里以后，那句只能被清掉，不能当场换成另一句
     if (HQG.armed && document.activeElement === el) { HQG.locked = true; sg = ""; }
     HQG.armed = false; HQG.text = sg; HQG.boss = boss;
   }
@@ -5528,7 +5490,6 @@ document.addEventListener("mousedown", e => {
   };
   addEventListener("mouseup", back, true); addEventListener("blur", back);
 }, true);
-// ---------- 点路径弹出的小菜单 ----------
 let pathMenu = null, pathMenuSeq = 0, pathMenuOpenedAt = 0;
 async function openPathMenu(link, x, y) {
   const path = link.dataset.p, agent = link.dataset.agent || sel, project = CUR_PROJECT;
@@ -5628,7 +5589,6 @@ function drawLog() {
   el.innerHTML = S.log.map(l => esc(l).replace(/^(\[[^\]]+\]) (\S+ -&gt; \S+:)/, "$1 <b>$2</b>")).join("<br>");
   if (atBottom) el.scrollTop = el.scrollHeight;
 }
-// ---------- 厂商额度集中栏（只读 state.vendors 快照） ----------
 let lastVendors = {}, vendorPopOpen = false;
 let quotaPopOpen = false, quotaDetailKey = "";
 const VENDOR_SHORT = {claude: "Claude", codex: "Codex", agy: "agy", ollama: "Ollama",
@@ -5915,7 +5875,6 @@ document.addEventListener("keydown", e => {
     toggleWorkbenchInspector(false);
   }
 });
-// ---------- 会话标签条 + 显示名（不改英文名） ----------
 function drawTabs() {
   const el = $("tabs"); if (!el) return;
   const list = sortAgents(S.agents || []);
@@ -6127,9 +6086,6 @@ async function send() {
   clearDropNote(st, seen);
   toast(sendToastText(r.msg, await sentStillQueued(proj, to, r.msg)));
 }
-// 回车提交的统一入口。中文输入法有两个坑：
-//  1) 选字阶段 keydown 的 isComposing 为 true，或部分环境只给 keyCode===229；
-// 所以额外记录 compositionend 时间，结束后 100ms 内的回车一律忽略。
 function bindEnter(el, fn) {
   if (!el) return;
   let composing = false, composedAt = 0;
@@ -6142,7 +6098,6 @@ function bindEnter(el, fn) {
     e.preventDefault(); fn();
   });
 }
-// ---------- 斜杠命令补全 ----------
 let slashComposing = false, slashSeq = 0, slashComposedAt = 0;
 let slashState = {visible: false, el: null, items: [], index: 0, text: ""};
 const SLASH_CACHE = {};
@@ -6253,7 +6208,6 @@ document.addEventListener("click", e => {
   hideSlash();
 });
 window.addEventListener("resize", hideSlash);
-// ---------- 图片附件（粘贴/拖入 -> 立即上传 -> 发送时附路径） ----------
 const ATTACH_MAX = 5;
 const ATTACH_BUCKETS = {};
 const DRAFTS = {};
@@ -6286,7 +6240,6 @@ function syncDrafts() {
   if (ik !== DRAFT_KEYS.input) dropSuggest();
   if (DRAFT_KEYS.input) DRAFTS[DRAFT_KEYS.input] = suggested && $("input").value === suggested ? "" : $("input").value;
   if (ik !== DRAFT_KEYS.input) {
-    // 刚进项目、还没选中会话时打的字，归到随后选中的那个会话
     const none = draftKey("p", CUR_PROJECT || (S && S.project) || (META && META.project) || "", "");
     if (DRAFT_KEYS.input === none && sel) {
       if (DRAFTS[none]) DRAFTS[ik] = [DRAFTS[ik], DRAFTS[none]].filter(Boolean).join("\n");
@@ -6443,7 +6396,6 @@ function dropHowTo() {
 function dropImage(f) {
   return attachFileOk(f) && (/^image\/(png|jpe?g|gif|webp)$/i.test(f.type) || /\.(png|jpe?g|gif|webp)$/i.test(f.name));
 }
-// 只能在 drop 事件里同步读，事件一过就读不到了
 function readDrop(dt) {
   const files = Array.from(dt.files || []);
   const paths = dropFilePaths(dt.getData("text/uri-list"), dt.getData("text/plain"));
@@ -6461,7 +6413,6 @@ function dropNote(job, text, name) {   // 灰字：加进来了，但要说一�
   names.push(name);
   job.notes.set(text, names);
 }
-// 没加进来的：同一个原因合成一条，文件和文件夹分开说
 function dropFail(job, e, why) {
   const key = (e.dir ? "d" : "f") + why;
   const group = job.fails.get(key) || {dir: e.dir, why, names: []};
@@ -6469,7 +6420,6 @@ function dropFail(job, e, why) {
   job.fails.set(key, group);
 }
 function dropFailText(g) {
-  // 名字最后才填进去：tr 会翻译参数，叫“上传”的文件不能跟着变
   const text = g.dir ? tr("文件夹{}没加进来：{}", "\u0001", g.why) : tr("{}没加进来：{}", "\u0001", g.why);
   return text.replace("\u0001", () => dropNames(g.names.map(n => "“" + n + "”")));
 }
@@ -6485,7 +6435,6 @@ function dropNames(names) {
   return names.slice(0, 2).join(tr("、")) + (names.length > 2 ? tr(" 等 {} 个", names.length) : "");
 }
 function addDrop(scope, list) {
-  // 拖的这一刻就记下是哪个会话的输入框，之后切走也不会写错地方
   const st = ATTACH[scope], owner = attachOwner(scope), images = attachCap(scope).send;
   const job = {scope, st, key: DRAFT_KEYS[scope], project: CUR_PROJECT, limits: new Set(), fails: new Map(), notes: new Map(), gen: dropGiveUp};
   if (list.length > DROP_MAX) job.limits.add(tr("一次最多 {} 个，多出的 {} 个没处理", DROP_MAX, list.length - DROP_MAX));
@@ -6523,7 +6472,6 @@ async function dropRequest(job, url, opts, ms) {
 async function resolveDrop(job, e) {
   if (e.path) { e.out = e.path; return; }
   const f = e.file;
-  // 文件夹的大小各浏览器给得不一样，不带
   const q = new URLSearchParams(e.dir ? {name: f.name, mtime: f.lastModified, dir: 1}
     : {name: f.name, size: f.size, mtime: f.lastModified});
   const found = await dropRequest(job, "/api/find_file?" + q, {}, 8000);
@@ -6547,7 +6495,6 @@ async function resolveDrop(job, e) {
   if (silent && !r.status) throw {dead: true};
   const j = r.data;
   if (!j || !j.ok || !j.path) {
-    // 后台的话带着“怎么拷路径”的，换成短句，办法整批只写一遍
     const short = j && {runnable: tr("可执行文件和脚本不复制"), too_big: tr("超过 20MB，没有复制")}[j.reason];
     dropFail(job, e, short || L((j && j.error) || (r.status ? "HTTP " + r.status : "服务器无响应")));
     return;
@@ -6583,7 +6530,6 @@ function finishDrop(job) {
     if (e.copy) copies.push(e.name);
   });
   copies.forEach(n => dropNote(job, tr("用的是副本，7 天后清理"), n));
-  // 结果写在那个输入框下面，下次拖、粘贴图片或发送成功才清
   const bad = [...job.limits, ...Array.from(job.fails.values(), dropFailText)];
   if (job.fails.size) bad[bad.length-1] += tr("。") + dropHowTo();
   const soft = Array.from(job.notes, ([text, names]) => dropNames(names) + tr("：") + text);
@@ -6611,11 +6557,9 @@ function insertDrop(job, text, done) {
     DRAFTS[job.key] = spliceText(old, old.length, text).value;
     return done();
   }
-  // 输入法正在选字时改输入框会丢字，等选完再写
   if (COMPOSING[scope]) { AFTER_COMPOSE[scope].push(() => insertDrop(job, text, done)); return; }
   if (scope === "input" && suggested && $("input").value === suggested) dropSuggest();   // 路径替掉灰字，不接在后面
   const el = $(scope), from = el.selectionStart, to = el.selectionEnd;
-  // 大总管发送途中只接在末尾：发完是按开头去掉已发内容的
   const pos = scope === "hqInput" && hqSending ? el.value.length : to;
   const r = spliceText(el.value, pos, text);
   el.value = r.value;
@@ -6830,7 +6774,6 @@ function modelSelectFillEls(sel, inp, provider, rows, current) {
     ? tr("手动填写模型名（留空用 {}）", p.default_model)
     : tr("手动填写模型名（可留空用默认）");
   if (!list.length) {
-    // 没有模型清单的厂商：直接显示输入框
     sel.style.display = "none"; sel.innerHTML = "";
     inp.style.display = ""; inp.value = cur; inp.placeholder = manualPlaceholder;
     return;
@@ -6869,7 +6812,6 @@ async function fetchOllamaModelRows() {
   return null;
 }
 let aModelSeq = 0;
-// 从快速接入回来时保留型号选择（含“手动填写…”里正在打的字）
 function applyKeepModel(selId, inpId, keep) {
   if (!keep || keep.selVal !== MANUAL_MODEL) return;
   const sel = $(selId), inp = $(inpId);
@@ -7219,14 +7161,22 @@ async function addTask() {
   const suggest = taskSuggestModel($("tModelSel").value, $("tModel").value, tModelTouched);
   const workspaceMode = wbWorkspaceValue($("tWorkspace") ? $("tWorkspace").value : "default");
   const dependsOn = wbParseDepsInput($("tDepends") ? $("tDepends").value : "");
-  dTask.close();
-  resetTaskForm();  // 先清空再发：等请求返回时用户可能已经在写下一个任务
   const sw = to && toAgent && suggest ? await applySuggestedModel(suggest, to, toAgent) : {};
-  const msg = await act({act: "task_add", title, to, output_dir: outputDir, suggest_model: suggest,
-    workspace_mode: workspaceMode, depends_on: dependsOn});
-  const m = String(msg || "").match(/任务 #(\d+)/);
-  if (m) rememberSwitch(m[1], sw.prev);
-  if (sw.note) toast([msg, sw.note].filter(Boolean).join("\n"));
+  const msg = String(await act({act: "task_add", title, to, output_dir: outputDir, suggest_model: suggest,
+    workspace_mode: workspaceMode, depends_on: dependsOn}) || "");
+  const m = msg.match(/任务 #(\d+)/), partial = !!(m && /出错：|失败|未能|不能|未设置|未生效|无法|不存在|错误|部分|警告|error|failed|warn/i.test(msg));
+  if (!m || partial) {
+    const err = $("tTitleErr");
+    if (err) { err.textContent = msg || tr("创建任务失败"); err.style.display = "block"; } else toast(msg || tr("创建任务失败"));
+    if (m) rememberSwitch(m[1], sw.prev);
+    if (sw.note) toast(sw.note);
+    return false;
+  }
+  rememberSwitch(m[1], sw.prev);
+  dTask.close();
+  resetTaskForm();
+  if (sw.note) toast(sw.note);
+  return true;
 }
 
 function openCard(id, opts = {}) {
@@ -8017,7 +7967,6 @@ async function applyModel() {
   toast(modelSwitchText(r.msg || (r.httpOk ? "" : tr("切换失败：服务器无响应")), PLATFORM, activeTmuxSession()));
 }
 
-// ---------- 首次向导 / 设置 ----------
 let W = {teams: null}, wizardAuto = false, QMAP = {}, QREC = "";
 let SETTINGS = {loading: false, loaded: false, dirty: {}, seq: 0, error: ""};
 let settingsSeq = 0, settingsLoadSeq = 0;
@@ -8341,7 +8290,6 @@ async function saveConfig() {
   for (const [k, v] of items) {
     if (v === "" && k !== "backup_dir" && k !== "browser" && k !== "lang") continue;
     const msg = String(await act({act: "config_set", key: k, value: v}) || "").trim();
-    // 存好了才会回“项 = 值”，别的一律当没存上
     if (!msg.startsWith(k + " =")) { failed = msg.replace(/^出错：/, ""); break; }
   }
   if (failed) {
@@ -8371,7 +8319,6 @@ async function saveConfig() {
   refreshHome();
 }
 
-// ---------- 快速接入 / 配置助手 ----------
 async function openQuick() {
   const mySeq = ++quickSeq;
   $("qRec").textContent = "";
@@ -8515,7 +8462,6 @@ async function submitKey() {
   if (r.msg) toast(r.msg);
 }
 
-// ---------- 多项目首页 / 路由 ----------
 function updateBackupWarn() {
   const w = $("backupWarn"); if (!w) return;
   const fails = (META.projects || []).filter(p => p.backup_fail);
@@ -8535,7 +8481,6 @@ function updateStorageWarn(msg) {
   el.textContent = L(msg) || "";
   el.style.display = msg ? "inline-block" : "none";
 }
-// ---------- 左侧常驻项目栏 ----------
 let SIDEBAR = null, sidebarSeq = 0;
 let archOpen = localStorage.getItem("sidebarArch") === "1";
 let projectFilter = "all";
@@ -8555,7 +8500,6 @@ function toggleSidebar() {
   if (typeof ptyFitAfterLayout === "function") ptyFitAfterLayout(ptyConnSeq);
 }
 function syncSidebarWidth() {
-  // 手点过 ☰ 就尊重用户选择；否则窄屏自动收起、回到宽屏自动展开
   sidebarCollapsed = sidebarShouldCollapse(window.innerWidth, sidebarManual, sidebarCollapsed);
   applySidebarCollapsed();
 }
@@ -9573,7 +9517,6 @@ function pcFinishRoutePick(pick) {
   }
 }
 function pick_(name) {
-  // 独立命名，避免和现有 pick 声明互相遮蔽；实际转发到 pick()
   return pick(name);
 }
 document.addEventListener("click", e => {
@@ -9586,7 +9529,6 @@ document.addEventListener("click", e => {
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && pcOpen) closePendingCenter();
 });
-// #182 可暂停大总管（首页/设置）
 let CHIEF = null, USER_INBOX = [], USER_UNREAD = 0, LAST_INBOX_JSON = "", chiefBusy = false, chiefToProject = null, lastChiefPaused = null;
 let CHIEF_HINT = {show: false, dismissed: false}, chiefHintBusy = false;
 let inboxExpanded = false;
@@ -9705,7 +9647,6 @@ async function dismissChiefHint() {
     chiefHintBusy = false;
   }
 }
-// 老用户已有项目时不弹向导；只有“除 hq 外没有任何项目”才自动弹
 function maybeAutoWizard() {
   if (wizardAuto || !TOKEN) return;
   if (!wizardAutoWanted(META)) return;
@@ -10577,7 +10518,7 @@ async function openWizard() {
   WIZ = {dirTouched: false, created: null, busy: false};
   setWizardBusy(false);
   clearWizardErrors();
-  $("wizName").value = "";
+  $("wizName").value = ""; if ($("wizTitle")) $("wizTitle").value = "";
   $("wizWorkdir").value = wizardWorkdir("", false, "");
   $("wizProv").innerHTML = ""; $("wizProv").value = ""; $("wizProv").dataset.sig = "";
   $("wizModelSel").innerHTML = ""; $("wizModel").value = "";
@@ -10683,7 +10624,6 @@ async function confirmWizardStarted(name, boss) {
     !!(a && a.st === "off" && a.status_label === "已退出" && !onlyMarker(scr));
   const failReason = (a, scr) => wizardExitReason(scr, bname) ||
     (a && a.status_label ? `${tr("当前状态：")}${a.status_label}` : tr("启动后一直没有运行起来"));
-  // #223 启动后继续看一段时间：启动几秒后才退出的也不能当成成功
   while (true) {
     const now = Date.now();
     const limit = firstSeen ? Math.max(t0 + OBSERVE_MS, firstSeen + HOLD_MS) : t0 + START_MS;
@@ -10745,7 +10685,6 @@ async function startWizard() {
     else setWizardFieldError(null, "wizErr", t);
     return false;
   };
-  // 项目已建好、只是总管没启动起来：再点一次只重试启动
   if (WIZ.created) {
     setWizardBusy(true);
     try { return await startWizardProjectUp(WIZ.created.name, WIZ.created.boss); }
@@ -10766,7 +10705,7 @@ async function startWizard() {
   setWizardBusy(true);
   $("wizMsg").textContent = tr("正在创建项目并启动总管，稍等…");
   try {
-    const res = await actRes({act: "project_new", project: "hq", name, workdir, mkdir: true,
+    const res = await actRes({act: "project_new", project: "hq", name, title: (($("wizTitle") && $("wizTitle").value.trim()) || name), workdir, mkdir: true,
       boss_provider: p.id, boss_model: model}, {toast: false, skipRefresh: true});
     const msg = String(res.msg || "");
     if (gone()) {
@@ -11742,13 +11681,13 @@ function sptyTakeoverClick() {
 
 // ---------- v1.6.0 全局命令面板（Cmd+K / Ctrl+K）+ Cmd+1..9 切标签 ----------
 // ---------- v2.2.0 B3 三栏工作台：右侧可收起检查器（任务 / 文件 / 差异快照） ----------
-let wbOpen = false, wbTab = "tasks", wbSelectedTaskId = null, wbSelectedFile = "";
+let wbOpen = false, wbTab = "tasks", wbSelectedTaskId = null, wbSelectedFile = "", wbTimeline = {project: "", events: [], loading: false, loaded: false, error: "", filter: "all", invalidOpen: false, seq: 0};
 let wbDiffCache = null, wbDiffLoading = false, wbDiffLoadKey = "", wbDiffError = "", wbDiffFailedKey = "";
 let wbDiffSeq = 0, wbDiffPromise = null, wbCiState = {};
 let wbTreeCache = {}, wbTreeExpanded = {}, wbTreeLoading = {}, wbTreeQuery = "", wbTreeRootName = "", wbTreeErr = "", wbTreeSeq = 0, wbTreeTimer = 0, wbTreeProj = "";
 try {
   const savedTab = localStorage.getItem("wbTab");
-  if (["tasks", "files", "diff"].includes(savedTab)) wbTab = savedTab;
+  if (["tasks", "files", "diff", "timeline"].includes(savedTab)) wbTab = savedTab;
 } catch (e) {}
 
 function wbIsNarrow() {
@@ -11804,7 +11743,7 @@ function wbSyncInspectorUI() {
   });
 }
 function wbSetTab(tab) {
-  if (!["tasks", "files", "diff"].includes(tab)) return;
+  if (!["tasks", "files", "diff", "timeline"].includes(tab)) return;
   const changed = wbTab !== tab;
   wbTab = tab;
   wbSyncInspectorUI();
@@ -11812,7 +11751,8 @@ function wbSetTab(tab) {
   const body = $("wbInspectorBody");
   if (changed && body) body.scrollTop = 0;
   wbRender();
-  if (wbTab !== "tasks") wbEnsureDiff();
+  if (wbTab === "timeline") wbTimelineLoad();
+  else if (wbTab !== "tasks") wbEnsureDiff();
   try { localStorage.setItem("wbTab", wbTab); } catch (e) {}
   if (wbTab === "files") wbTreeEnsureLoaded("");
 }
@@ -11828,6 +11768,7 @@ function toggleWorkbenchInspector(force) {
     wbEnsureSelectedTask();
     wbRender();
     if (wbTab === "files") wbTreeEnsureLoaded("");
+    else if (wbTab === "timeline") wbTimelineLoad();
     else if (wbTab !== "tasks") wbEnsureDiff();
   }
   if (typeof ptyFitAfterLayout === "function") ptyFitAfterLayout(ptyConnSeq);
@@ -11839,6 +11780,7 @@ function wbResetForProject() {
   wbDiffFailedKey = ""; wbDiffPromise = null;
   wbSelectedTaskId = null; wbSelectedFile = "";
   wbTreeCache = {}; wbTreeExpanded = {}; wbTreeLoading = {}; wbTreeQuery = ""; wbTreeRootName = ""; wbTreeErr = ""; wbTreeProj = "";
+  if (typeof wbTimelineReset === "function") wbTimelineReset();
   if (wbOpen) {
     if (wbTab === "files") wbTreeEnsureLoaded("");
     const body = $("wbInspectorBody");
@@ -12224,6 +12166,65 @@ function wbDiffHtml(t) {
   if (d.has_more || d.truncated) h += `<div class="wb-empty">${esc(diffTruncLabel(d))}</div>`;
   return h;
 }
+const WB_TL_FILTERS = [["all", "全部"], ["start", "开始"], ["progress", "进度"], ["blocked", "阻塞"], ["delivery", "交付"], ["review", "验收"], ["recovery", "恢复"]];
+function wbTimelineType(ev) {
+  const raw = String((ev && (ev.type || ev.kind || ev.category || ev.event || "")) || "").trim().toLowerCase();
+  const groups = [["start", ["start", "begin", "create", "task_add", "开始"]], ["progress", ["progress", "doing", "running", "update", "note", "进度"]], ["blocked", ["blocked", "block", "stuck", "fail", "error", "阻塞"]], ["delivery", ["delivery", "deliver", "delivered", "done", "snapshot", "交付"]], ["review", ["review", "accept", "rework", "验收"]], ["recovery", ["recovery", "recover", "resume", "restored", "restore", "restart", "恢复"]]];
+  for (const [k, words] of groups) if (words.some(w => raw === w || raw.includes(w))) return k;
+  return "progress";
+}
+function wbTimelineIsRead(ev) { return !!(ev && (ev.read === true || ev.read === 1 || ev.read_at || ev.read_ts || ev.unread === false)); }
+function wbTimelineUnreadCount() { return (wbTimeline.events || []).filter(ev => !wbTimelineIsRead(ev)).length; }
+function wbTimelineBadge() { const el = $("wbTimelineUnread"); if (!el) return; const n = wbTimelineUnreadCount(); el.textContent = n ? String(n) : ""; el.style.display = n ? "inline-block" : "none"; }
+function wbTimelineReset() { wbTimeline.seq++; wbTimeline = {project: "", events: [], loading: false, loaded: false, error: "", filter: "all", invalidOpen: false, seq: wbTimeline.seq}; wbTimelineBadge(); }
+async function wbTimelineLoad(force) {
+  const project = wbProject();
+  if (!force && wbTimeline.loaded && wbTimeline.project === project) return wbTimeline.events;
+  const seq = ++wbTimeline.seq, keepProj = wbTimeline.project, filter = wbTimeline.filter, invalidOpen = wbTimeline.invalidOpen;
+  wbTimeline = {project, events: keepProj === project ? wbTimeline.events : [], loading: true, loaded: false, error: "", filter, invalidOpen, seq};
+  if (wbOpen && wbTab === "timeline") wbRender();
+  let res = null; try { res = await fetchJSON("/api/timeline?project=" + encodeURIComponent(project)); } catch (e) {}
+  if (seq !== wbTimeline.seq || wbProject() !== project || wbTimeline.project !== project) return null;
+  const data = res && res.ok ? res.data : null, list = Array.isArray(data) ? data : (data && Array.isArray(data.events) ? data.events : (data && Array.isArray(data.items) ? data.items : null));
+  wbTimeline = list ? {project, events: list.map(ev => Object.assign({}, ev || {})), loading: false, loaded: true, error: "", filter, invalidOpen, seq} : {project, events: [], loading: false, loaded: false, error: String((data && (data.error || data.msg)) || tr("读取失败")), filter, invalidOpen, seq};
+  if (wbOpen && wbTab === "timeline") wbRender();
+  return wbTimeline.events;
+}
+function wbTimelineFilter(tok) { wbTimeline.filter = WB_TL_FILTERS.some(x => x[0] === tok) ? tok : "all"; if (wbOpen && wbTab === "timeline") wbRender(); }
+function wbTimelineInvalidToggle(open) { wbTimeline.invalidOpen = !!open; }
+async function wbTimelineRead(id) {
+  const tl = wbTimeline, project = tl.project || wbProject(), raw = String(id == null ? "" : id); if (!raw) return false;
+  const r = await actRes({act: "timeline_read", project, id: raw}, {toast: false, skipRefresh: true});
+  if (!r || !r.httpOk || !r.ok) { if (r && r.msg) toast(r.msg); return false; }
+  for (const ev of (tl.events || [])) if (String(ev.id) === raw) ev.read = true;
+  wbTimelineBadge(); if (wbOpen && wbTab === "timeline") wbRender(); return true;
+}
+async function wbTimelineReadAll() {
+  const tl = wbTimeline, project = tl.project || wbProject();
+  const r = await actRes({act: "timeline_read", project, all: true}, {toast: false, skipRefresh: true});
+  if (!r || !r.httpOk || !r.ok) { if (r && r.msg) toast(r.msg); return false; }
+  for (const ev of (tl.events || [])) ev.read = true;
+  wbTimelineBadge(); if (wbOpen && wbTab === "timeline") wbRender(); return true;
+}
+function wbTimelineEventHtml(ev) {
+  const id = ev && ev.id != null ? String(ev.id) : "", invalid = !!(ev && (ev.valid === false || ev.valid === 0 || ev.invalid === true));
+  const type = wbTimelineType(ev), read = wbTimelineIsRead(ev), label = (WB_TL_FILTERS.find(x => x[0] === type) || [type, type])[1];
+  const text = String((ev && (ev.text || ev.message || ev.summary || ev.detail || ev.title)) || ""), ts = String((ev && (ev.ts || ev.time || ev.created_at || ev.created || "")) || ""), who = String((ev && (ev.actor || ev.who || ev.name || ev.agent || ev.label || "")) || "");
+  return `<div class="wtl-ev${invalid ? " invalid" : ""}${read ? " read" : ""}" data-tl-id="${escRaw(id)}" data-tl-type="${escRaw(type)}"${invalid ? ' data-valid="false"' : ""}><div class="wtl-meta"><span class="wtl-type">${esc(tr(label))}</span>${ts ? `<span>${escRaw(ts)}</span>` : ""}${who ? `<span>${escRaw(who)}</span>` : ""}${!read && id ? `<button type="button" class="wb-link wtl-read" data-wtl-read="${escRaw(id)}" onclick="wbTimelineRead(this.dataset.wtlRead)">${esc(tr("标为已读"))}</button>` : ""}</div><div class="wtl-text">${escRaw(text)}</div></div>`;
+}
+function wbTimelineHtml() {
+  const tl = wbTimeline; wbTimelineBadge();
+  const filters = `<div class="wtl-filters" role="group">` + WB_TL_FILTERS.map(([k, label]) => `<button type="button" class="fpill${tl.filter === k ? " sel" : ""}" data-wtl-filter="${k}" onclick="wbTimelineFilter('${k}')">${esc(tr(label))}</button>`).join("") + `</div>`;
+  const head = `<div class="wb-sec-head"><span>${esc(tr("动态"))}</span>${wbTimelineUnreadCount() ? `<button type="button" class="wb-link" onclick="wbTimelineReadAll()">${esc(tr("全部已读"))}</button>` : `<button type="button" class="wb-link" onclick="wbTimelineLoad(true)">${esc(tr("刷新"))}</button>`}</div>`;
+  if (!tl.loaded && tl.loading) return head + filters + `<div class="wb-empty">${esc(tr("加载中…"))}</div>`;
+  if (tl.error && !tl.loaded) return head + filters + `<div class="wb-error" role="alert">${esc(tl.error)} <button type="button" class="wb-link" onclick="wbTimelineLoad(true)">${esc(tr("重试"))}</button></div>`;
+  if (!tl.loaded) return head + filters + `<div class="wb-empty">${esc(tr("暂无动态"))}</div>`;
+  const show = (tl.events || []).filter(ev => tl.filter === "all" || wbTimelineType(ev) === tl.filter);
+  const invalid = show.filter(ev => ev && (ev.valid === false || ev.valid === 0 || ev.invalid === true)), valid = show.filter(ev => !(ev && (ev.valid === false || ev.valid === 0 || ev.invalid === true)));
+  const list = valid.length ? valid.map(wbTimelineEventHtml).join("") : `<div class="wb-empty">${esc(tr("暂无动态"))}</div>`;
+  const inv = invalid.length ? `<details class="wtl-invalid"${tl.invalidOpen ? " open" : ""} ontoggle="wbTimelineInvalidToggle(this.open)"><summary class="wb-sec-head">${esc(tr("已失效事件"))} (${invalid.length})</summary>${invalid.map(wbTimelineEventHtml).join("")}</details>` : "";
+  return head + filters + list + inv;
+}
 function wbRender() {
   if (!wbOpen) return;
   const tasks = wbTasks();
@@ -12236,6 +12237,8 @@ function wbRender() {
   let html = "";
   if (wbTab === "tasks") {
     html = wbTasksHtml(tasks);
+  } else if (wbTab === "timeline") {
+    html = wbTimelineHtml();
   } else {
     const t = wbEnsureSelectedTask();
     if (t) {
@@ -12452,7 +12455,6 @@ if (TOKEN) {
 } else {
   showNoToken();
 }
-// 轮询替换确认内容时，仅同一份正文延续展开状态。
 for (const id of ["pendingBox","banner","hqBanner"]) {
   const root = $(id), expanded = new Map();
   function shorten() {

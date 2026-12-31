@@ -1129,7 +1129,7 @@ def _paste_result(to, entry):
     # 首次回车前再带颜色看屏幕；屏幕慢时每 0.2 秒重看，最多约 3 秒；确认框立刻停
     timeout = _paste_confirm_timeout()
     poll = _paste_confirm_poll()
-    first_wait = min(0.4, timeout) if timeout > 0 else 0.0
+    first_wait = min(0.6 if len(text) >= 120 else 0.4, timeout) if timeout > 0 else 0.0
     if first_wait > 0:
         time.sleep(first_wait)
     deadline = time.time() + max(0.0, timeout - first_wait)

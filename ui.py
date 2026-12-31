@@ -5335,14 +5335,11 @@ def _action_unlocked(d):
             args += ["--effort", str(d.get("effort") or "")]
         return sh(*args, timeout=60)
     if act == "task_add":
-        out = sh(HUB, "task", "add", d["title"], *(["--to", d["to"]] if d.get("to") else []),
-                 *(["--model", d["suggest_model"]] if d.get("suggest_model") else []), panel=True)
-        out_dir = (d.get("output_dir") or "").strip()
-        if out_dir:
-            m = re.search(r"#(\d+)", out)
-            if m:
-                out += "\n" + sh(HUB, "task", "output", m.group(1), out_dir, panel=True)
-        return out
+        return _task_add_action(d)
+    if act == "task_update":
+        return _task_update_action(d)
+    if act == "timeline_read":
+        return _timeline_read_action(d)
     if act == "inbox_cancel":
         nm = str(d.get("name") or "")
         if not valid_name(nm) or not known_agent(nm):
@@ -6083,6 +6080,442 @@ def _sched_toggle_action(d):
         return {"ok": False, "error": _t("调度状态切换失败：{}", _pc_sanitize_text(str(e), 160))}
 
 
+_TIMELINE_CACHE = {"mod": None}
+_TIMELINE_LOCK = threading.RLock()
+
+
+def _timeline_module():
+    """按需惰性加载时间线模块；状态/轮询接口不加载它。"""
+    with _TIMELINE_LOCK:
+        mod = _TIMELINE_CACHE.get("mod")
+        if mod is None:
+            path = CODEDIR / "hubtimeline.py"
+            if not path.is_file():
+                raise RuntimeError(_t("时间线模块缺失：hubtimeline.py"))
+            mod = _load_module("hubtimeline.py", "hubtimeline")
+            _TIMELINE_CACHE["mod"] = mod
+        return mod
+
+
+def _timeline_get_payload(proj, q):
+    """只读时间线：支持 kind（单个或逗号分隔）与 unread=1 过滤，不写任何文件。"""
+    raw_kind = (q.get("kind") or [""])[0] if q else ""
+    kind_raw = str(raw_kind or "").strip().lower()
+    if kind_raw in ("all", "全部", "*"):
+        kind_raw = ""
+    try:
+        tl = _timeline_module()
+    except Exception as e:
+        return 500, {"ok": False, "project": proj or "", "items": [], "events": [],
+                     "error": _t("时间线模块不可用：{}", _pc_sanitize_text(str(e), 160))}
+    allowed = tuple(getattr(tl, "KINDS", ()))
+    kind_arg = None
+    if kind_raw:
+        parts = [x.strip() for x in re.split(r"[,\s]+", kind_raw) if x.strip()]
+        if not parts or any(x not in allowed for x in parts):
+            return 400, {"ok": False, "project": proj or "", "items": [], "events": [],
+                         "error": _t("未知的时间线类型：{}", _pc_sanitize_text(kind_raw, 40))}
+        kind_arg = parts[0] if len(parts) == 1 else parts
+    unread_vals = [str(x).strip().lower() for x in ((q.get("unread") or []) if q else [])]
+    unread = any(x in ("1", "true", "yes", "on") for x in unread_vals)
+    state_dir = _home() / "state"
+    try:
+        all_items = tl.read_events(state_dir)
+        items = all_items if (kind_arg is None and not unread) else tl.read_events(
+            state_dir, kind=kind_arg, unread=unread)
+    except Exception as e:
+        return 500, {"ok": False, "project": proj or "", "items": [], "events": [],
+                     "error": _t("读取时间线失败：{}", _pc_sanitize_text(str(e), 160))}
+    payload = {
+        "ok": True,
+        "project": proj or "",
+        "items": items,
+        "events": items,
+        "total": len(items),
+        "unread": sum(1 for x in all_items if not x.get("read")),
+    }
+    return 200, payload
+
+
+def _timeline_read_action(d):
+    if not isinstance(d, dict):
+        return _t("出错：请求格式不对")
+    all_items = any(bool(d.get(k)) for k in ("all", "all_items", "all_read"))
+    eid = d.get("id", d.get("event_id", d.get("timeline_id")))
+    if isinstance(eid, bool):
+        return _t("出错：事件 id 不合法")
+    if isinstance(eid, (int, float)):
+        eid = str(eid)
+    if eid is not None and not isinstance(eid, str):
+        return _t("出错：事件 id 不合法")
+    if isinstance(eid, str) and eid.strip().lower() in ("all", "*"):
+        all_items = True
+        eid = None
+    if not all_items and (eid is None or not str(eid).strip()):
+        return _t("缺少事件 id")
+    try:
+        tl = _timeline_module()
+    except Exception as e:
+        return _t("出错：时间线模块不可用：{}", _pc_sanitize_text(str(e), 160))
+    try:
+        hit = tl.mark_read(_home() / "state", None if all_items else str(eid).strip(), all=all_items)
+    except Exception as e:
+        return _t("出错：标记已读失败：{}", _pc_sanitize_text(str(e), 160))
+    if all_items:
+        return _t("已标记已读 {} 条", hit)
+    if not hit:
+        return _t("没有这条未读事件")
+    return _t("已标记已读")
+
+
+_TASK_WORKSPACE_MODES = ("default", "worktree", "shared", "readonly")
+
+
+def _task_project_home(d):
+    """严格校验任务写入的项目归属：只能写当前上下文对应的项目目录。"""
+    if not isinstance(d, dict):
+        return None, _t("请求格式不对")
+    cur_proj = str(_project() or "")
+    req = d.get("project")
+    if MULTI:
+        proj = str(req if req not in (None, "") else cur_proj)
+        if not proj or not valid_name(proj):
+            return None, _t("没有项目 {}", proj)
+        try:
+            reg_projects = projects.load().get("projects") or {}
+        except Exception:
+            return None, _t("项目归属不一致")
+        if proj not in reg_projects or cur_proj != proj:
+            return None, _t("项目归属不一致")
+        try:
+            if Path(projects.project_dir(proj)).resolve() != Path(_home()).resolve():
+                return None, _t("项目归属不一致")
+        except OSError:
+            return None, _t("项目归属不一致")
+    else:
+        if req not in (None, "") and cur_proj and str(req) != cur_proj:
+            return None, _t("项目归属不一致")
+    return _home(), ""
+
+
+def _task_data_read_for_write(home, allow_missing=False):
+    p = Path(home) / "tasks.json"
+    try:
+        text = p.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        if allow_missing:
+            return {"next": 1, "items": []}
+        raise RuntimeError(_t("任务数据不存在"))
+    except OSError:
+        raise RuntimeError(_t("任务数据不可读"))
+    try:
+        data = json.loads(text)
+    except ValueError:
+        raise RuntimeError(_t("任务数据损坏，无法解析依赖"))
+    if (not isinstance(data, dict) or not isinstance(data.get("items"), list)
+            or not all(isinstance(t, dict) for t in data["items"])):
+        raise RuntimeError(_t("任务数据损坏，无法解析依赖"))
+    return data
+
+
+def _task_data_save(home, data):
+    home = Path(home)
+    home.mkdir(parents=True, exist_ok=True)
+    p = home / "tasks.json"
+    tmp = home / f".tasks.{os.getpid()}.{secrets.token_hex(4)}.tmp"
+    fd = None
+    try:
+        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+        except OSError:
+            pass
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            fd = -1
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(str(tmp), str(p))
+    except BaseException:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            os.unlink(str(tmp))
+        except OSError:
+            pass
+        raise
+
+
+@contextmanager
+def _task_file_lock(home):
+    """任务文件锁：O_NOFOLLOW + fstat 普通文件校验，绝不截断符号链接或非普通文件。"""
+    home = Path(home)
+    home.mkdir(parents=True, exist_ok=True)
+    fd = None
+    try:
+        fd = os.open(str(home / ".lock"),
+                     os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise RuntimeError(_t("任务锁文件不是普通文件"))
+        try:
+            os.fchmod(fd, 0o600)
+        except OSError as e:
+            raise RuntimeError(_t("任务锁文件权限设置失败：{}", e.strerror or e))
+        lf = os.fdopen(fd, "r+", encoding="utf-8")
+        fd = -1
+    except BaseException as e:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if isinstance(e, OSError):
+            raise RuntimeError(_t("任务锁文件不可用（可能是符号链接或权限不足）：{}", e.strerror or e))
+        raise
+    try:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(lf, fcntl.LOCK_UN)
+        finally:
+            lf.close()
+
+
+def _task_next_id(data):
+    raw = data.get("next") if isinstance(data, dict) else None
+    if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
+        return raw
+    ids = []
+    for t in (data.get("items") or []):
+        try:
+            s = str(t.get("id")).lstrip("#")
+            if s.isdigit():
+                ids.append(int(s))
+        except Exception:
+            pass
+    return (max(ids) if ids else 0) + 1
+
+
+def _task_norm_workspace_mode(value):
+    if value is None or value == "":
+        return "default"
+    if not isinstance(value, str):
+        raise ValueError(_t("workspace_mode 不合法"))
+    s = value.strip().lower()
+    if s in ("", "default", "none"):
+        return "default"
+    if s not in ("worktree", "shared", "readonly"):
+        raise ValueError(_t("workspace_mode 不合法：{}", value))
+    return s
+
+
+def _task_norm_depends(value):
+    if value is None:
+        return []
+    if not isinstance(value, (list, tuple)):
+        raise ValueError(_t("depends_on 必须是列表"))
+    out, seen = [], set()
+    for dep in value:
+        if isinstance(dep, bool) or dep is None:
+            raise ValueError(_t("依赖 ID 不合法"))
+        if isinstance(dep, int):
+            if dep <= 0:
+                raise ValueError(_t("依赖 ID 不合法"))
+            key, val = str(dep), dep
+        elif isinstance(dep, str):
+            s = dep.strip()
+            if not s or len(s) > 64 or any(ord(ch) < 32 for ch in s):
+                raise ValueError(_t("依赖 ID 不合法"))
+            key, val = s, s
+        else:
+            raise ValueError(_t("依赖 ID 不合法"))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(val)
+    return out
+
+
+def _task_validate_graph(tasks):
+    try:
+        hd = _engine_module("deps")
+    except Exception as e:
+        raise ValueError(_t("依赖引擎不可用：{}", _pc_sanitize_text(str(e), 120)))
+    try:
+        hd.validate_dependencies(tasks)
+    except Exception as e:
+        if str(getattr(e, "self_dependency", "")).lower() == "true" or getattr(e, "self_dependency", False):
+            raise ValueError(_t("依赖校验失败：任务不能自依赖（依赖自身）：{}", str(e)))
+        if isinstance(e, getattr(hd, "DependencyCycleError", ())):
+            raise ValueError(_t("依赖校验失败：存在依赖环：{}", str(e)))
+        raise ValueError(_t("依赖校验失败（未知依赖或格式错误）：{}", str(e)))
+
+
+def _task_add_apply_fields(home, tid, d, wm_present, wm, deps_present, deps):
+    with _task_file_lock(home):
+        data = _task_data_read_for_write(home, allow_missing=True)
+        items = list(data.get("items") or [])
+        prospective = [dict(t) for t in items]
+        idx = next((i for i, t in enumerate(prospective) if str(t.get("id")) == str(tid)), None)
+        if idx is None:
+            target = {
+                "id": int(tid) if str(tid).isdigit() else tid,
+                "title": str(d.get("title") or ""),
+                "owner": d.get("to") or None,
+                "status": _t("已分配") if d.get("to") else _t("待办"),
+                "by": "我",
+                "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "notes": [],
+                "reviews": [],
+            }
+            if d.get("suggest_model"):
+                target["suggest_model"] = str(d.get("suggest_model"))
+            prospective.append(target)
+        else:
+            target = prospective[idx]
+        if wm_present:
+            if wm in (None, "", "default"):
+                target.pop("workspace_mode", None)
+            else:
+                target["workspace_mode"] = wm
+        if deps_present:
+            if deps:
+                target["depends_on"] = deps
+                target.pop("deps", None)
+                target.pop("dependencies", None)
+            else:
+                target.pop("depends_on", None)
+        # 在锁内对最新完整任务图重新校验，防止与并发 task_update 形成依赖环
+        try:
+            _task_validate_graph(prospective)
+        except ValueError as e:
+            raise RuntimeError(_t("任务 #{} 已创建，但属性未保存（部分创建）：{}", tid, e))
+        data["items"] = prospective
+        if idx is None and str(tid).isdigit() and _task_next_id(data) <= int(tid):
+            data["next"] = int(tid) + 1
+        _task_data_save(home, data)
+
+
+def _task_add_action(d):
+    if not isinstance(d, dict):
+        return _t("出错：请求格式不对")
+    home, err = _task_project_home(d)
+    if err:
+        return _t("出错：{}", err)
+    try:
+        with _task_file_lock(home):
+            pass
+    except Exception as e:
+        return _t("出错：{}", _pc_sanitize_text(str(e), 200))
+    wm_present = "workspace_mode" in d
+    deps_present = "depends_on" in d
+    try:
+        wm = _task_norm_workspace_mode(d.get("workspace_mode")) if wm_present else None
+        deps = _task_norm_depends(d.get("depends_on")) if deps_present else None
+    except ValueError as e:
+        return _t("出错：{}", e)
+    title = str(d.get("title") or "")
+    try:
+        data = _task_data_read_for_write(home, allow_missing=True)
+        new_id = _task_next_id(data)
+        owner = d.get("to") or None
+        prosp = {"id": new_id, "title": title, "owner": owner,
+                 "status": _t("已分配") if owner else _t("待办")}
+        if deps:
+            prosp["depends_on"] = deps
+        _task_validate_graph(list(data.get("items") or []) + [prosp])
+    except Exception as e:
+        return _t("出错：{}", _pc_sanitize_text(str(e), 240))
+    out = sh(HUB, "task", "add", d.get("title", ""), *(["--to", d["to"]] if d.get("to") else []),
+             *(["--model", d["suggest_model"]] if d.get("suggest_model") else []), panel=True)
+    m = re.search(r"#(\d+)", str(out or ""))
+    if not m:
+        return out
+    tid = m.group(1)
+    if wm_present or deps_present:
+        try:
+            _task_add_apply_fields(home, tid, d, wm_present, wm, deps_present, deps)
+        except Exception as e:
+            detail = _pc_sanitize_text(str(e), 240)
+            if "部分创建" in detail or "已创建" in detail:
+                return _t("出错：{}", detail)
+            return _t("出错：任务 #{} 已创建，但属性未保存（部分创建）：{}", tid, detail)
+    out_dir = (d.get("output_dir") or "").strip()
+    if out_dir:
+        out += "\n" + sh(HUB, "task", "output", tid, out_dir, panel=True)
+    return out
+
+
+def _task_update_action(d):
+    if not isinstance(d, dict):
+        return _t("出错：请求格式不对")
+    home, err = _task_project_home(d)
+    if err:
+        return _t("出错：{}", err)
+    raw_id = d.get("id", d.get("task_id"))
+    if isinstance(raw_id, bool) or raw_id is None:
+        return _t("出错：缺少任务 id")
+    tid = str(raw_id).strip().lstrip("#")
+    if not tid or len(tid) > 64 or any(ord(ch) < 32 for ch in tid):
+        return _t("出错：任务 id 不合法")
+    wm_present = "workspace_mode" in d
+    deps_present = "depends_on" in d
+    if not wm_present and not deps_present:
+        return _t("出错：没有可更新的字段")
+    try:
+        wm = _task_norm_workspace_mode(d.get("workspace_mode")) if wm_present else None
+        deps = _task_norm_depends(d.get("depends_on")) if deps_present else None
+    except ValueError as e:
+        return _t("出错：{}", e)
+    try:
+        with _task_file_lock(home):
+            try:
+                data = _task_data_read_for_write(home, allow_missing=False)
+            except Exception as e:
+                return _t("出错：{}", _pc_sanitize_text(str(e), 200))
+            items = data.get("items") or []
+            idx = next((i for i, t in enumerate(items) if str(t.get("id")) == tid), None)
+            if idx is None:
+                return _t("出错：没有任务 #{}", tid)
+            prospective = []
+            for i, t in enumerate(items):
+                nt = dict(t) if i == idx else t
+                if i == idx:
+                    if wm_present:
+                        if wm in (None, "", "default"):
+                            nt.pop("workspace_mode", None)
+                        else:
+                            nt["workspace_mode"] = wm
+                    if deps_present:
+                        if deps:
+                            nt["depends_on"] = deps
+                            nt.pop("deps", None)
+                            nt.pop("dependencies", None)
+                        else:
+                            nt.pop("depends_on", None)
+                            nt.pop("deps", None)
+                            nt.pop("dependencies", None)
+                prospective.append(nt)
+            try:
+                _task_validate_graph(prospective)
+            except ValueError as e:
+                return _t("出错：{}", _pc_sanitize_text(str(e), 240))
+            data["items"] = prospective
+            try:
+                _task_data_save(home, data)
+            except Exception as e:
+                return _t("出错：任务保存失败：{}", _pc_sanitize_text(str(e), 200))
+    except Exception as e:
+        return _t("出错：{}", _pc_sanitize_text(str(e), 200))
+    return _t("任务 #{} 属性已保存", tid)
+
+
+
 # 不走项目动作锁的 POST 动作：
 # - send/key/approve/deny：发消息或同会话按键，走会话锁/不写项目文件；
 # - project_archive：要锁的是被归档的那个项目，不是当前项目，在动作里自己拿锁；
@@ -6091,7 +6524,7 @@ def _sched_toggle_action(d):
 # - open_workdir/reveal_path/open_file：只读打开，不写项目状态。
 _PROJECT_ACTION_EXEMPT = {
     "send", "key", "approve", "deny",
-    "inbox_cancel", "user_inbox_read", "chief_hint_dismiss", "config_set",
+    "inbox_cancel", "user_inbox_read", "timeline_read", "chief_hint_dismiss", "config_set",
     "quota-auto-resume", "project_new", "project_archive", "sched_toggle",
     "open_workdir", "reveal_path", "open_file",
 }
@@ -6305,7 +6738,7 @@ class H(BaseHTTPRequestHandler):
             return
         if not token_ok(self.headers.get("X-UI-Token")):
             self.send_error(403); return
-        if u.path in ("/api/engines/status", "/api/task_deps", "/api/task_ci"):
+        if u.path in ("/api/engines/status", "/api/task_deps", "/api/task_ci", "/api/timeline"):
             self._handle_engine_get(u, q)
             return
         if u.path == "/api/pty/info":
@@ -6453,6 +6886,17 @@ class H(BaseHTTPRequestHandler):
                 code, payload = _task_deps_payload(proj)
             self.reply_json(payload, code)
             return
+        if u.path == "/api/timeline":
+            try:
+                proj = _api_project(q)
+            except KeyError:
+                self.reply_json({"ok": False, "error": _t("项目不存在或名称非法")}, 404)
+                return
+            ctx = use_project(proj) if proj else nullcontext()
+            with ctx:
+                code, payload = _timeline_get_payload(proj, q)
+            self.reply_json(payload, code)
+            return
         if u.path == "/api/task_ci":
             try:
                 proj = _api_project(q)
@@ -6572,7 +7016,8 @@ class H(BaseHTTPRequestHandler):
                     and ((d.get("act") in ("add", "inbox_cancel", "task_review", "session_delete", "review_comment_add",
                                              "review_comment_create", "review_comments_add",
                                              "add_review_comment", "review_comment_delete",
-                                             "review_comments_delete", "delete_review_comment")
+                                             "review_comments_delete", "delete_review_comment",
+                                             "timeline_read", "task_add", "task_update")
                           and msg.startswith("出错："))
                          or (d.get("act") in ("config_set", "chief_hint_dismiss")
                              and (msg.startswith("出错：") or "保存设置失败" in msg)))):
