@@ -1801,5 +1801,6 @@
   "任务改动文件": "Task changed files",
   "路径超出项目目录": "Path escapes project directory",
   "目录不存在": "Directory not found",
-  "刷新": "Refresh"
+  "刷新": "Refresh",
+  "预览": "Preview"
 }

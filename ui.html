@@ -868,6 +868,7 @@
   .wb-tree-list{display:flex;flex-direction:column;gap:1px;padding:4px 2px}
   .wb-tnode{display:flex;align-items:center;gap:5px;width:100%;padding:3px 8px;border:0;border-radius:var(--radius-badge);background:transparent;color:var(--text);font-size:var(--fs-aux);text-align:left;cursor:pointer;min-width:0}
   .wb-tnode:hover{background:var(--surface-2)}
+  .wb-tnode.sel{background:color-mix(in srgb,var(--accent) 14%,transparent)}
   .wb-tnode .wb-tname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .wb-tnode .wb-tcopy{opacity:0;font-size:11px;padding:1px 4px;border-radius:4px;color:var(--muted);flex:none}
   .wb-tnode:hover .wb-tcopy{opacity:1}
@@ -12213,6 +12214,10 @@ function wbTreeToggleDir(path) {
 function wbTreeRefresh() { wbTreeCache = {}; wbTreeErr = ""; wbTreeEnsureLoaded("", true); Object.keys(wbTreeExpanded).forEach(p => { if (wbTreeExpanded[p]) wbTreeEnsureLoaded(p, true); }); wbRender(); }
 function wbTreeOnQuery(v) { wbTreeQuery = String(v || ""); clearTimeout(wbTreeTimer); wbTreeTimer = setTimeout(() => { wbTreeEnsureLoaded("", true); wbRender(); }, 180); }
 function wbTreeCopyPath(ev, absPath) { ev.stopPropagation(); ev.preventDefault(); if (typeof ptyCopyText === "function") ptyCopyText(absPath, null); }
+function wbTreeSelect(btn) { document.querySelectorAll("#wbInspector .wb-tnode.sel").forEach(el => el.classList.remove("sel")); if (btn) btn.classList.add("sel"); }
+function wbTreeOpenDefault(ev, absPath) { ev.stopPropagation(); ev.preventDefault(); const agent = sel || (S && S.boss) || ""; act({act: "open_file", path: absPath, name: agent, project: CUR_PROJECT}); }
+function wbTreePreview(ev, absPath) { ev.stopPropagation(); ev.preventDefault(); openFile(absPath); }
+function wbTreeCtxMenu(ev, el, absPath) { ev.preventDefault(); ev.stopPropagation(); el.dataset.p = absPath; el.dataset.agent = sel || (S && S.boss) || ""; pathMenuOpenedAt = Date.now(); openPathMenu(el, ev.clientX, ev.clientY); }
 function wbTreeRowsHtml(path, depth) {
   const d = wbTreeCache[wbTreeKey(path, "")];
   if (!d) return wbTreeLoading[wbTreeKey(path, "")] ? `<div class="wb-empty" style="padding:4px 0 4px ${10 + depth * 12}px">${esc(tr("加载中…"))}</div>` : "";
@@ -12222,9 +12227,9 @@ function wbTreeRowsHtml(path, depth) {
     const pad = 8 + depth * 12, p = String(item.path || ""), abs = String(item.abs || p);
     if (item.dir) {
       const open = !!wbTreeExpanded[p];
-      return `<button type="button" class="wb-tnode" style="padding-left:${pad}px" data-wb-dir="${escRaw(p)}" onclick="wbTreeToggleDir(this.dataset.wbDir)"><span>${open ? "▾" : "▸"}</span><span>📁</span><span class="wb-tname" title="${escRaw(p)}">${escRaw(item.name)}</span><span class="wb-tcopy" title="${escRaw(tr("复制路径"))}" data-abs="${escRaw(abs)}" onclick="wbTreeCopyPath(event,this.dataset.abs)">⧉</span></button>` + (open ? wbTreeRowsHtml(p, depth + 1) : "");
+      return `<button type="button" class="wb-tnode" style="padding-left:${pad}px" data-wb-dir="${escRaw(p)}" data-abs="${escRaw(abs)}" onclick="wbTreeToggleDir(this.dataset.wbDir)" oncontextmenu="wbTreeCtxMenu(event,this,this.dataset.abs)"><span>${open ? "▾" : "▸"}</span><span>📁</span><span class="wb-tname" title="${escRaw(p)}">${escRaw(item.name)}</span><span class="wb-tcopy" title="${escRaw(tr("复制路径"))}" data-abs="${escRaw(abs)}" onclick="wbTreeCopyPath(event,this.dataset.abs)">⧉</span></button>` + (open ? wbTreeRowsHtml(p, depth + 1) : "");
     }
-    return `<button type="button" class="wb-tnode" style="padding-left:${pad + 12}px" data-abs="${escRaw(abs)}" onclick="openFile(this.dataset.abs)"><span>📄</span><span class="wb-tname" title="${escRaw(p)}">${escRaw(item.name)}</span><span class="wb-tcopy" title="${escRaw(tr("复制路径"))}" data-abs="${escRaw(abs)}" onclick="wbTreeCopyPath(event,this.dataset.abs)">⧉</span></button>`;
+    return `<button type="button" class="wb-tnode" style="padding-left:${pad + 12}px" data-abs="${escRaw(abs)}" onclick="wbTreeSelect(this)" ondblclick="wbTreeOpenDefault(event,this.dataset.abs)" oncontextmenu="wbTreeCtxMenu(event,this,this.dataset.abs)"><span>📄</span><span class="wb-tname" title="${escRaw(p)}">${escRaw(item.name)}</span><span class="wb-tcopy" title="${escRaw(tr("预览"))}" data-abs="${escRaw(abs)}" onclick="wbTreePreview(event,this.dataset.abs)">👁</span><span class="wb-tcopy" title="${escRaw(tr("复制路径"))}" data-abs="${escRaw(abs)}" onclick="wbTreeCopyPath(event,this.dataset.abs)">⧉</span></button>`;
   }).join("") + (d.truncated ? `<div class="wb-empty" style="padding-left:${8 + depth * 12}px">${esc(tr("仅显示前 200 项"))}</div>` : "");
 }
 function wbFilesHtml(t) {
@@ -12239,7 +12244,7 @@ function wbFilesHtml(t) {
     if (!d) body = `<div class="wb-empty">${esc(tr("加载中…"))}</div>`;
     else {
       const list = Array.isArray(d.entries) ? d.entries : [];
-      body = list.length ? list.map(it => `<button type="button" class="wb-tnode" data-abs="${escRaw(it.abs || it.path)}" data-wb-dir="${escRaw(it.path)}" onclick="${it.dir ? "wbTreeToggleDir(this.dataset.wbDir)" : "openFile(this.dataset.abs)"}"><span>${it.dir ? "📁" : "📄"}</span><span class="wb-tname" title="${escRaw(it.path)}">${escRaw(it.path)}</span><span class="wb-tcopy" title="${escRaw(tr("复制路径"))}" data-abs="${escRaw(it.abs || it.path)}" onclick="wbTreeCopyPath(event,this.dataset.abs)">⧉</span></button>`).join("") : `<div class="wb-empty">${esc(tr("无匹配文件"))}</div>`;
+      body = list.length ? list.map(it => `<button type="button" class="wb-tnode" data-abs="${escRaw(it.abs || it.path)}" data-wb-dir="${escRaw(it.path)}" onclick="${it.dir ? "wbTreeToggleDir(this.dataset.wbDir)" : "wbTreeSelect(this)"}" ${it.dir ? "" : 'ondblclick="wbTreeOpenDefault(event,this.dataset.abs)"'} oncontextmenu="wbTreeCtxMenu(event,this,this.dataset.abs)"><span>${it.dir ? "📁" : "📄"}</span><span class="wb-tname" title="${escRaw(it.path)}">${escRaw(it.path)}</span>${it.dir ? "" : `<span class="wb-tcopy" title="${escRaw(tr("预览"))}" data-abs="${escRaw(it.abs || it.path)}" onclick="wbTreePreview(event,this.dataset.abs)">👁</span>`}<span class="wb-tcopy" title="${escRaw(tr("复制路径"))}" data-abs="${escRaw(it.abs || it.path)}" onclick="wbTreeCopyPath(event,this.dataset.abs)">⧉</span></button>`).join("") : `<div class="wb-empty">${esc(tr("无匹配文件"))}</div>`;
     }
   } else {
     body = wbTreeRowsHtml("", 0);
