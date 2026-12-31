@@ -1790,5 +1790,16 @@
   "已删除会话 {}": "Sesión {} eliminada",
   "已移除 {}（已关闭会话窗口）": "{} eliminado (ventana de sesión cerrada)",
   "显示名「{}」匹配多个会话：{}；请改用底层名字或 项目/名字": "El nombre visible «{}» coincide con varias sesiones: {}; usa el nombre subyacente o proyecto/nombre",
-  "用法: hub rm [--stop|--close] <名字>": "Uso: hub rm [--stop|--close] <nombre>"
+  "用法: hub rm [--stop|--close] <名字>": "Uso: hub rm [--stop|--close] <nombre>",
+  "未设置工作目录": "No working directory set",
+  "目录为空": "Empty directory",
+  "复制路径": "Copy path",
+  "仅显示前 200 项": "Showing first 200 items",
+  "项目文件": "Project files",
+  "筛选文件": "Filter files",
+  "无匹配文件": "No matching files",
+  "任务改动文件": "Task changed files",
+  "路径超出项目目录": "Path escapes project directory",
+  "目录不存在": "Directory not found",
+  "刷新": "Refresh"
 }

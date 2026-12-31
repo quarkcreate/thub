@@ -1581,6 +1581,118 @@ def read_file(path, agent=None, task_id=None):
             "truncated": len(data) > 512 * 1024}
 
 
+_TREE_SKIP = {".git", "node_modules", "target", "__pycache__", ".DS_Store", ".pytest_cache", ".mypy_cache"}
+
+
+def _project_workdir_for_tree(project=None):
+    """解析项目目录用于只读文件树；多项目严格校验 project 存在。"""
+    if MULTI:
+        reg = projects.load()
+        projs = reg.get("projects") or {}
+        if not project or project not in projs:
+            raise KeyError(project or "missing project")
+        meta = projs.get(project) or {}
+        wd = str(meta.get("workdir") or "").strip()
+        if not wd:
+            return None
+        return Path(os.path.expanduser(wd)).resolve()
+    cfg = hubconfig.load() if "hubconfig" in globals() else {}
+    wd = str((cfg or {}).get("workdir") or "").strip()
+    return Path(os.path.expanduser(wd)).resolve() if wd else Path.cwd().resolve()
+
+
+def _tree_entry(full, base):
+    rel = os.path.relpath(str(full), str(base)).replace("\\", "/")
+    try:
+        is_dir = full.is_dir()
+        size = 0 if is_dir else int(full.stat().st_size)
+    except OSError:
+        return None
+    item = {"name": full.name, "path": rel, "abs": str(full), "dir": is_dir}
+    if not is_dir:
+        item["size"] = size
+    return item
+
+
+def project_tree(project=None, rel_path="", query="", limit=200):
+    """只读项目目录树：严格限定在 project workdir 内，拒绝对路径/.. /符号链接逃逸。"""
+    base = _project_workdir_for_tree(project)
+    if base is None or not base.is_dir():
+        return {"ok": True, "root": "", "root_name": "", "path": "", "entries": [], "truncated": False, "empty_workdir": True}
+    rel = str(rel_path or "").strip().replace("\\", "/")
+    if rel.startswith("/") or "\x00" in rel:
+        return {"ok": False, "error": _t("路径无效")}
+    parts = [p for p in rel.split("/") if p]
+    if any(p in (".", "..") for p in parts):
+        return {"ok": False, "error": _t("路径无效")}
+    target = (base.joinpath(*parts) if parts else base)
+    try:
+        resolved = target.resolve()
+    except OSError:
+        return {"ok": False, "error": _t("路径无效")}
+    if not (_same_ci(resolved, base) or _under_ci(resolved, base)):
+        return {"ok": False, "error": _t("路径超出项目目录")}
+    if not resolved.is_dir():
+        return {"ok": False, "error": _t("目录不存在")}
+    q = str(query or "").strip().lower()
+    cap = max(1, min(300, int(limit or 200)))
+    entries, truncated = [], False
+    if q:
+        stack = [(resolved, 0)]
+        while stack and len(entries) < cap:
+            cur, depth = stack.pop(0)
+            try:
+                children = sorted(cur.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+            except OSError:
+                continue
+            for child in children:
+                if child.name in _TREE_SKIP:
+                    continue
+                try:
+                    rp = child.resolve()
+                except OSError:
+                    continue
+                if not _under_ci(rp, base) or child.is_symlink():
+                    continue
+                if q in child.name.lower():
+                    item = _tree_entry(rp, base)
+                    if item:
+                        entries.append(item)
+                        if len(entries) >= cap:
+                            truncated = True
+                            break
+                if depth < 4 and rp.is_dir():
+                    stack.append((rp, depth + 1))
+    else:
+        try:
+            children = sorted(resolved.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+        except OSError:
+            return {"ok": False, "error": _t("读取目录失败")}
+        for child in children:
+            if child.name in _TREE_SKIP:
+                continue
+            try:
+                rp = child.resolve()
+            except OSError:
+                continue
+            if not _under_ci(rp, base) or child.is_symlink():
+                continue
+            item = _tree_entry(rp, base)
+            if item:
+                entries.append(item)
+                if len(entries) >= cap:
+                    truncated = True
+                    break
+    return {
+        "ok": True,
+        "root": str(base),
+        "root_name": base.name or str(base),
+        "path": "/".join(parts),
+        "entries": entries,
+        "truncated": truncated,
+    }
+
+
 def browse_dirs(path=None):
     """目录浏览器：只看文件夹名；范围限家目录与 /Volumes（token 门槛由 API 保证）。"""
     home = Path.home().resolve()
@@ -6063,6 +6175,14 @@ class H(BaseHTTPRequestHandler):
                                                     parse_limit((q.get("limit") or ["40"])[0], cap=CONV_MAX))))
                 elif u.path == "/api/browse":
                     self.reply(_dumps(browse_dirs((q.get("path") or [None])[0])))
+                elif u.path == "/api/tree":
+                    proj = _api_project(q)
+                    res = project_tree(
+                        proj,
+                        (q.get("path") or [""])[0],
+                        (q.get("q") or [""])[0],
+                    )
+                    self.reply_json(res, 200 if res.get("ok") else 400)
                 elif u.path == "/api/quickconnect":
                     out = sh(HUB, "detect", timeout=20).strip()
                     self.reply(out if out.startswith("{") else _dumps({"items": [], "error": out}))

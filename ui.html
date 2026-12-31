@@ -862,6 +862,16 @@
   #wbInspector { grid-column: 3; grid-row: 3; min-width: 0; min-height: 0; display: none; flex-direction: column;
                  background: var(--panel); border-left: 1px solid color-mix(in srgb, var(--line) 65%, transparent); overflow: hidden; }
   body.wb-open #wbInspector { display: flex; }
+  .wb-tree-bar{display:flex;align-items:center;gap:6px;padding:4px 8px 6px;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
+  .wb-tree-root{font-size:var(--fs-aux);font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46%}
+  .wb-tree-q{flex:1 1 auto;min-width:0;padding:3px 7px;font-size:var(--fs-aux);border-radius:var(--radius-badge);border:1px solid var(--line);background:var(--bg);color:var(--text)}
+  .wb-tree-list{display:flex;flex-direction:column;gap:1px;padding:4px 2px}
+  .wb-tnode{display:flex;align-items:center;gap:5px;width:100%;padding:3px 8px;border:0;border-radius:var(--radius-badge);background:transparent;color:var(--text);font-size:var(--fs-aux);text-align:left;cursor:pointer;min-width:0}
+  .wb-tnode:hover{background:var(--surface-2)}
+  .wb-tnode .wb-tname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wb-tnode .wb-tcopy{opacity:0;font-size:11px;padding:1px 4px;border-radius:4px;color:var(--muted);flex:none}
+  .wb-tnode:hover .wb-tcopy{opacity:1}
+  .wb-tnode .wb-tcopy:hover{background:var(--surface-3);color:var(--text)}
   .wb-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px 6px; border-bottom: 0; flex: none; min-width: 0; }
   .wb-tabs { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; padding: 3px;
              background: var(--surface-1); border: 0; border-radius: var(--radius-control); }
@@ -8656,6 +8666,7 @@ function toggleSidebar() {
   sidebarCollapsed = !sidebarCollapsed;
   localStorage.setItem("sidebarCollapsed", sidebarCollapsed ? "1" : "0");
   applySidebarCollapsed();
+  if (typeof ptyFitAfterLayout === "function") ptyFitAfterLayout(ptyConnSeq);
 }
 function syncSidebarWidth() {
   // 手点过 ☰ 就尊重用户选择；否则窄屏自动收起、回到宽屏自动展开
@@ -11866,6 +11877,11 @@ function sptyTakeoverClick() {
 let wbOpen = false, wbTab = "tasks", wbSelectedTaskId = null, wbSelectedFile = "";
 let wbDiffCache = null, wbDiffLoading = false, wbDiffLoadKey = "", wbDiffError = "", wbDiffFailedKey = "";
 let wbDiffSeq = 0, wbDiffPromise = null, wbCiState = {};
+let wbTreeCache = {}, wbTreeExpanded = {}, wbTreeLoading = {}, wbTreeQuery = "", wbTreeRootName = "", wbTreeErr = "", wbTreeSeq = 0, wbTreeTimer = 0, wbTreeProj = "";
+try {
+  const savedTab = localStorage.getItem("wbTab");
+  if (["tasks", "files", "diff"].includes(savedTab)) wbTab = savedTab;
+} catch (e) {}
 
 function wbIsNarrow() {
   return typeof window !== "undefined" && Number(window.innerWidth || 0) <= 1060;
@@ -11929,27 +11945,34 @@ function wbSetTab(tab) {
   if (changed && body) body.scrollTop = 0;
   wbRender();
   if (wbTab !== "tasks") wbEnsureDiff();
+  try { localStorage.setItem("wbTab", wbTab); } catch (e) {}
+  if (wbTab === "files") wbTreeEnsureLoaded("");
 }
 function toggleWorkbenchInspector(force) {
   const want = force === undefined ? !wbOpen : !!force;
   if (want === wbOpen) { wbSyncInspectorUI(); return wbOpen; }
   if (want && typeof splitOn !== "undefined" && splitOn && typeof closeSplitPane === "function") closeSplitPane();
   wbOpen = want;
+  try { localStorage.setItem("wbOpen", wbOpen ? "1" : "0"); } catch (e) {}
   document.body.classList.toggle("wb-open", wbOpen);
   wbSyncInspectorUI();
   if (wbOpen) {
     wbEnsureSelectedTask();
     wbRender();
-    if (wbTab !== "tasks") wbEnsureDiff();
+    if (wbTab === "files") wbTreeEnsureLoaded("");
+    else if (wbTab !== "tasks") wbEnsureDiff();
   }
+  if (typeof ptyFitAfterLayout === "function") ptyFitAfterLayout(ptyConnSeq);
   return wbOpen;
 }
 function wbResetForProject() {
-  wbDiffSeq++;
+  wbDiffSeq++; wbTreeSeq++;
   wbDiffCache = null; wbDiffLoading = false; wbDiffLoadKey = ""; wbDiffError = "";
   wbDiffFailedKey = ""; wbDiffPromise = null;
   wbSelectedTaskId = null; wbSelectedFile = "";
+  wbTreeCache = {}; wbTreeExpanded = {}; wbTreeLoading = {}; wbTreeQuery = ""; wbTreeRootName = ""; wbTreeErr = ""; wbTreeProj = "";
   if (wbOpen) {
+    if (wbTab === "files") wbTreeEnsureLoaded("");
     const body = $("wbInspectorBody");
     if (body) body.innerHTML = `<div class="wb-empty">${esc(tr("加载中…"))}</div>`;
   }
@@ -12159,24 +12182,74 @@ function wbTasksHtml(tasks) {
       </div>`;
     }).join("");
 }
+function wbTreeKey(path, q) { return (q ? "q:" + q.toLowerCase() : "p:" + String(path || "")); }
+async function wbTreeEnsureLoaded(path, force) {
+  const proj = wbProject();
+  if (wbTreeProj !== proj) { wbTreeProj = proj; wbTreeCache = {}; wbTreeExpanded = {}; wbTreeLoading = {}; wbTreeRootName = ""; wbTreeErr = ""; }
+  const q = String(wbTreeQuery || "").trim(), key = wbTreeKey(path, q);
+  if (wbTreeLoading[key]) return;
+  if (!force && wbTreeCache[key]) return;
+  const seq = ++wbTreeSeq;
+  wbTreeLoading[key] = true; wbTreeErr = "";
+  if (wbOpen && wbTab === "files") wbRender();
+  let url = "/api/tree?path=" + encodeURIComponent(path || "");
+  if (proj) url += "&project=" + encodeURIComponent(proj);
+  if (q) url += "&q=" + encodeURIComponent(q);
+  try {
+    const res = await fetchJSON(url);
+    if (seq !== wbTreeSeq && wbProject() !== proj) return;
+    delete wbTreeLoading[key];
+    if (!res || !res.ok || !res.data || res.data.ok === false) { wbTreeErr = (res && res.data && res.data.error) || tr("读取目录失败"); }
+    else { wbTreeCache[key] = res.data; if (res.data.root_name) wbTreeRootName = res.data.root_name; }
+  } catch (e) { delete wbTreeLoading[key]; wbTreeErr = tr("读取目录失败"); }
+  if (wbOpen && wbTab === "files") wbRender();
+}
+function wbTreeToggleDir(path) {
+  const p = String(path || "");
+  wbTreeExpanded[p] = !wbTreeExpanded[p];
+  if (wbTreeExpanded[p]) wbTreeEnsureLoaded(p);
+  wbRender();
+}
+function wbTreeRefresh() { wbTreeCache = {}; wbTreeErr = ""; wbTreeEnsureLoaded("", true); Object.keys(wbTreeExpanded).forEach(p => { if (wbTreeExpanded[p]) wbTreeEnsureLoaded(p, true); }); wbRender(); }
+function wbTreeOnQuery(v) { wbTreeQuery = String(v || ""); clearTimeout(wbTreeTimer); wbTreeTimer = setTimeout(() => { wbTreeEnsureLoaded("", true); wbRender(); }, 180); }
+function wbTreeCopyPath(ev, absPath) { ev.stopPropagation(); ev.preventDefault(); if (typeof ptyCopyText === "function") ptyCopyText(absPath, null); }
+function wbTreeRowsHtml(path, depth) {
+  const d = wbTreeCache[wbTreeKey(path, "")];
+  if (!d) return wbTreeLoading[wbTreeKey(path, "")] ? `<div class="wb-empty" style="padding:4px 0 4px ${10 + depth * 12}px">${esc(tr("加载中…"))}</div>` : "";
+  const list = Array.isArray(d.entries) ? d.entries : [];
+  if (!list.length && depth === 0) return `<div class="wb-empty">${esc(d.empty_workdir ? tr("未设置工作目录") : tr("目录为空"))}</div>`;
+  return list.map(item => {
+    const pad = 8 + depth * 12, p = String(item.path || ""), abs = String(item.abs || p);
+    if (item.dir) {
+      const open = !!wbTreeExpanded[p];
+      return `<button type="button" class="wb-tnode" style="padding-left:${pad}px" data-wb-dir="${escRaw(p)}" onclick="wbTreeToggleDir(this.dataset.wbDir)"><span>${open ? "▾" : "▸"}</span><span>📁</span><span class="wb-tname" title="${escRaw(p)}">${escRaw(item.name)}</span><span class="wb-tcopy" title="${escRaw(tr("复制路径"))}" data-abs="${escRaw(abs)}" onclick="wbTreeCopyPath(event,this.dataset.abs)">⧉</span></button>` + (open ? wbTreeRowsHtml(p, depth + 1) : "");
+    }
+    return `<button type="button" class="wb-tnode" style="padding-left:${pad + 12}px" data-abs="${escRaw(abs)}" onclick="openFile(this.dataset.abs)"><span>📄</span><span class="wb-tname" title="${escRaw(p)}">${escRaw(item.name)}</span><span class="wb-tcopy" title="${escRaw(tr("复制路径"))}" data-abs="${escRaw(abs)}" onclick="wbTreeCopyPath(event,this.dataset.abs)">⧉</span></button>`;
+  }).join("") + (d.truncated ? `<div class="wb-empty" style="padding-left:${8 + depth * 12}px">${esc(tr("仅显示前 200 项"))}</div>` : "");
+}
 function wbFilesHtml(t) {
-  if (!t) return `<div class="wb-empty">${esc(tr("暂无任务"))}</div>`;
-  if (wbDiffError) return `<div class="wb-error" role="alert">${esc(wbDiffError)} <button type="button" class="wb-link" onclick="wbRetryDiff()">${esc(tr("重试"))}</button></div>`;
-  if (wbDiffLoading || (!wbDiffCache && !wbDiffFailedKey)) return `<div class="wb-empty">${esc(tr("正在加载差异…"))}</div>`;
-  if (!wbDiffCache) return `<div class="wb-empty">${esc(tr("读取差异失败"))} <button type="button" class="wb-link" onclick="wbRetryDiff()">${esc(tr("重试"))}</button></div>`;
-  const d = wbDiffCache.data || {};
-  if (d.error) return `<div class="wb-error" role="alert">${esc(L(d.error))}</div>`;
-  const files = wbParsedFiles(d);
-  if (!files.length) return `<div class="wb-empty">${esc(tr("暂无改动文件"))}</div>`;
-  return `<div class="wb-sec-head"><span>${esc(wbSnapshotLabel(d, t))}</span><span class="wb-count num">${files.length}</span></div>` +
-    files.map(f => {
-      const stat = wbFileStat(f);
-      const sel = wbSelectedFile && String(wbSelectedFile) === String(f.path) ? " sel" : "";
-      return `<button type="button" class="wb-file file-row${sel}" data-wb-file="${escRaw(f.path)}" onclick="wbSelectFile(this.dataset.wbFile)">
-        <span class="wb-fstat fstat ${stat}">${stat}</span><span class="wb-fpath path">${escRaw(f.path)}</span>
-        <span class="wb-fchange"><span class="add">+${Number(f.added || 0)}</span> <span class="del">-${Number(f.deleted || 0)}</span></span>
-      </button>`;
-    }).join("");
+  const proj = wbProject();
+  if (wbTreeProj !== proj) { setTimeout(() => wbTreeEnsureLoaded(""), 0); }
+  const q = String(wbTreeQuery || "").trim();
+  const bar = `<div class="wb-tree-bar"><span class="wb-tree-root" title="${escRaw(wbTreeRootName || proj)}">${escRaw(wbTreeRootName || proj || tr("项目文件"))}</span><input class="wb-tree-q" type="search" value="${escRaw(wbTreeQuery)}" placeholder="${escRaw(tr("筛选文件"))}" oninput="wbTreeOnQuery(this.value)"><button type="button" class="wb-link" title="${escRaw(tr("刷新"))}" onclick="wbTreeRefresh()">↻</button></div>`;
+  let body = "";
+  if (wbTreeErr) body = `<div class="wb-error" role="alert">${esc(L(wbTreeErr))} <button type="button" class="wb-link" onclick="wbTreeRefresh()">${esc(tr("重试"))}</button></div>`;
+  else if (q) {
+    const key = wbTreeKey("", q), d = wbTreeCache[key];
+    if (!d) body = `<div class="wb-empty">${esc(tr("加载中…"))}</div>`;
+    else {
+      const list = Array.isArray(d.entries) ? d.entries : [];
+      body = list.length ? list.map(it => `<button type="button" class="wb-tnode" data-abs="${escRaw(it.abs || it.path)}" data-wb-dir="${escRaw(it.path)}" onclick="${it.dir ? "wbTreeToggleDir(this.dataset.wbDir)" : "openFile(this.dataset.abs)"}"><span>${it.dir ? "📁" : "📄"}</span><span class="wb-tname" title="${escRaw(it.path)}">${escRaw(it.path)}</span><span class="wb-tcopy" title="${escRaw(tr("复制路径"))}" data-abs="${escRaw(it.abs || it.path)}" onclick="wbTreeCopyPath(event,this.dataset.abs)">⧉</span></button>`).join("") : `<div class="wb-empty">${esc(tr("无匹配文件"))}</div>`;
+    }
+  } else {
+    body = wbTreeRowsHtml("", 0);
+  }
+  let diffSec = "";
+  if (t && wbDiffCache && wbDiffCache.data && !wbDiffCache.data.error) {
+    const files = wbParsedFiles(wbDiffCache.data);
+    if (files.length) diffSec = `<details class="wb-diff-sec" style="margin:6px 4px"><summary class="wb-sec-head" style="cursor:pointer"><span>${esc(tr("任务改动文件"))}</span><span class="wb-count num">${files.length}</span></summary>` + files.map(f => { const stat = wbFileStat(f), sel = wbSelectedFile && String(wbSelectedFile) === String(f.path) ? " sel" : ""; return `<button type="button" class="wb-file file-row${sel}" data-wb-file="${escRaw(f.path)}" onclick="wbSelectFile(this.dataset.wbFile)"><span class="wb-fstat fstat ${stat}">${stat}</span><span class="wb-fpath path">${escRaw(f.path)}</span><span class="wb-fchange"><span class="add">+${Number(f.added || 0)}</span> <span class="del">-${Number(f.deleted || 0)}</span></span></button>`; }).join("") + `</details>`;
+  }
+  return bar + diffSec + `<div class="wb-tree-list">${body}</div>`;
 }
 function wbDiffLinesHtml(f) {
   if (!f || !f.lines || !f.lines.length) return `<div class="wb-empty">${esc(tr("没有差异内容"))}</div>`;

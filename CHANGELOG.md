@@ -1,5 +1,11 @@
 # 更新记录 / Changelog
 
+## 2.10.0（2026-12-30）
+- **终端全宽自适应（消除右侧空白）**：在 `toggleWorkbenchInspector()` 与 `toggleSidebar()` 中主动调用 `ptyFitAfterLayout(ptyConnSeq)`，收起右侧检查器或左侧栏后终端列宽立即铺满 100% 宽度，不再停留在旧列数提前折行。
+- **右侧「项目文件树」（Orca 风格）**：
+  - `ui.py` 新增只读 `GET /api/tree?project=...&path=...&q=...` 接口（严格限定在项目 `workdir` 内，拒绝对路径/`..`/符号链接逃逸，忽略 `.git`/`node_modules`/`target`/`__pycache__`/`.DS_Store`）。
+  - `#wbInspector` 的 **`文件`** 标签升级为懒加载目录树，支持文件夹展开/收起、实时文件名筛选、刷新、点击预览（复用 `openFile`）、悬停一键复制路径（复用 `ptyCopyText`）；原有任务改动文件保留在顶部折叠小节；同步 7 语 `lang/*.json`。
+
 ## 2.9.0（2026-12-30）
 - **终端视图默认开启底部原生输入框（根治 `Shift+?` 首键卡顿与输入法兼容）**：将 `termComposerOpen` 默认值改为 `true` 并持久化到 `localStorage.termComposerOpen`（仍可通过「排队发送」按钮随时收起/展开），打中文、按 `Shift+?` 或多行编辑直接走原生 `<textarea>`，彻底绕过 WKWebView/`xterm.js` 首键吞键问题，终端继续专注显示、滚轮滚动与左键拖选 `⌘C` 复制。
 

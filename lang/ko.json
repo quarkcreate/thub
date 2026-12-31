@@ -1790,5 +1790,16 @@
   "已删除会话 {}": "세션 {} 삭제 완료",
   "已移除 {}（已关闭会话窗口）": "{} 제거됨(세션 창 닫힘)",
   "显示名「{}」匹配多个会话：{}；请改用底层名字或 项目/名字": "표시 이름 「{}」이 여러 세션과 일치합니다: {}. 하위 이름 또는 프로젝트/이름을 사용하세요",
-  "用法: hub rm [--stop|--close] <名字>": "사용법: hub rm [--stop|--close] <이름>"
+  "用法: hub rm [--stop|--close] <名字>": "사용법: hub rm [--stop|--close] <이름>",
+  "未设置工作目录": "No working directory set",
+  "目录为空": "Empty directory",
+  "复制路径": "Copy path",
+  "仅显示前 200 项": "Showing first 200 items",
+  "项目文件": "Project files",
+  "筛选文件": "Filter files",
+  "无匹配文件": "No matching files",
+  "任务改动文件": "Task changed files",
+  "路径超出项目目录": "Path escapes project directory",
+  "目录不存在": "Directory not found",
+  "刷新": "Refresh"
 }
