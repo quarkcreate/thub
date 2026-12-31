@@ -1,5 +1,8 @@
 # 更新记录 / Changelog
 
+## 2.10.1（2026-12-30）
+- **修复文件树对未显式设置 `workdir` 的项目误显「未设置工作目录」**：`ui.py` 的 `_project_workdir_for_tree()` 在 `projects.json` 缺少 `workdir` 字段时（如 `main`、`hq`），自动回退读取项目 `agents.json` 中总管/首个会话的 `cwd`（例如 `~/hub-work`），立即正常展示项目目录树。
+
 ## 2.10.0（2026-12-30）
 - **终端全宽自适应（消除右侧空白）**：在 `toggleWorkbenchInspector()` 与 `toggleSidebar()` 中主动调用 `ptyFitAfterLayout(ptyConnSeq)`，收起右侧检查器或左侧栏后终端列宽立即铺满 100% 宽度，不再停留在旧列数提前折行。
 - **右侧「项目文件树」（Orca 风格）**：

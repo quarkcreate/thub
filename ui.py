@@ -1585,7 +1585,7 @@ _TREE_SKIP = {".git", "node_modules", "target", "__pycache__", ".DS_Store", ".py
 
 
 def _project_workdir_for_tree(project=None):
-    """解析项目目录用于只读文件树；多项目严格校验 project 存在。"""
+    """解析项目目录用于只读文件树；多项目先取 workdir，缺失时回退到总管/首个会话 cwd。"""
     if MULTI:
         reg = projects.load()
         projs = reg.get("projects") or {}
@@ -1593,9 +1593,24 @@ def _project_workdir_for_tree(project=None):
             raise KeyError(project or "missing project")
         meta = projs.get(project) or {}
         wd = str(meta.get("workdir") or "").strip()
-        if not wd:
-            return None
-        return Path(os.path.expanduser(wd)).resolve()
+        if wd:
+            return Path(os.path.expanduser(wd)).resolve()
+        pdir = str(meta.get("dir") or "").strip()
+        if pdir:
+            af = Path(os.path.expanduser(pdir)) / "agents.json"
+            if af.is_file():
+                try:
+                    ad = json.loads(af.read_text(encoding="utf-8"))
+                    agents = ad.get("agents") or {}
+                    boss = ad.get("boss") or ""
+                    order = ([boss] if boss in agents else []) + [k for k in agents if k != boss]
+                    for k in order:
+                        cw = str((agents.get(k) or {}).get("cwd") or "").strip()
+                        if cw:
+                            return Path(os.path.expanduser(cw)).resolve()
+                except (OSError, ValueError, TypeError):
+                    pass
+        return None
     cfg = hubconfig.load() if "hubconfig" in globals() else {}
     wd = str((cfg or {}).get("workdir") or "").strip()
     return Path(os.path.expanduser(wd)).resolve() if wd else Path.cwd().resolve()
