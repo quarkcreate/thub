@@ -74,14 +74,26 @@ fn html_escape(s: &str) -> String {
 
 fn retry_html_with_context(port: u16, missing: &[&str], detail: Option<&str>) -> String {
     let (title, desc, cmd, note) = if !missing.is_empty() {
+        let only_python = missing.len() == 1 && missing[0] == "python3";
+        let (cmd, note) = if only_python {
+            (
+                "xcode-select --install".to_string(),
+                "国内可直接走苹果官方 CDN 安装 python3（无需 Homebrew）。装完后重新打开 THub.app 或点击“重试连接”。".to_string(),
+            )
+        } else {
+            (
+                format!("export HOMEBREW_BREW_GIT_REMOTE=\"https://mirrors.tuna.tsinghua.edu.cn/git/homebrew/brew.git\" && brew install {}", missing.join(" ")),
+                "如已安装 Homebrew 可直接粘贴运行（已默认附带清华镜像，避免国内直连卡住）；装完后重新打开 THub.app。".to_string(),
+            )
+        };
         (
             "首次启动还差一步".to_string(),
             format!(
-                "THub 已内置运行脚本，但当前 Mac 缺少 {}。安装后重新打开 THub 即可自动初始化并启动。",
+                "THub 已内置运行脚本与终端引擎，当前 Mac 仅缺少 {}。安装后重新打开 THub 即可自动初始化并启动。",
                 html_escape(&missing.join("、"))
             ),
-            format!("brew install {}", missing.join(" ")),
-            "装完后点击“重试连接”或重新打开 THub.app（如果没有 Homebrew，请先访问 brew.sh 安装）。".to_string(),
+            cmd,
+            note,
         )
     } else {
         let desc = format!(
@@ -328,16 +340,26 @@ fn panel_hint(panel_port: u16) {
     );
 }
 
+fn bundled_bin_dir() -> Option<PathBuf> {
+    let exe = env::current_exe().ok()?;
+    let contents = exe.parent()?.parent()?;
+    let bin = contents.join("Resources").join("bin");
+    if bin.is_dir() { Some(bin) } else { None }
+}
+
 fn expanded_path() -> String {
     let base = env::var("PATH").unwrap_or_default();
     let mut parts: Vec<String> = Vec::new();
+    if !base.is_empty() {
+        parts.push(base.clone());
+    }
     for extra in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] {
         if !base.split(':').any(|p| p == extra) {
             parts.push(extra.to_string());
         }
     }
-    if !base.is_empty() {
-        parts.insert(0, base);
+    if let Some(bb) = bundled_bin_dir() {
+        parts.push(bb.to_string_lossy().to_string());
     }
     parts.join(":")
 }

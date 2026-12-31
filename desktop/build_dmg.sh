@@ -45,6 +45,36 @@ find "$RT" -name '*.pyc' -delete 2>/dev/null || true
 
 echo "[build_dmg] Runtime size: $(du -sh "$RT" | awk '{print $1}')"
 
+echo "[build_dmg] Bundling relocatable tmux + dylibs (zero-Homebrew offline support)..."
+BIN_DIR="$APP/Contents/Resources/bin"
+LIB_DIR="$APP/Contents/Resources/lib"
+rm -rf "$BIN_DIR" "$LIB_DIR"
+mkdir -p "$BIN_DIR" "$LIB_DIR"
+TMUX_SRC="$(command -v tmux || true)"
+if [ -n "$TMUX_SRC" ] && [ -e "$TMUX_SRC" ]; then
+  TMUX_REAL="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$TMUX_SRC")"
+  cp "$TMUX_REAL" "$BIN_DIR/tmux"
+  chmod +x "$BIN_DIR/tmux"
+  # Copy non-system dylibs referenced by tmux and rewrite to @loader_path/../lib/<name>
+  otool -L "$TMUX_REAL" | awk 'NR>1 {print $1}' | while read -r dep; do
+    case "$dep" in
+      /usr/lib/*|/System/*|@*) continue ;;
+    esac
+    [ -e "$dep" ] || continue
+    DEP_REAL="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$dep")"
+    DEP_BASE="$(basename "$dep")"
+    cp "$DEP_REAL" "$LIB_DIR/$DEP_BASE"
+    chmod u+w "$LIB_DIR/$DEP_BASE"
+    install_name_tool -id "@loader_path/$DEP_BASE" "$LIB_DIR/$DEP_BASE"
+    install_name_tool -change "$dep" "@loader_path/../lib/$DEP_BASE" "$BIN_DIR/tmux"
+    codesign --force --sign - "$LIB_DIR/$DEP_BASE"
+  done
+  codesign --force --sign - "$BIN_DIR/tmux"
+  echo "[build_dmg] Bundled tmux size: $(du -sh "$BIN_DIR" "$LIB_DIR" | tr '\n' ' ')"
+else
+  echo "[build_dmg] WARNING: tmux not found on build host; skipping bundled tmux."
+fi
+
 echo "[build_dmg] Ad-hoc signing THub.app..."
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"

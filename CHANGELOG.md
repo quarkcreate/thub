@@ -1,5 +1,10 @@
 # 更新记录 / Changelog
 
+## 2.15.0（2026-12-31）
+- **`.dmg` 内置可重定位 `tmux`（国内零 Homebrew 离线可用）**：
+  - `desktop/build_dmg.sh` 自动将 `tmux` 及其 4 个依赖 `.dylib`（`utf8proc`/`ncursesw`/`libevent_core`/`jemalloc`）打进 `THub.app/Contents/Resources/{bin,lib}/`，用 `install_name_tool` 改为 `@loader_path/../lib/...` 并 ad-hoc 签名（体积仅增加 ~0.8 MB）。
+  - `desktop/src-tauri/src/lib.rs` 在 `PATH` 末尾附加 `Contents/Resources/bin`（有系统 `tmux` 仍优先用系统版）；若新 Mac 仅缺 `python3`，友好引导执行苹果官方 CDN 的 `xcode-select --install`（无需 Homebrew），多依赖缺失时默认附带清华 Homebrew 镜像。
+
 ## 2.14.0（2026-12-31）
 - **`.dmg` 双击即用（内置轻量运行时 + 首次自动初始化）**：
   - 新增可复现构建脚本 `desktop/build_dmg.sh`，将纯 Python/UI 运行时（`install.sh`、`hub`、`hub*.py`、`ui.py`、`ui.html`、`lang/`、`static/`、`templates/`，不含 `.git`/`tests/`）内嵌进 `THub.app/Contents/Resources/runtime/`。
