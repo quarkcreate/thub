@@ -1,7 +1,36 @@
-#!/usr/bin/env python3
+#!/bin/sh
+''':'
+# 优先用安装根/App 自带的 Python（没有开发工具的 Mac 上 /usr/bin/python3 会弹安装窗口，不能碰）
+_s="$0"
+while [ -L "$_s" ]; do
+  _d=${_s%/*}; [ "$_d" = "$_s" ] && _d=.
+  _d=$(CDPATH= cd -- "$_d" && pwd -P) || break
+  _t=$(readlink "$_s") || break
+  case "$_t" in
+    /*) _s="$_t" ;;
+    *) _s="$_d/$_t" ;;
+  esac
+done
+_d=${_s%/*}; [ "$_d" = "$_s" ] && _d=.
+_d=$(CDPATH= cd -- "$_d" && pwd -P) || exit 1
+_s="$_d/${_s##*/}"
+for _p in "$_d/python/bin/python3" "$_d/../python/bin/python3" \
+          "$(command -v python3 2>/dev/null || true)" \
+          /opt/homebrew/bin/python3 /usr/local/bin/python3; do
+  [ -n "$_p" ] || continue
+  [ -x "$_p" ] || continue
+  if [ "$_p" = "/usr/bin/python3" ] && [ -x /usr/bin/xcode-select ] && ! /usr/bin/xcode-select -p >/dev/null 2>&1; then
+    continue
+  fi
+  exec "$_p" "$_s" "$@"
+done
+echo "找不到可用的 Python 3：请重新安装完整的 THub 安装包（内置 Python），或安装 python3。" >&2
+echo "No usable Python 3 found: reinstall the complete THub package (bundled Python), or install python3." >&2
+exit 127
+':'''
 """hub 图形界面：本机网页 http://127.0.0.1:8765
 只监听本机；所有操作都转给 hub 命令或 tmux，和终端里用的是同一批会话。"""
-import atexit, errno, fcntl, hashlib, importlib.util, json, os, re, secrets, shutil, signal, stat, subprocess, sys, tempfile, threading, time, unicodedata, urllib.request
+import atexit, copy, errno, fcntl, hashlib, hmac, importlib.util, json, os, re, secrets, shutil, signal, stat, subprocess, sys, tempfile, threading, time, unicodedata, urllib.request
 from contextlib import contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -75,7 +104,34 @@ def _project():
 
 
 HUB = str(CODEDIR / "hub")  # 代码目录里的 hub（代码目录可能与 HUB_HOME 分离）
+def _ensure_bundled_tmux_on_path():
+    """系统里没有 tmux 时，把安装根自带的 bin 放到 PATH 末尾；系统已有 tmux 时优先用系统的。"""
+    if shutil.which("tmux"):
+        return
+    b = CODEDIR / "bin"
+    exe = b / "tmux"
+    try:
+        if exe.is_file() and os.access(str(exe), os.X_OK):
+            cur = os.environ.get("PATH") or ""
+            parts = [p for p in cur.split(os.pathsep) if p]
+            if str(b) not in parts:
+                parts.append(str(b))
+            os.environ["PATH"] = os.pathsep.join(parts)
+    except OSError:
+        pass
+
+
+_ensure_bundled_tmux_on_path()
 TMUX = ["tmux"] + (["-L", os.environ["HUB_TMUX_SOCKET"]] if os.environ.get("HUB_TMUX_SOCKET") else [])
+
+
+def _tmux_cmd_args(a):
+    """send-keys 不受别的 read-only 客户端影响：显式加 -c '' 指定空客户端上下文。"""
+    if a and a[0] == "send-keys" and "-c" not in a:
+        return (a[0], "-c", "", *a[1:])
+    return a
+
+
 ITERM_APP = (os.environ.get("TMUXHUB_ITERM_APP") or os.environ.get("AGENTHUB_ITERM_APP")) or "/Applications/iTerm.app"
 _CLIENTS_CACHE = {"ts": 0.0, "sessions": None}
 _CLIENTS_LOCK = threading.Lock()
@@ -118,6 +174,7 @@ PTY_STATIC = {
     "/static/xterm/addon-web-links.js": ("addon-web-links.js", "application/javascript"),
     "/static/xterm/addon-search.js": ("addon-search.js", "application/javascript"),
     "/static/xterm/addon-webgl.js": ("addon-webgl.js", "application/javascript"),
+    "/static/xterm/term-repair.js": ("term-repair.js", "application/javascript"),
 }
 MAX_TICKET_BODY = 16 * 1024
 
@@ -286,11 +343,35 @@ if MULTI:
         pass
 
 
+def _tmux_available():
+    cmd = TMUX[0] if TMUX else "tmux"
+    try:
+        if os.path.sep in str(cmd):
+            return os.path.isfile(str(cmd)) and os.access(str(cmd), os.X_OK)
+        if shutil.which(str(cmd)):
+            return True
+        bundled = CODEDIR / "bin" / "tmux"
+        return bundled.is_file() and os.access(str(bundled), os.X_OK)
+    except OSError:
+        return False
+
+
+def _env_missing():
+    missing = []
+    if not _tmux_available():
+        missing.append("tmux")
+    return missing
+
+
 def tmux(*a, inp=None):
     why = hubconfig.foreign_tmux("" if len(TMUX) == 1 else TMUX[-1])
     if why:
         return subprocess.CompletedProcess([*TMUX, *a], 1, "", why)
-    return subprocess.run([*TMUX, *a], capture_output=True, text=True, input=inp)
+    args = _tmux_cmd_args(a)
+    try:
+        return subprocess.run([*TMUX, *args], capture_output=True, text=True, input=inp)
+    except (FileNotFoundError, PermissionError, OSError) as e:
+        return subprocess.CompletedProcess([*TMUX, *args], 127, "", "tmux unavailable: " + str(e))
 
 
 def iterm_installed():
@@ -631,18 +712,75 @@ def agent_exited(name):
         return False
 
 
+_JSONL_CACHE = {}
+_JSONL_CACHE_LOCK = threading.Lock()
+_JSONL_CACHE_MAX = 128
+
+
+def _copy_json_rows(rows):
+    """每行复制一份：顶层 dict 必复制，嵌套可变值再深拷，顶层标量直接复用。"""
+    return [{k: (v if isinstance(v, (str, int, float, bool, type(None))) else copy.deepcopy(v))
+             for k, v in e.items()} for e in rows]
+
+
+def _jsonl_file_cached(path):
+    """按文件（路径 + inode + mtime_ns + 大小）缓存 JSONL 解析结果。
+
+    返回 (dict 列表副本, 是否有坏 JSON 行, 读取错误文本)；返回副本，外部改动不会污染缓存。
+    没变就不重读；文件被替换/改时间/改大小会自动重新解析。"""
+    p = Path(path)
+    key = str(p)
+    try:
+        st = p.stat()
+    except OSError as e:
+        with _JSONL_CACHE_LOCK:
+            _JSONL_CACHE.pop(key, None)
+        return [], False, str(e)
+    mtime_ns = getattr(st, "st_mtime_ns", int(st.st_mtime * 1_000_000_000))
+    sig = (st.st_ino, mtime_ns, st.st_size)
+    with _JSONL_CACHE_LOCK:
+        ent = _JSONL_CACHE.get(key)
+        if ent is not None and ent[0] == sig:
+            rows, bad, err = ent[1], ent[2], ent[3]
+            return _copy_json_rows(rows), bad, err
+    rows, bad, err = [], False, ""
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    bad = True
+                    continue
+                if isinstance(e, dict):
+                    rows.append(e)
+    except (OSError, UnicodeDecodeError) as e:
+        rows, bad, err = [], False, str(e)
+    if err:
+        with _JSONL_CACHE_LOCK:
+            _JSONL_CACHE.pop(key, None)
+        return [], False, err
+    with _JSONL_CACHE_LOCK:
+        if len(_JSONL_CACHE) >= _JSONL_CACHE_MAX and key not in _JSONL_CACHE:
+            try:
+                _JSONL_CACHE.pop(next(iter(_JSONL_CACHE)))
+            except StopIteration:
+                pass
+        _JSONL_CACHE[key] = (sig, rows, bad, err)
+    return _copy_json_rows(rows), bad, err
+
+
 def queued_count(name):
     p = _home() / "inbox" / f"{name}.jsonl"
     if not p.exists():
         return 0
-    n = 0
-    for line in p.read_text().splitlines():
-        try:
-            if json.loads(line).get("status") in ("queued", "sending"):
-                n += 1
-        except ValueError:
-            pass
-    return n
+    rows, _bad, err = _jsonl_file_cached(p)
+    if err:
+        return 0
+    return sum(1 for e in rows if e.get("status") in ("queued", "sending"))
 
 
 # ---------- 排队消息只读/取消接口（给面板用；只读文件，不做抓屏/启动进程） ----------
@@ -650,18 +788,10 @@ def _inbox_read_ui(name):
     p = _home() / "inbox" / f"{name}.jsonl"
     if not p.exists():
         return []
-    out = []
-    for line in p.read_text().splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            e = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(e, dict):
-            out.append(hubstate.in_box(e, name))
-    return out
+    rows, _bad, err = _jsonl_file_cached(p)
+    if err:
+        return []
+    return [hubstate.in_box(e, name) for e in rows]
 
 
 def _inbox_write_ui(name, entries):
@@ -688,12 +818,24 @@ def _plain_queue_reason(e):
     if not raw:
         return ""
     low = raw.lower()
+    if "翻看历史" in raw:
+        return _t("会话正在翻看历史，回到底部后自动发出")
+    if "留在输入框" in raw:
+        return _t("有一条消息留在输入框里没发出，请看一下是发送还是删掉")
+    if "已粘贴、等回车" in raw:
+        return _t("已粘贴、等回车")
+    if "输入框里有别的内容" in raw:
+        return _t("输入框里有别的内容")
     if "菜单" in raw:
         return _t("会话停在菜单上，消息排着")
     if "占位符" in raw:
         return _t("输入框里有一条粘贴了但没发出的内容，暂时没有重发")
     if "确认框" in raw:
         return _t("屏幕上有一个确认框，暂时没有自动发送")
+    if "首次使用设置" in raw:
+        return _t("会话正在首次使用设置，暂不投递")
+    if "需要登录" in raw:
+        return _t("会话需要登录，暂不投递")
     if "用户的字" in raw or "输入框里有" in raw:
         return _t("输入框里有你没发完的字，暂时没有自动发送")
     if "不只有本条消息" in raw:
@@ -721,27 +863,45 @@ def _queue_status(e):
         return "sending", _t("正在发送")
     if st == "queued":
         if e.get("sent_ts"):
+            if e.get("pasted_wait_enter"):
+                return "sent_pending", _t("已粘贴、等回车")
             return "sent_pending", _t("已发出，等待送达")
+        if e.get("pasted_wait_enter"):
+            return "queued", _t("已粘贴、等回车")
         return "queued", _t("排队中")
     return "", ""
 
 
 def _queue_block(e):
-    """挡住投递的是什么：menu / dialog / input / ""。"""
+    """挡住投递的是什么：copy / leftover / menu / dialog / input / ""。"""
     raw = str(e.get("last_error") or "")
+    if "翻看历史" in raw or e.get("copy_mode"):
+        return "copy"
+    if "留在输入框" in raw or e.get("input_left"):
+        return "leftover"
     if "菜单" in raw:
         return "menu"
     if "确认框" in raw:
         return "dialog"
+    if "首次使用设置" in raw or "需要登录" in raw:
+        return "dialog"
     if any(k in raw for k in ("占位符", "用户的字", "输入框里有", "不只有本条消息", "不是本条消息", "仍在输入框")):
+        return "input"
+    if "补按回车" in raw:
         return "input"
     return ""
 
 
 def undelivered(name, st):
     """排着送不出去、要人动手才解得开的消息：{"count", "why"}；没有返回 None。原因以会话当前状态为准，旧记录不算。"""
-    held = [e for e in _inbox_read_ui(name) if e.get("status") == "queued"
-            and (not e.get("sent_ts") or e.get("input_pending") or e.get("enter_stuck"))]
+    entries = _inbox_read_ui(name)
+    left_failed = [e for e in entries if e.get("status") == "failed" and e.get("input_left")]
+    held = [e for e in entries if e.get("status") == "queued"
+            and (not e.get("sent_ts") or e.get("input_pending") or e.get("enter_stuck") or e.get("pasted_wait_enter"))]
+    if left_failed or any(_queue_block(e) == "leftover" for e in held):
+        return {"count": len(held) or len(left_failed) or 1, "why": "leftover"}
+    if any(_queue_block(e) == "copy" for e in held):
+        return {"count": len(held), "why": "copy"}
     why = {"menu": "menu", "ask": "dialog"}.get(st, "")
     if st == "idle" and any(_queue_block(e) == "input" for e in held):
         why = "input"
@@ -1083,10 +1243,72 @@ def agy_models(force=False, now=None):
 
 
 # ---------- 新手向导辅助 ----------
+def _bundled_python():
+    for cand in (CODEDIR / "python" / "bin" / "python3", CODEDIR.parent / "python" / "bin" / "python3"):
+        try:
+            if cand.is_file() and os.access(str(cand), os.X_OK):
+                return str(cand)
+        except OSError:
+            pass
+    return None
+
+
+def _mac_clt_ready():
+    if not hubplat.is_mac():
+        return True
+    try:
+        r = subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True, text=True, timeout=5)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def _safe_mac_git(path):
+    """macOS 没装命令行工具时 /usr/bin/git 是占位程序；不执行它，直接当作没有 git。"""
+    if not path:
+        return False
+    try:
+        if not os.path.isfile(path) or not os.access(path, os.X_OK):
+            return False
+        if os.path.realpath(path) == "/usr/bin/git":
+            return _mac_clt_ready()
+    except OSError:
+        return False
+    return True
+
+
+def _git_cli_available():
+    """没有 git（含 macOS /usr/bin/git 占位）时备份视为未开启，设置页只需说明原因。"""
+    try:
+        path = shutil.which("git")
+    except OSError:
+        path = None
+    if not path:
+        return False
+    if hubplat.is_mac():
+        return _safe_mac_git(path)
+    return os.path.isfile(path) and os.access(path, os.X_OK)
+
+
 def _version(cmd):
-    path = shutil.which(cmd)
+    path = _bundled_python() if cmd == "python3" else None
+    if not path:
+        path = shutil.which(cmd)
+    if not path and cmd == "tmux":
+        bundled = CODEDIR / "bin" / "tmux"
+        if bundled.is_file() and os.access(str(bundled), os.X_OK):
+            path = str(bundled)
     if not path:
         return {"found": False, "path": None, "version": ""}
+    if cmd == "git" and hubplat.is_mac():
+        ok = _safe_mac_git(path)
+        return {"found": ok, "path": path, "version": ""}
+    if cmd == "python3" and hubplat.is_mac():
+        try:
+            if os.path.realpath(path) == "/usr/bin/python3" and not _mac_clt_ready():
+                return {"found": False, "path": path, "version": ""}
+        except OSError:
+            return {"found": False, "path": path, "version": ""}
     attempts = [[path, "-V"], [path, "--version"]] if (cmd == "tmux" and not hubplat.is_mac()) else [[path, "--version"]]
     ver = ""
     for args in attempts:
@@ -2335,15 +2557,11 @@ def _short_sender_map(name):
     """收件箱里的短码 -> 实际发件人；用于校正 [来自 X] 的文本前缀。"""
     out = {}
     p = _home() / "inbox" / f"{name}.jsonl"
-    try:
-        lines = p.read_text().splitlines()
-    except OSError:
+    rows, _bad, err = _jsonl_file_cached(p)
+    if err:
         return out
-    for line in lines:
-        try:
-            e = hubstate.in_box(json.loads(line), name)
-        except ValueError:
-            continue
+    for raw in rows:
+        e = hubstate.in_box(raw, name)
         if not isinstance(e, dict):
             continue
         eid, frm = str(e.get("id") or ""), _shown_from(e)
@@ -2767,6 +2985,9 @@ def pending_items():
             r = load(_home() / "agents.json", {"agents": {}})
             for n, a in r["agents"].items():
                 text = screen(n, 0)
+                if hubstate.onboard_screen(text, a.get("kind")):
+                    # 首次使用主题/安全说明屏走 onboard_continue；不是确认框，不进待处理、不给允许/拒绝
+                    continue
                 if hubstate.key_menu(text):
                     # 菜单/设置页不是确认框：不进待确认、不标风险、不给拒绝按钮；只单独列给大总管页那一行
                     if not agent_exited(n):
@@ -3125,6 +3346,110 @@ def _pc_prev_items(prev, category, project=None, failure_kind=None):
             continue
         out.append(dict(it))
     return out
+
+
+def _pc_delivery_scan():
+    """一次只读扫描活动项目的 inbox：
+    返回 (failed, known_mids, verified_projects)。只有目录、全部 *.jsonl 文件和每一行都读取解析成功的项目
+    才进入 verified；坏字节/无权限/坏行/目录读失败的项目不进入，其结案登记清理时原样保留。"""
+    failed, known_mids, verified = {}, set(), set()
+    for ref in _pc_project_refs():
+        pname = ref["name"]
+        inbox_dir = ref["dir"] / "inbox"
+        ok = True
+        try:
+            names = sorted(n for n in os.listdir(inbox_dir) if n.endswith(".jsonl"))
+        except FileNotFoundError:
+            names = []
+        except OSError:
+            ok, names = False, []
+        pfailed, pknown = {}, set()
+        if ok:
+            for fn in names:
+                p = inbox_dir / fn
+                rows, bad, err = _jsonl_file_cached(p)
+                if err:
+                    ok = False
+                    break
+                if bad:
+                    ok = False
+                    break
+                for e in rows:
+                    mid = str(e.get("id") or "").strip()
+                    if mid:
+                        pknown.add((pname, mid))
+                    if e.get("status") != "failed" or not mid:
+                        continue
+                    iid = _pc_item_id("failed", pname, "delivery", mid)
+                    to = str(e.get("to") or p.stem)
+                    first_seen = (_pc_parse_ts(e.get("last_error_ts")) or _pc_parse_ts(e.get("ts"))
+                                  or _pc_parse_ts(e.get("delivered_ts")) or time.time())
+                    reason = str(e.get("last_error") or "").strip() or _t("失败")
+                    pfailed[(pname, iid)] = {
+                        "project": pname, "id": iid, "message_id": mid,
+                        "dedupe_key": f"failed|{pname}|delivery|{mid}", "failure_kind": "delivery",
+                        "reason": _pc_sanitize_text(reason, 240),
+                        "summary": _pc_sanitize_text(e.get("text") or reason, 160) or _t("失败"),
+                        "title": to, "first_seen": first_seen, "to": to,
+                    }
+        if ok:
+            failed.update(pfailed)
+            known_mids.update(pknown)
+            verified.add(pname)
+    return failed, known_mids, verified
+
+
+def _pc_delivery_failed_index():
+    """兼容入口：仍 failed 的投递消息索引（内部复用一次扫描）。"""
+    return _pc_delivery_scan()[0]
+
+
+def _pc_register_closed_failure(ledger, rec):
+    """公用结案登记：同项目+id 已有登记不重复写；返回是否新增。"""
+    closed = ledger.get("closed_failures") if isinstance(ledger.get("closed_failures"), list) else []
+    closed = [dict(x) for x in closed if isinstance(x, dict)]
+    proj = str(rec.get("project") or "")
+    eid = str(rec.get("id") or "")
+    if any(str(x.get("project") or "") == proj and str(x.get("id") or "") == eid for x in closed):
+        ledger["closed_failures"] = closed
+        return False
+    closed.append(dict(rec))
+    ledger["closed_failures"] = closed
+    return True
+
+
+def _pc_trim_closed_failures(closed):
+    """保留原消息仍在且仍是 failed 的登记；只清理已验证可读项目里原消息已不存在的，其余按 200 条截断。
+    项目不在活动列表，或收件箱目录/文件/行读不成功时，该项目的登记原样保留且不参与截断。"""
+    rows = [x for x in (closed or []) if isinstance(x, dict)]
+    if not rows:
+        return []
+    active, known_mids, verified = _pc_delivery_scan()
+    active_keys = set(active.keys())
+    active_mids = {(str(v.get("project") or ""), str(v.get("message_id") or "")) for v in active.values()}
+    active_idx, protected_idx, other_idx = [], [], []
+    for i, x in enumerate(rows):
+        proj = str(x.get("project") or "")
+        eid = str(x.get("id") or "")
+        dk = str(x.get("dedupe_key") or "")
+        mid = dk.split("|", 3)[3] if dk.startswith(f"failed|{proj}|delivery|") else ""
+        is_delivery = (str(x.get("failure_kind") or "") == "delivery"
+                       or dk.startswith(f"failed|{proj}|delivery|"))
+        if (proj, eid) in active_keys or (mid and (proj, mid) in active_mids):
+            active_idx.append(i)
+        elif proj not in verified:
+            protected_idx.append(i)
+        elif is_delivery:
+            if (mid and (proj, mid) in known_mids) or ((proj, eid) in known_mids):
+                other_idx.append(i)
+            continue
+        else:
+            other_idx.append(i)
+    room = max(0, 200 - len(active_idx))
+    keep = set(active_idx) | set(protected_idx)
+    if room and other_idx:
+        keep.update(other_idx[-room:])
+    return [x for i, x in enumerate(rows) if i in keep]
 
 
 def _pc_ledger_path():
@@ -3610,19 +3935,13 @@ def pending_center_items(now=None):
             inbox_dir = ref["dir"] / "inbox"
             if inbox_dir.is_dir():
                 for p in sorted(inbox_dir.glob("*.jsonl")):
-                    try:
-                        text = p.read_text(encoding="utf-8")
-                    except (OSError, UnicodeDecodeError) as e:
-                        raise RuntimeError(_t("读取失败：{}", e))
-                    for line in text.splitlines():
-                        line = line.strip()
-                        if not line:
-                            continue
-                        try:
-                            e = json.loads(line)
-                        except ValueError:
-                            raise RuntimeError(_t("读取失败：{}", p.name))
-                        if not isinstance(e, dict) or e.get("status") != "failed":
+                    rows, bad, err = _jsonl_file_cached(p)
+                    if err:
+                        raise RuntimeError(_t("读取失败：{}", err))
+                    if bad:
+                        raise RuntimeError(_t("读取失败：{}", p.name))
+                    for e in rows:
+                        if e.get("status") != "failed":
                             continue
                         mid = str(e.get("id") or "").strip()
                         if not mid:
@@ -4135,12 +4454,19 @@ def chief_hint_ui(info=None):
         return {"show": False, "dismissed": False}
 
 
-def app_version():
-    """面板显示的版本号：读代码目录里的 VERSION，读不到就给 dev。"""
+def _read_app_version():
     try:
         return (Path(__file__).resolve().parent / "VERSION").read_text().strip() or "dev"
     except OSError:
         return "dev"
+
+
+APP_VERSION = _read_app_version()  # 进程启动时读一次并固定，握手返回进程真实版本
+
+
+def app_version():
+    """面板进程启动时读到的版本号，不再每次请求重读磁盘（防旧进程升级后冒充新版本）。"""
+    return APP_VERSION
 
 
 def _task_worktree_path(t):
@@ -4355,6 +4681,7 @@ def state(refresh_agy_usage=False, poll_agy_usage=False):
         agy_cached = hubusage.agy_cached(cwd=hubconfig.tmp_dir()) if prov_id == "agy" else None
         st, label = status(n, n in pids, running, a["kind"], family, context, agy_cached,
                            capture=lambda h, _v=scr_vis, _s=scr500: _v if not h or h <= 0 else _s)
+        onboard = hubstate.onboard_screen(scr_vis, a["kind"]) if running else ""
         model_err = ""
         if (running
                 and time.time() >= float(a.get("model_error_mute_until") or 0)):
@@ -4419,6 +4746,7 @@ def state(refresh_agy_usage=False, poll_agy_usage=False):
                "quota_family": family,
                "quota_auto_resume": hubquota.auto_resume_enabled(_home() / "state", n),
                "quota_resume_skipped": qi.get("resume_skipped"),
+               "onboard": onboard,
                "provider": prov_id, "images": _images_support(a["kind"], prov), "usage": usage}
         if a.get("label"):
             row["label"] = a["label"]
@@ -4441,6 +4769,7 @@ def state(refresh_agy_usage=False, poll_agy_usage=False):
     cfg = hubconfig.load()
     chief = chief_ui_info()
     return {"agents": agents, "tasks": tasks, "log": log, "running": bool(pids), "version": app_version(),
+            "env_missing": _env_missing(),
             "platform": hubplat.platform_kind(), "tmux_session": _session(),
             "iterm_hint": iterm_hint_info(bool(pids)),
             "vendors": hubvendor.vendor_snapshot({"agents": agents}),
@@ -5002,8 +5331,40 @@ def pick_project(q=None, d=None):
     return name or _project() or "hq"
 
 
+PANE_MODE_FMT = "#{pane_id}\t#{pane_in_mode}\t#{pane_dead}"
+
+
+def _pane_copy_mode(target):
+    """目标窗格是否正在翻看历史（pane_in_mode=1）；读不到/旧 mock 返回空时按未翻看处理。"""
+    try:
+        r = tmux("display-message", "-p", "-t", target, PANE_MODE_FMT)
+    except Exception:
+        return False
+    if getattr(r, "returncode", 1) != 0:
+        return False
+    out = str(getattr(r, "stdout", "") or "").strip()
+    if not out:
+        return False
+    parts = out.split("\t")
+    if len(parts) < 2:
+        parts = out.split()
+    if len(parts) < 2:
+        return False
+    if not re.fullmatch(r"%\d+", parts[0].strip()):
+        return False
+    if len(parts) >= 3 and parts[2].strip() == "1":
+        return False
+    return parts[1].strip() == "1"
+
+
+def _copy_mode_msg():
+    return _t("会话正在翻看历史，请先回到底部")
+
+
 def send_raw(name, text):
     # 网页发送也走收件箱队列：目标忙/等确认时排队，空闲时由投递器送达
+    if _pane_copy_mode(f"{_session()}:{name}"):
+        return hubstate.Msg(_copy_mode_msg(), "copy_mode")
     return sh(HUB, "send", name, text, panel=True)
 
 
@@ -5042,6 +5403,8 @@ def _panel_approve_locked(name, seen=None, trust=True, ask_sig=None):
     还是同一个完整框才按。ask_sig 在同一把会话锁内核对，对不上/没签名绝不发键。"""
     if agent_exited(name):
         return _t("会话 {} 已退出，屏幕上的确认框是残留，没有替你按。", name)
+    if _pane_copy_mode(f"{_session()}:{name}"):
+        return hubstate.Msg(_copy_mode_msg(), "copy_mode")
     vis = screen(name, 0, fresh=True)
     if hubstate.dialog_choice(vis) == "partial":
         disp, raw = hubstate.dialog_history(vis, screen(name, 3000, fresh=True))
@@ -5052,6 +5415,10 @@ def _panel_approve_locked(name, seen=None, trust=True, ask_sig=None):
         if hubstate.dialog_id(seen) != hubstate.dialog_id(disp):
             return _t("确认框刚才变了，没有替你按回车。请看清现在的内容再点；还不行就请在 ⌨ 按键里用上下键加回车")
     now = _approval_screen(name)
+    reg = load(_home() / "agents.json", {"agents": {}})
+    agent_kind = ((reg.get("agents") or {}).get(name) or {}).get("kind")
+    if hubstate.onboard_screen(now, agent_kind):
+        return _t("首次使用设置画面，不代为确认，请在面板上点“继续”")
     if hubstate.question_dialog(now):
         return hubstate.ASK_QUESTION_TIP
     if ask_sig is not None:
@@ -5118,6 +5485,8 @@ def _panel_approve_raw_locked(name, sig):
         return _t("没带屏幕签名，请重新看原始屏幕后再允许")
     if agent_exited(name):
         return _t("会话 {} 已退出，屏幕上的确认框是残留，没有替你按。", name)
+    if _pane_copy_mode(f"{_session()}:{name}"):
+        return hubstate.Msg(_copy_mode_msg(), "copy_mode")
     data, err = _raw_check_current(name, kind, sig)
     if data is None:
         return err
@@ -5143,11 +5512,103 @@ def _panel_approve_raw_locked(name, sig):
     return last_reason[0] or _t("屏幕刚才变了，请重新看")
 
 
+def _screen_sig(text):
+    return hashlib.sha256(hubstate.blank_composer(text or "").encode("utf-8", "replace")).hexdigest()
+
+
+ONBOARD_PANE_FMT = "#{pane_id}\t#{pane_dead}\t#{pane_pid}"
+
+
+def _onboard_pane_info(target):
+    """按 tmux 目标或 pane ID 取窗格身份；读不到、格式不对都返回 None（拿不准不发键）。"""
+    try:
+        r = tmux("display-message", "-p", "-t", target, ONBOARD_PANE_FMT)
+    except Exception:
+        return None
+    if getattr(r, "returncode", 1) != 0:
+        return None
+    out = str(getattr(r, "stdout", "") or "").strip()
+    parts = out.split("\t")
+    if len(parts) < 3:
+        parts = out.split()
+    if not parts:
+        return None
+    if len(parts) == 1:
+        if not re.fullmatch(r"%\d+", parts[0]):
+            return None
+        return {"pane_id": parts[0], "dead": False, "pane_pid": 0}
+    pane_id, dead, pid = (x.strip() for x in parts[:3])
+    if not re.fullmatch(r"%\d+", pane_id):
+        return None
+    if dead == "1":
+        return {"pane_id": pane_id, "dead": True, "pane_pid": int(pid) if pid.isdigit() else 0}
+    if dead != "0" or not pid.isdigit() or int(pid) <= 0:
+        return None
+    return {"pane_id": pane_id, "dead": False, "pane_pid": int(pid)}
+
+
+def _onboard_capture(pane_id):
+    """用已核对的 pane ID 抓屏，避免窗口名被重用后看到/按到别的窗格。失败返回 None。"""
+    try:
+        r = tmux("capture-pane", "-p", "-J", "-t", pane_id, "-S", "-0")
+    except Exception:
+        return None
+    if getattr(r, "returncode", 1) != 0:
+        return None
+    return hubstate.flat_breaks(str(getattr(r, "stdout", "") or "")).rstrip()
+
+
+def onboard_continue(d):
+    """首次使用主题/安全说明屏：用户点按钮后重读屏幕和窗口，确认没变才按一次回车。
+    取得并核对 pane ID（%数字）后，抓屏、核对和发回车都只用这个 pane ID，不按会话名重查。
+    不碰信任目录、不写 ~/.claude.json，也不替用户选任何更宽的授权。"""
+    name = str(d.get("name") or "")
+    kind = str(d.get("kind") or "").strip()
+    project = d.get("project")
+    if kind not in ("theme", "security_notes"):
+        return hubstate.Msg(_t("这个画面不能用继续按钮，请按页面提示操作"), "onboard_bad_kind")
+    if not valid_name(name) or not known_agent(name):
+        return _t("出错：没有会话 {}", name)
+    if MULTI and project not in (None, "") and str(project) != str(_project() or ""):
+        return _t("出错：{}", _t("项目归属不一致"))
+    reg = load(_home() / "agents.json", {"agents": {}})
+    a = (reg.get("agents") or {}).get(name) or {}
+    agent_kind = str(a.get("kind") or "")
+    if agent_kind.lower() not in ("claude", "ollama"):
+        return hubstate.Msg(_t("这个会话没有首次使用设置需要继续"), "onboard_bad_kind")
+    with _session_locked(name):
+        info1 = _onboard_pane_info(f"{_session()}:{name}")
+        if not info1 or info1.get("dead"):
+            return hubstate.Msg(_t("会话窗口不存在或已退出，没有按回车"), "onboard_gone")
+        pane_id = info1["pane_id"]
+        if _pane_copy_mode(pane_id):
+            return hubstate.Msg(_copy_mode_msg(), "copy_mode")
+        before = _onboard_capture(pane_id)
+        if before is None:
+            return hubstate.Msg(_t("会话窗口不存在或已退出，没有按回车"), "onboard_gone")
+        if hubstate.onboard_screen(before, agent_kind) != kind:
+            return hubstate.Msg(_t("画面已经变了，没有按回车，请重新查看"), "onboard_gone")
+        before_sig = _screen_sig(before)
+        info2 = _onboard_pane_info(pane_id)
+        pid1, pid2 = info1.get("pane_pid", 0), (info2 or {}).get("pane_pid", 0)
+        if (not info2 or info2.get("dead") or info2.get("pane_id") != pane_id
+                or (pid1 and pid2 and pid1 != pid2)):
+            return hubstate.Msg(_t("会话窗口刚才变了，没有按回车，请重新查看"), "onboard_gone")
+        after = _onboard_capture(pane_id)
+        if (after is None or hubstate.onboard_screen(after, agent_kind) != kind
+                or _screen_sig(after) != before_sig):
+            return hubstate.Msg(_t("画面刚才变了，没有按回车，请重新查看"), "onboard_gone")
+        r = tmux("send-keys", "-t", pane_id, "Enter")
+        if getattr(r, "returncode", 1) != 0:
+            return hubstate.Msg(_t("按回车失败，请在终端里按回车"), "onboard_failed")
+        return hubstate.Msg(_t("已继续"), "onboard_continued")
+
+
 def _action_unlocked(d):
     invalidate_pending_cache()
     act, n = d.get("act"), d.get("name", "")
     agent_acts = {"send", "key", "approve", "deny", "boss", "stop", "role",
-                  "ignore_switch", "model_switch", "model", "quota-auto-resume"}
+                  "ignore_switch", "model_switch", "model", "quota-auto-resume", "onboard_continue"}
     if ((act in agent_acts or (act == "up" and n)) and not known_agent(n)):
         return _t("没有会话 {}（可能已改名/删除）", n)
     if act == "send":
@@ -5157,6 +5618,8 @@ def _action_unlocked(d):
         if key_name not in KEYS:
             return hubstate.Msg(_t("按键没发出去"), "bad_key")
         with _session_locked(n):
+            if _pane_copy_mode(f"{_session()}:{n}"):
+                return hubstate.Msg(_copy_mode_msg(), "copy_mode")
             # 键盘自动转发来的带菜单指纹：按之前重看屏幕，菜单关了或换了就不按（按键栏的按钮不带，照旧直接按）
             # 1/2/4 是确认框快捷选项：必须带有效 ask_sig，并在锁内重抓屏幕核验仍是同一个确认框才按
             ask_sig = str(d.get("ask_sig") or "")
@@ -5193,8 +5656,14 @@ def _action_unlocked(d):
         with _session_locked(n):
             if agent_exited(n):
                 return _t("会话 {} 已退出，屏幕上的确认框是残留，没有代为拒绝。", n)
-            ask_sig = str(d.get("ask_sig") or "")
+            if _pane_copy_mode(f"{_session()}:{n}"):
+                return hubstate.Msg(_copy_mode_msg(), "copy_mode")
             visible = screen(n, 0, fresh=True)
+            reg = load(_home() / "agents.json", {"agents": {}})
+            agent_kind = ((reg.get("agents") or {}).get(n) or {}).get("kind")
+            if hubstate.onboard_screen(visible, agent_kind):
+                return hubstate.Msg(_t("首次使用设置画面，不代为确认，请在面板上点“继续”"), "onboard_bad_kind")
+            ask_sig = str(d.get("ask_sig") or "")
             active = (hubstate.has_active_dialog(visible) or hubstate.question_dialog(visible)
                       or hubstate.unread_dialog(visible))
             cur_sig = hubstate.dialog_id(hubstate.dialog_text(visible)) if active and not hubstate.key_menu(visible) else ""
@@ -5203,6 +5672,8 @@ def _action_unlocked(d):
             tmux("send-keys", "-t", f"{_session()}:{n}", "Escape")
         return hubstate.Msg(_t("已拒绝"), "denied")
     if act == "up":
+        if not _tmux_available():
+            return _t("找不到 tmux，无法启动会话。请安装 tmux（macOS 可运行 brew install tmux），或重新安装 THub 使用内置 tmux。")
         # 单个会话“恢复”是用户显式启用；全部恢复不带 --force，不会拉起手动停用会话
         return sh(HUB, "up", *([n, "--force"] if n else ["--manual"]), timeout=60, panel=True)
     if act == "ensure-deliverd":
@@ -5281,6 +5752,10 @@ def _action_unlocked(d):
         return sh(HUB, "provider", "test", d["id"], timeout=40)
     if act == "login":
         return sh(HUB, "login", str(d.get("id", "")), timeout=20)
+    if act == "login_input":
+        return login_input(d)
+    if act == "onboard_continue":
+        return onboard_continue(d)
     if act == "role":
         return sh(HUB, "role", n, *([str(d.get("role", ""))] if d.get("role") else []))
     if act == "connect_helper":
@@ -5435,22 +5910,21 @@ def _action_unlocked(d):
         try:
             fcntl.flock(lf, fcntl.LOCK_EX)
             ledger = _pc_ledger_load()
-            closed = ledger.get("closed_failures") if isinstance(ledger.get("closed_failures"), list) else []
-            closed = [x for x in closed if isinstance(x, dict)]
             proj = str(d.get("project") if d.get("project") is not None else (_project() or ""))
             key = str(d.get("key") or "")
-            if not any(str(x.get("project") or "") == proj and str(x.get("id") or "") == eid for x in closed):
-                closed.append({
-                    "project": proj, "id": eid, "dedupe_key": key,
-                    "category": "failed", "failure_kind": str(d.get("failure_kind") or ""),
-                    "reason": _pc_sanitize_text(d.get("reason") or "", 240),
-                    "summary": _pc_sanitize_text(d.get("summary") or "", 160),
-                    "title": str(d.get("title") or d.get("name") or ""),
-                    "first_seen": d.get("first_seen"),
-                    "closed_at": time.time(), "closed_iso": _pc_iso(time.time()),
-                    "resolution": "closed",
-                })
-            ledger["closed_failures"] = closed[-200:]
+            now = time.time()
+            rec = {
+                "project": proj, "id": eid, "dedupe_key": key,
+                "category": "failed", "failure_kind": str(d.get("failure_kind") or ""),
+                "reason": _pc_sanitize_text(d.get("reason") or "", 240),
+                "summary": _pc_sanitize_text(d.get("summary") or "", 160),
+                "title": str(d.get("title") or d.get("name") or ""),
+                "first_seen": d.get("first_seen"),
+                "closed_at": now, "closed_iso": _pc_iso(now),
+                "resolution": "closed",
+            }
+            _pc_register_closed_failure(ledger, rec)
+            ledger["closed_failures"] = _pc_trim_closed_failures(ledger.get("closed_failures") or [])
             _pc_save_ledger(ledger)
         finally:
             try:
@@ -5458,6 +5932,83 @@ def _action_unlocked(d):
             finally:
                 lf.close()
         return _t("已结案")
+    if act == "pending_failure_close_batch":
+        items = d.get("items") if isinstance(d, dict) else None
+        if not isinstance(items, list):
+            return _t("出错：{}", _t("编号格式不对"))
+        if len(items) > 500:
+            return _t("出错：{}", _t("一次最多结案 {} 条", 500))
+        pairs = []
+        for it in items:
+            if not isinstance(it, dict):
+                return _t("出错：{}", _t("编号格式不对"))
+            proj, eid = it.get("project"), it.get("id")
+            if not isinstance(proj, str) or not isinstance(eid, str):
+                return _t("出错：{}", _t("编号格式不对"))
+            proj, eid = proj.strip(), eid.strip()
+            if (not eid or (proj and not valid_name(proj)) or (not proj and MULTI)
+                    or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", eid)):
+                return _t("出错：{}", _t("编号格式不对"))
+            pairs.append((proj, eid))
+        if not pairs:
+            return _t("已结案 {} 条，跳过 {} 条", 0, 0)
+        p = _pc_ledger_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        lf = open(p.parent / ".pending_center.lock", "w")
+        closed_n = skipped_n = 0
+        try:
+            fcntl.flock(lf, fcntl.LOCK_EX)
+            ledger = _pc_ledger_load()
+            closed = ledger.get("closed_failures") if isinstance(ledger.get("closed_failures"), list) else []
+            closed = [dict(x) for x in closed if isinstance(x, dict)]
+            active = _pc_delivery_failed_index()
+            closed_ids = {(str(x.get("project") or ""), str(x.get("id") or "")) for x in closed}
+            closed_keys = {(str(x.get("project") or ""), str(x.get("dedupe_key") or ""))
+                           for x in closed if x.get("dedupe_key")}
+            closed_mids = set()
+            for x in closed:
+                p0 = str(x.get("project") or "")
+                dk = str(x.get("dedupe_key") or "")
+                if dk.startswith(f"failed|{p0}|delivery|"):
+                    closed_mids.add((p0, dk.split("|", 3)[3]))
+            now = time.time()
+            added_any = False
+            for proj, eid in pairs:
+                rec = active.get((proj, eid))
+                if not rec:
+                    skipped_n += 1
+                    continue
+                mid, key = rec["message_id"], rec["dedupe_key"]
+                if ((proj, eid) in closed_ids or (proj, key) in closed_keys
+                        or (proj, key) in closed_ids or (proj, mid) in closed_ids
+                        or (proj, mid) in closed_mids):
+                    skipped_n += 1
+                    continue
+                newrec = {
+                    "project": proj, "id": eid, "dedupe_key": key,
+                    "category": "failed", "failure_kind": "delivery",
+                    "reason": rec["reason"], "summary": rec["summary"], "title": rec["title"],
+                    "first_seen": rec["first_seen"],
+                    "closed_at": now, "closed_iso": _pc_iso(now),
+                    "resolution": "closed",
+                }
+                if _pc_register_closed_failure(ledger, newrec):
+                    closed_n += 1
+                    added_any = True
+                    closed_ids.add((proj, eid))
+                    closed_keys.add((proj, key))
+                    closed_mids.add((proj, mid))
+                else:
+                    skipped_n += 1
+            if added_any:
+                ledger["closed_failures"] = _pc_trim_closed_failures(ledger.get("closed_failures") or [])
+                _pc_save_ledger(ledger)
+        finally:
+            try:
+                fcntl.flock(lf, fcntl.LOCK_UN)
+            finally:
+                lf.close()
+        return _t("已结案 {} 条，跳过 {} 条", closed_n, skipped_n)
     if act in ("assign", "done", "block", "note"):
         if act == "assign" and not known_agent(d.get("to")):
             return _t("没有会话 {}（可能已改名/删除）", d.get('to'))
@@ -6770,6 +7321,156 @@ def session_delete(d):
     return "\n".join(parts) or _t("已删除会话 {}", name)
 
 
+LOGIN_INPUT_IDS = ("claude", "ollama", "agy")
+LOGIN_INPUT_MAX = 2048
+LOGIN_PROGRAMS = {"claude": ("claude", "node"), "ollama": ("ollama",), "agy": ("agy",)}
+
+
+def _login_pane_info(pid):
+    """一次性取得 _login-<id> 的 pane ID 和状态；之后检查/发送都只用这个 pane ID。"""
+    target = f"{_session()}:_login-{pid}"
+    r = tmux("display-message", "-p", "-t", target, "#{pane_id}\t#{pane_dead}\t#{pane_pid}")
+    if getattr(r, "returncode", 1) != 0:
+        return None
+    parts = str(getattr(r, "stdout", "") or "").strip("\r\n").split("\t")
+    if len(parts) < 2:
+        return None
+    pane_id, dead = parts[0].strip(), parts[1].strip()
+    pane_pid_s = parts[2].strip() if len(parts) >= 3 else ""
+    if not re.fullmatch(r"%\d+", pane_id):
+        return None
+    if dead == "1":
+        return {"pane_id": pane_id, "dead": True, "pane_pid": int(pane_pid_s) if pane_pid_s.isdigit() else 0}
+    if not pane_pid_s.isdigit():
+        return None
+    return {"pane_id": pane_id, "dead": False, "pane_pid": int(pane_pid_s)}
+
+
+LOGIN_SHELLS = ("sh", "bash", "zsh", "dash", "ksh", "csh", "tcsh", "fish", "ash")
+
+
+def _tokens_look_like_claude_cli(tokens):
+    for tok in tokens:
+        low = str(tok).lower()
+        base = os.path.basename(low)
+        if "claude" in base or "claude-code" in low or "@anthropic-ai/claude-code" in low:
+            return True
+    return False
+
+
+def _login_process_matches(cmdline, allowed, pid=None):
+    """进程本身是登录程序，或是 shell 启动的登录脚本（如 /bin/sh /path/claude auth login）。
+    node 必须确实在跑 Claude CLI（命令行带 claude/claude-code），普通 node 进程不算。"""
+    tokens = str(cmdline or "").split()
+    if not tokens:
+        return False
+
+    def matches(name, rest):
+        if name not in allowed:
+            return False
+        if name == "node":
+            return pid == "claude" and _tokens_look_like_claude_cli(rest)
+        return True
+
+    first = os.path.basename(tokens[0]).lower()
+    if first == "env" and len(tokens) >= 2:
+        return _login_process_matches(" ".join(tokens[1:]), allowed, pid)
+    if matches(first, tokens[1:]):
+        return True
+    if first in LOGIN_SHELLS and len(tokens) >= 2 and not tokens[1].startswith("-"):
+        second = os.path.basename(tokens[1]).lower()
+        if second == "env" and len(tokens) >= 3:
+            return _login_process_matches(" ".join(tokens[2:]), allowed, pid)
+        if matches(second, tokens[2:]):
+            return True
+    return False
+
+
+def _login_process_tree(root_pid):
+    """返回 pane_pid 及其全部后代进程的命令行；拿不到进程表时返回空（fail-closed）。"""
+    try:
+        r = subprocess.run(["ps", "-ww", "-A", "-o", "pid=,ppid=,command="],
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if getattr(r, "returncode", 1) != 0:
+        return []
+    children = {}
+    cmds = {}
+    for line in str(getattr(r, "stdout", "") or "").splitlines():
+        parts = line.strip().split(None, 2)
+        if len(parts) < 3 or not parts[0].isdigit() or not parts[1].isdigit():
+            continue
+        pid_n, ppid_n = int(parts[0]), int(parts[1])
+        cmds[pid_n] = parts[2]
+        children.setdefault(ppid_n, []).append(pid_n)
+    out = []
+    stack = [root_pid]
+    seen = set()
+    while stack:
+        cur = stack.pop()
+        if cur in seen:
+            continue
+        seen.add(cur)
+        if cur in cmds:
+            out.append(cmds[cur])
+        stack.extend(children.get(cur, ()))
+    return out
+
+
+def _login_program_running(pid, pane_pid=None):
+    """窗口已死就拒绝；否则从 pane_pid 往下找，确有对应登录程序在运行才放行。
+    登录命外面可能包着 shell -c，所以不能只看 pane_current_command。"""
+    if pane_pid is None:
+        info = _login_pane_info(pid)
+        if not info or info["dead"]:
+            return False
+        pane_pid = info["pane_pid"]
+    allowed = LOGIN_PROGRAMS.get(pid, ())
+    for cmdline in _login_process_tree(pane_pid):
+        if _login_process_matches(cmdline, allowed, pid):
+            return True
+    return False
+
+
+def login_input(d):
+    """把用户粘贴的登录授权码送进对应的 _login-<id> 窗口并回车。
+    只认 claude/ollama/agy 三个固定窗口；授权码只走 tmux 标准输入，不进命令行/日志/错误信息。"""
+    pid = d.get("id") if isinstance(d, dict) else None
+    if pid not in LOGIN_INPUT_IDS:
+        return _t("出错：只能向 claude、ollama 或 agy 的登录窗口发送授权码")
+    text = d.get("text") if isinstance(d, dict) else None
+    if not isinstance(text, str) or not text:
+        return _t("出错：请粘贴登录授权码")
+    if len(text) > LOGIN_INPUT_MAX:
+        return _t("出错：授权码太长（最多 {} 个字符）", LOGIN_INPUT_MAX)
+    if "\n" in text or "\r" in text or not all(ch.isprintable() for ch in text):
+        return _t("出错：授权码只能包含单行可打印字符")
+    info = _login_pane_info(pid)
+    if info is None:
+        return _t("出错：登录窗口不存在或已关闭，请先点“登录”")
+    if info["dead"] or not _login_program_running(pid, info["pane_pid"]):
+        return _t("出错：登录程序已结束或窗口已变成普通终端，请重新点“登录”")
+    # 验证和发送始终用同一个 pane ID，避免窗口名被替换/重用后送到别的进程
+    target = info["pane_id"]
+    if _pane_copy_mode(target):
+        return _t("出错：{}", _copy_mode_msg())
+    buf = f"thub-login-{pid}-{secrets.token_hex(8)}"
+    try:
+        r = tmux("load-buffer", "-b", buf, "-", inp=text)
+        if getattr(r, "returncode", 1) != 0:
+            return _t("出错：发送授权码失败，请重试")
+        r = tmux("paste-buffer", "-b", buf, "-t", target)
+        if getattr(r, "returncode", 1) != 0:
+            return _t("出错：发送授权码到登录窗口失败，请重试")
+    finally:
+        tmux("delete-buffer", "-b", buf)
+    r = tmux("send-keys", "-t", target, "Enter")
+    if getattr(r, "returncode", 1) != 0:
+        return _t("出错：提交授权码失败，请重试")
+    return _t("已提交授权码")
+
+
 def action(d):
     act = d.get("act") if isinstance(d, dict) else None
     try:
@@ -6937,6 +7638,16 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/pty":
             self._handle_pty_ws(q)
             return
+        if u.path == "/api/handshake":
+            nonce = (q.get("nonce") or [""])[0]
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", nonce):
+                self.send_error(400); return
+            tok = token()
+            if not tok:
+                self.send_error(503); return
+            mac = hmac.new(tok.encode("utf-8"), nonce.encode("utf-8"), hashlib.sha256).hexdigest()
+            self.reply_json({"hmac": mac, "version": app_version()})
+            return
         if not token_ok(self.headers.get("X-UI-Token")):
             self.send_error(403); return
         if u.path in ("/api/engines/status", "/api/task_deps", "/api/task_ci", "/api/timeline",
@@ -7033,6 +7744,7 @@ class H(BaseHTTPRequestHandler):
                     cfg = hubconfig.load()
                     self.reply(_dumps({"config": cfg, "version": app_version(),
                                            "backup_ok": not bool(backup_failure()),
+                                           "backup_git_missing": not _git_cli_available(),
                                            "backup_dir": cfg.get("backup_dir") or "",
                                            "browsers": hubplat.installed_browsers(),
                                            "supported_browsers": list(hubplat.SUPPORTED_BROWSERS)}))
@@ -7230,7 +7942,7 @@ class H(BaseHTTPRequestHandler):
                                              "review_comment_create", "review_comments_add",
                                              "add_review_comment", "review_comment_delete",
                                              "review_comments_delete", "delete_review_comment",
-                                             "timeline_read", "task_add", "task_update")
+                                             "timeline_read", "task_add", "task_update", "pending_failure_close_batch")
                           and msg.startswith("出错："))
                          or (d.get("act") in ("config_set", "chief_hint_dismiss")
                              and (msg.startswith("出错：") or "保存设置失败" in msg)))):
@@ -7253,6 +7965,14 @@ class H(BaseHTTPRequestHandler):
         if length < 0:
             self.reply_json({"error": _t("请求格式不对")}, 400); return
         if length > MAX_TICKET_BODY:
+            # 先把请求体读掉再回 413，否则客户端还在写时服务器关闭连接会收到 RST
+            try:
+                if length <= 1024 * 1024:
+                    self.rfile.read(length)
+                else:
+                    self.close_connection = True
+            except OSError:
+                pass
             self.reply_json({"error": _t("请求格式不对")}, 413); return
         try:
             raw = self.rfile.read(length) if length > 0 else b"{}"

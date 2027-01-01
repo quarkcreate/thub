@@ -56,7 +56,7 @@ class SplitModuleTest(unittest.TestCase):
                     "splitTermWrap", "splitTermHost", "splitTermNotice", "splitTermTakeover",
                     "splitBtn", "centerBody", "mainPane"):
             self.assertRegex(HTML, r'\bid="' + id_ + r'"', id_)
-        self.assertIn('<textarea id="splitInput" rows="1" placeholder="发送" aria-label="发送" autocomplete="off"></textarea>', HTML)
+        self.assertIn('<textarea id="splitInput" rows="1" placeholder="发送" aria-label="发送" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>', HTML)
         for ev in ("onclick=\"setSplitMode('text')\"", "onclick=\"setSplitMode('term')\"",
                    'onclick="toggleSplitPane(false)"', 'onclick="sendSplit()"',
                    'onclick="toggleSplitPane()"', 'onclick="sptyTakeoverClick()"'):

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """v2.12.0 可信项目动态时间线（独立、仅标准库）。
 
 追加写 `state/timeline.jsonl`：每条事件一行 JSON，写入用同目录锁文件 flock 串行，

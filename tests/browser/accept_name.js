@@ -168,7 +168,7 @@ async function main() {
     await evalJs(`location.hash = "#/p/p1"`);
     await waitJs(`document.querySelectorAll('#sbProjects [data-agent]').length === 1`, "进入 p1");
     await evalJs(`document.querySelector('button[onclick="openAgent()"]').click()`);
-    await waitJs(`document.getElementById("dAgent").open && document.querySelectorAll("#aProvider option").length === 2`, "新建会话弹窗");
+    await waitJs(`document.getElementById("dAgent").open && document.querySelectorAll("#aProvider option").length === 3 && !!document.querySelector('#aProvider option[value="shell"]')`, "新建会话弹窗");
     check(await evalJs(`!!document.getElementById("aName") && !!document.getElementById("aNameErr")`),
       "新建会话弹窗有名字框和红字错误位");
 

@@ -25,7 +25,8 @@ class TestV183Workdir(unittest.TestCase):
         self.assertIn("const firstCwd = S.agents.find(a => a && a.cwd);", self.html)
 
     def test_legacy_chat_view_button_hidden(self):
-        self.assertIn('<button onclick="setView(\'chat\')" style="display:none">对话</button>', self.html)
+        self.assertIn('<button data-view="chat" aria-pressed="false" onclick="setView(\'chat\')" style="display:none">对话</button>', self.html)
+        self.assertIn('<button data-view="chat" aria-pressed="false" onclick="setHqView(\'chat\')" style="display:none">对话</button>', self.html)
 
     def test_inline_js_syntax(self):
         scripts = []

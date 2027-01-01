@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """B1 任务工作区隔离核心模块（独立、仅标准库）。
 
 支持三种模式：
@@ -23,6 +22,7 @@ import secrets
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
@@ -42,6 +42,45 @@ class WorkspaceError(RuntimeError):
 
 def _err(msg):
     return WorkspaceError(str(msg))
+
+
+def _git_missing_text():
+    if sys.platform == "darwin":
+        return "需要先安装 git（macOS 可运行 xcode-select --install，或 brew install git）"
+    return "需要先安装 git（请用系统包管理器安装 git）"
+
+
+def _git_bin():
+    """解析可用的 git：macOS 没装命令行工具时 /usr/bin/git 是占位程序，绝不去调用它。"""
+    candidates = []
+    try:
+        found = shutil.which("git")
+        if found:
+            candidates.append(found)
+    except OSError:
+        pass
+    if sys.platform == "darwin":
+        candidates += ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/opt/local/bin/git"]
+    candidates += ["/usr/bin/git", "/bin/git", "/usr/local/bin/git"]
+    seen = set()
+    for p in candidates:
+        if p in seen:
+            continue
+        seen.add(p)
+        try:
+            if not os.path.isfile(p) or not os.access(p, os.X_OK):
+                continue
+            if os.path.realpath(p) == "/usr/bin/git" and sys.platform == "darwin":
+                try:
+                    r = subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True, timeout=5)
+                except Exception:
+                    r = None
+                if r is None or r.returncode != 0:
+                    continue
+        except OSError:
+            continue
+        return p
+    raise _err(_git_missing_text())
 
 
 def _now():
@@ -78,7 +117,7 @@ def _git_env(extra=None):
 
 def _git(repo, *args, input_text=None, check=False):
     cmd = [
-        "git", "-C", str(repo),
+        _git_bin(), "-C", str(repo),
         "-c", "core.fsmonitor=", "-c", "diff.external=",
         "-c", "user.name=Thub", "-c", "user.email=thub@local",
         *args,
@@ -96,7 +135,7 @@ def _git(repo, *args, input_text=None, check=False):
 
 def _git_bytes(repo, *args):
     cmd = [
-        "git", "-C", str(repo),
+        _git_bin(), "-C", str(repo),
         "-c", "core.fsmonitor=", "-c", "diff.external=",
         *args,
     ]
@@ -109,7 +148,10 @@ def _git_bytes(repo, *args):
 def _is_git_repo(path):
     if not path or not os.path.isdir(str(path)):
         return False
-    p = _git(path, "rev-parse", "--is-inside-work-tree")
+    try:
+        p = _git(path, "rev-parse", "--is-inside-work-tree")
+    except WorkspaceError:
+        return False
     return p.returncode == 0 and p.stdout.strip() == "true"
 
 
@@ -1031,7 +1073,7 @@ def _apply_patch(dest, diff_text):
         return
     _validate_patch_paths(diff_text)
     try:
-        p = subprocess.run(["git", "apply", "--whitespace=nowarn", "-"],
+        p = subprocess.run([_git_bin(), "apply", "--whitespace=nowarn", "-"],
                            cwd=str(dest), input=diff_text, capture_output=True, text=True,
                            timeout=60, env=_git_env())
     except (OSError, subprocess.TimeoutExpired) as e:

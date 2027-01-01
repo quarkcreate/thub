@@ -250,15 +250,42 @@ async function main() {
         pv: (typeof P !== "undefined" && P) ? P.map(p => [p.id, p.has_key, p.needs_key]) : null})`); } catch (e) {}
       throw new Error("等待超时：" + desc + " [" + JSON.stringify({page: dbg, nodeQ: MOCK.q, nodeKeyed: MOCK.keyed, nodeProj: MOCK.projects.map(p => p.name)}) + "]");
     };
+    const shot = async name => {
+      const r = await cmd("Page.captureScreenshot", {format: "png"});
+      const data = r.result && r.result.data;
+      if (!data) throw new Error("截图失败：" + JSON.stringify(r));
+      const dir = path.join(SAFE_BASE, "glm-r12-screenshots");
+      fs.mkdirSync(dir, {recursive: true});
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, Buffer.from(data, "base64"));
+      console.log("SHOT  " + file);
+      return file;
+    };
     let navN = 0;
     const nav = async () => {
       await cmd("Page.navigate", {url: BASE + "/?r=" + (++navN) + "#token=testtoken"});  // 每次换新 query，保证真正重新加载
     };
 
-    // ===== A. 全新安装（只有 hq）：自动弹向导；向导只建一个项目+总管 =====
+    // ===== A. 全新安装（只有 hq）：空首页 → 建项目 → 自动进入项目页，总管已选中、光标在输入框 =====
     await nav();
+    await waitJs(`document.getElementById("dWizard") && document.getElementById("dWizard").open`, "全新安装自动弹向导");
+    await evalJs(`document.getElementById("dWizard").close(); true`);
+    await waitJs(`document.body.classList.contains("no-projects") &&
+      getComputedStyle(document.getElementById("homeEmpty")).display === "flex"`, "空首页引导真的显示");
+    const a0 = await evalJs(`(() => ({
+      homeEmpty: getComputedStyle(document.getElementById("homeEmpty")).display,
+      homeScroll: getComputedStyle(document.getElementById("homeScroll")).display,
+      text: document.getElementById("homeEmpty").innerText,
+      btn: document.querySelector("#homeEmpty button.primary").textContent.trim(),
+      wizOpen: document.getElementById("dWizard").open
+    }))()`);
+    await shot("01-empty-home.png");
+    check(a0.homeEmpty === "flex" && a0.homeScroll === "none" && !a0.wizOpen &&
+      a0.text.includes("还没有项目：先创建一个项目，再把要做的事告诉项目总管。") && a0.btn === "创建第一个项目",
+      "空首页：没有项目时中间显示说明和主按钮“创建第一个项目”（computedStyle 实际可见），不再同时露出聊天区", JSON.stringify(a0));
+    await evalJs(`document.querySelector("#homeEmpty button.primary").click(); true`);
     await waitJs(`document.getElementById("dWizard") && document.getElementById("dWizard").open &&
-      (document.getElementById("wizProv").value || document.getElementById("wizProvWrap").style.display === "none")`, "全新安装自动弹向导");
+      document.getElementById("wizProv").options.length > 0`, "空首页按钮打开向导");
     const a1 = await evalJs(`({
       open: document.getElementById("dWizard").open,
       fields: ["wizName", "wizWorkdir", "wizProv", "wizModelSel"].every(id => !!document.getElementById(id)),
@@ -267,13 +294,21 @@ async function main() {
       text: document.getElementById("dWizard").innerText,
       provOpts: [...document.getElementById("wizProv").options].map(o => o.value),
       workdirInit: document.getElementById("wizWorkdir").value,
+      nameInit: document.getElementById("wizName").value,
+      quickText: document.getElementById("wizQuickBtn").textContent.trim(),
+      quickPrimary: document.getElementById("wizQuickBtn").classList.contains("primary"),
       labels: [...document.querySelectorAll("#dWizard label")].map(l => l.textContent.trim()),
     })`);
     check(a1.open && a1.fields && a1.noTeam && a1.projectTeamKept &&
-      a1.text.includes("大总管 = 替你盯所有项目的助理") && !a1.text.includes("团队模板") && !a1.text.includes("环境检查") &&
-      a1.provOpts.join(",") === "claude,codex" && a1.workdirInit === "~/hub-projects/" &&
-      a1.labels.join("|") === "项目名（英文/拼音，不要空格）|工作目录（项目文件放这里；不存在会自动创建）|总管模型厂商|模型",
-      "全新安装（除 hq 外没有项目）自动弹向导；只填项目名/工作目录/厂商/模型，没有团队模板和环境检查；厂商只列能用的（claude/codex，不列没配 Key 的 deepseek 和没登录的 agy）",
+      a1.text.includes("起个名字、选个模型，就能开始。你把要做的事告诉项目总管，它来拆分和安排。") &&
+      !a1.text.includes("大总管 = 替你盯所有项目的助理") && !a1.text.includes("团队模板") && !a1.text.includes("环境检查") &&
+      a1.provOpts.join(",") === "claude,codex" && a1.nameInit === "我的项目" &&
+      /^~\/hub-projects\/[A-Za-z0-9_.-]+$/.test(a1.workdirInit) &&
+      a1.quickText === "接入其他模型" && !a1.quickPrimary &&
+      a1.labels.includes("项目名（中文、英文或空格都可以）") &&
+      a1.labels.includes("显示名（中文/任意语言，可留空）") &&
+      a1.labels.includes("工作目录（项目文件放这里；不存在会自动创建）"),
+      "向导只留必要字段：默认项目名“我的项目”、默认目录用安全内部 ID；显示名收进更多选项；有可用厂商时仍保留次要入口“接入其他模型”；厂商只列能用的",
       JSON.stringify(a1));
 
     const a2 = await evalJs(`(async () => {
@@ -311,16 +346,18 @@ async function main() {
 
     const beforeA3 = MOCK.acts.length;
     await evalJs(`(async () => { await startWizard(); return true; })()`);
-    await waitJs(`!document.getElementById("dWizard").open && HOME_VIEW && document.getElementById("chiefTo") && document.getElementById("chiefTo").value === "gamma"`, "向导完成后首页发给新项目总管");
+    await waitJs(`!document.getElementById("dWizard").open && !HOME_VIEW && location.hash === "#/p/gamma" &&
+      typeof sel !== "undefined" && sel === "boss" && document.activeElement && document.activeElement.id === "input" &&
+      !!document.querySelector('#tabs .tab.sel[data-name="boss"]')`, "创建后自动进入项目页、选中总管、光标在输入框", 15000);
+    await shot("02-lead-ready.png");
     const a3 = await evalJs(`(async () => {
       const before = (await (await fetch("/api/_acts")).json()).length;
-      const inp = document.getElementById("hqInput"); inp.value = "hello gamma";
-      await hqSend();
+      const inp = document.getElementById("input"); inp.value = "hello gamma";
+      await send();
       const sent = (await (await fetch("/api/_acts")).json()).slice(before);
       return {toast: document.getElementById("toast").textContent, send: sent[sent.length - 1],
-        pausedBar: document.getElementById("chiefPausedBar").style.display,
-        cardHidden: getComputedStyle(document.getElementById("chiefHintCard")).display,
-        stored: localStorage.getItem("hubChiefToProject"),
+        hash: location.hash, homeView: HOME_VIEW, sel: sel, active: document.activeElement ? document.activeElement.id : "",
+        ph: inp.placeholder, tabSel: !!document.querySelector('#tabs .tab.sel[data-name="boss"]'),
         hasProject: !!document.querySelector('#sbProjects [data-project="gamma"]')};
     })()`);
     const actsA3 = MOCK.acts.slice(beforeA3);
@@ -328,12 +365,13 @@ async function main() {
     const upA3 = actsA3.find(a => a.act === "up") || {};
     check(pn.name === "gamma" && pn.workdir === "/Users/me/my dir" && pn.mkdir === true &&
       pn.boss_provider === "claude" && pn.boss_model === "wiz-final" &&
-      !("team" in pn) && !("team_members" in pn) && !("title" in pn) && !("goal" in pn) &&
-      upA3.project === "gamma" &&
-      a3.hasProject && a3.pausedBar !== "none" && a3.stored === "gamma" &&
+      !("team" in pn) && !("team_members" in pn) && pn.title === "gamma" && !("goal" in pn) &&
+      upA3.project === "gamma" && a3.hasProject &&
+      a3.hash === "#/p/gamma" && !a3.homeView && a3.sel === "boss" && a3.active === "input" && a3.tabSel &&
+      a3.ph.includes("帮我做一个记账网页") &&
       a3.send && a3.send.act === "send" && a3.send.project === "gamma" && a3.send.name === "boss" && a3.send.text === "hello gamma" &&
       a3.toast === "已送达",
-      "向导只走 project_new 建一个项目+总管（项目名/工作目录/厂商/模型，不带团队模板），再启动总管；完成后回首页“发给”选中新项目总管，可直接发消息",
+      "向导只走 project_new 建一个项目+总管（项目名/工作目录/厂商/模型，不带团队模板），再启动总管；完成后自动进入项目页，总管已选中、光标在输入框，可直接发消息",
       JSON.stringify({pn, upA3, a3}));
 
     // ===== B. 老用户已有项目（哪怕当前项目没会话）不自动弹向导 =====
@@ -430,9 +468,9 @@ async function main() {
         quickVis: document.getElementById("wizQuickRow").style.display,
         quickBtn: document.getElementById("wizQuickBtn").textContent.trim()};
     })()`);
-    check(d1.open && d1.sent === 0 && d1.err.includes("快速接入") && d1.provWrap === "none" && d1.modelWrap === "none" &&
-      d1.noProv.includes("快速接入") && d1.quickVis !== "none" && d1.quickBtn === "去快速接入",
-      "一个可用厂商都没有时向导不显示空下拉，改为引导去“快速接入”；直接点创建停下并原处说明", JSON.stringify(d1));
+    check(d1.open && d1.sent === 0 && d1.err.includes("接入模型") && d1.provWrap === "none" && d1.modelWrap === "none" &&
+      d1.noProv.includes("接入模型") && d1.quickVis !== "none" && d1.quickBtn === "接入模型",
+      "一个可用厂商都没有时向导不显示空下拉，改为引导点主按钮“接入模型”；直接点创建停下并原处说明", JSON.stringify(d1));
 
     await evalJs(`document.getElementById("wizQuickBtn").click(); true`);
     await waitJs(`document.getElementById("dQuick").open && !!document.querySelector('[data-keyid="deepseek"]')`, "向导打开快速接入");
@@ -462,11 +500,10 @@ async function main() {
       document.querySelector('#qList button[data-id="deepseek"]').click();
       return true;
     })()`);
-    await waitJs(`!document.querySelector('[data-keyid="deepseek"]')`, "快速接入保存成功并刷新列表");
+    await waitJs(`!document.getElementById("dQuick").open && document.getElementById("dWizard") &&
+      document.getElementById("wizProvWrap").style.display !== "none" &&
+      document.getElementById("wizProv").value === "deepseek" && document.getElementById("wizModelSel").options.length > 0`, "接好自动回到向导并选中 deepseek");
     const goodActs = MOCK.acts.slice(beforeQ2).map(a => a.act);
-    await evalJs(`document.getElementById("dQuick").close(); true`);
-    await waitJs(`document.getElementById("dWizard") && document.getElementById("wizProvWrap").style.display !== "none" &&
-      document.getElementById("wizProv").value === "deepseek" && document.getElementById("wizModelSel").options.length > 0`, "接好回来向导继续");
     const d3 = await evalJs(`(() => {
       const ms = document.getElementById("wizModelSel");
       return {open: document.getElementById("dWizard").open, name: document.getElementById("wizName").value,
@@ -474,13 +511,15 @@ async function main() {
         provOpts: [...document.getElementById("wizProv").options].map(o => o.value),
         models: [...ms.options].map(o => o.value), modelVal: ms.value,
         noProvVis: document.getElementById("wizNoProv").style.display,
-        quickVis: document.getElementById("wizQuickRow").style.display};
+        quickVis: document.getElementById("wizQuickRow").style.display,
+        quickText: document.getElementById("wizQuickBtn").textContent.trim(),
+        quickPrimary: document.getElementById("wizQuickBtn").classList.contains("primary")};
     })()`);
     check(goodActs.join(",") === "setkey,ptest" && d3.open && d3.name === "qproj" && d3.wd === "~/my/qproj" &&
       d3.prov === "deepseek" && d3.provOpts.join(",") === "deepseek" &&
       d3.models.includes("deepseek-chat") && d3.models.includes("deepseek-reasoner") && d3.modelVal === "" &&
-      d3.noProvVis === "none" && d3.quickVis === "none",
-      "快速接入接好后回到向导：厂商下拉出现并选中刚接好的 deepseek，模型列表可用；已填的项目名和工作目录原样保留",
+      d3.noProvVis === "none" && d3.quickVis === "block" && d3.quickText === "接入其他模型" && !d3.quickPrimary,
+      "快速接入接好后自动回到向导：选中刚接好的 deepseek，模型列表可用；次要入口变成“接入其他模型”；已填的项目名和工作目录原样保留",
       JSON.stringify({goodActs, d3}));
 
     const beforeD4 = MOCK.acts.length;
@@ -488,8 +527,8 @@ async function main() {
       const ms = document.getElementById("wizModelSel"); ms.value = "deepseek-reasoner"; ms.dispatchEvent(new Event("change"));
       await startWizard(); return true;
     })()`);
-    await waitJs(`!document.getElementById("dWizard").open && HOME_VIEW && document.getElementById("chiefTo").value === "qproj" &&
-      !!document.querySelector('#sbProjects [data-project="qproj"]')`, "向导用快速接入的厂商建项目成功");
+    await waitJs(`!document.getElementById("dWizard").open && !HOME_VIEW && location.hash === "#/p/qproj" && sel === "boss" &&
+      !!document.querySelector('#sbProjects [data-project="qproj"]')`, "向导用快速接入的厂商建项目成功并进入项目页");
     const pnD = MOCK.acts.slice(beforeD4).find(a => a.act === "project_new") || {};
     check(pnD.name === "qproj" && pnD.workdir === "~/my/qproj" && pnD.mkdir === true &&
       pnD.boss_provider === "deepseek" && pnD.boss_model === "deepseek-reasoner",
@@ -505,8 +544,8 @@ async function main() {
       document.getElementById("dWizard").close();
       return out;
     })()`);
-    check(d5.name === "" && d5.wd === "~/hub-projects/" && d5.prov === "deepseek" && d5.modelVal === "" && d5.err === "",
-      "向导关掉重开不串旧内容：项目名清空、工作目录回到默认、模型回到默认、错误清空", JSON.stringify(d5));
+    check(d5.name === "我的项目" && /^~\/hub-projects\/[A-Za-z0-9_.-]+$/.test(d5.wd) && d5.prov === "deepseek" && d5.modelVal === "" && d5.err === "",
+      "向导关掉重开不串旧内容：项目名回到默认“我的项目”、工作目录回到默认、模型回到默认、错误清空", JSON.stringify(d5));
 
     // ===== E. C3：新建会话选到没配 Key 的厂商 → 说明+去快速接入；回来名字/目录/模型都在；关弹窗重开不串旧内容 =====
     MOCK.projects = [hqRow(), projRow("qproj"), projRow("p1")];

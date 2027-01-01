@@ -197,12 +197,21 @@ class Upgrade(unittest.TestCase):
         got, d = self.load(old, ensure=True)
         self.assertEqual(got, "zh")
         self.assertEqual(json.loads((d / "config.json").read_text())["lang"], "zh")
-        self.assertEqual(self.load({"projects.json": "{}"})[0], "zh")
+        # 没有 config.json 的全新安装即使已有 projects.json 也不写死中文：load 留空跟随系统，ensure 按系统写入
+        self.assertEqual(self.load({"projects.json": "{}"}, "en_US.UTF-8")[0], "")
+        self.assertEqual(self.load({"projects.json": "{}"}, "zh_CN.UTF-8")[0], "")
+        got_en, d_en = self.load({"projects.json": "{}"}, "en_US.UTF-8", ensure=True)
+        self.assertEqual(got_en, "en")
+        self.assertEqual(json.loads((d_en / "config.json").read_text())["lang"], "en")
+        got_zh, d_zh = self.load({"projects.json": "{}"}, "zh_CN.UTF-8", ensure=True)
+        self.assertEqual(got_zh, "zh")
+        self.assertEqual(json.loads((d_zh / "config.json").read_text())["lang"], "zh")
 
     def test_new_install_follows_system(self):
         self.assertEqual(self.load({}, ensure=True)[0], "en")
         self.assertEqual(self.load({}, "zh_CN.UTF-8", ensure=True)[0], "zh")
-        self.assertEqual(self.load({}, "fr_FR.UTF-8", ensure=True)[0], "en")
+        self.assertEqual(self.load({}, "xx_YY.UTF-8", ensure=True)[0], "en")
+        self.assertEqual(self.load({}, "fr_FR.UTF-8", ensure=True)[0], "fr")
 
     def test_choice_is_kept(self):
         for v in ("", "zh", "en"):

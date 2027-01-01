@@ -56,6 +56,10 @@
               border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: var(--shadow); }
   .more-menu button { display: block; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; padding: 6px 10px; border-radius: 6px; }
   .more-menu button:hover, .more-menu button:focus-visible { background: var(--surface-hover); border-color: transparent; outline: none; }
+  #topBars { grid-column: 1 / -1; grid-row: 2; }
+  #envBanner { display: none; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 14px;
+               background: color-mix(in srgb, var(--ask) 14%, var(--panel)); border-bottom: 1px solid color-mix(in srgb, var(--ask) 40%, var(--line)); font-size: var(--fs-aux); }
+  #envBanner input { flex: 1 1 240px; min-width: 0; font: 12px/1.4 var(--mono); padding: 3px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
   #deliverdBar { grid-column: 1 / -1; grid-row: 2; background: color-mix(in srgb, var(--ask) 18%, var(--panel));
                  border-bottom: 1px solid color-mix(in srgb, var(--ask) 45%, var(--line)); padding: 6px 16px; }
   #deliverdBar button { background: var(--ask); border-color: var(--ask); color: #fff; font-weight: 600; }
@@ -262,6 +266,8 @@
   .empty .empty-actions { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
   .empty .empty-actions .primary { padding: 7px 18px; }
   .empty .hint { margin-top: 0; max-width: 52ch; }
+  #screen, #hqConv { container-type: size; }
+  @container (max-height: 160px) { .empty { min-height: 0; padding: 4px 10px; flex-direction: row; flex-wrap: wrap; gap: 8px; text-align: left; font-size: var(--fs-aux); } .empty .empty-actions .primary { padding: 3px 12px; } }
   /* 任务板 */
   #tasks { border-right: none; }
   .col h3 { font-size: var(--fs-aux); margin: 10px 12px 4px; color: var(--muted); display: flex; justify-content: space-between; cursor: pointer; }
@@ -329,6 +335,9 @@
   .add { color: var(--idle); } .del { color: var(--quota); }
   .diffrow { font: 12px/1.6 var(--mono); }
   .diffpre { font: 11px/1.4 var(--mono); background: var(--bg); padding: 8px; max-height: 320px; overflow: auto; white-space: pre; }
+  #loginScreen .login-raw { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; }
+  #loginScreen .login-links { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; }
+  #loginScreen .login-link { max-width: 100%; white-space: normal; text-align: left; }
   /* v2.1.0 B2 可视化验收：文件树 + 逐行差异 + 行内批注 */
   .rv-head { font-size: var(--fs-micro); color: var(--muted); margin-bottom: 4px; word-break: break-all; }
   .rv-summary { font-size: var(--fs-aux); margin: 2px 0 6px; }
@@ -399,6 +408,11 @@
   /* 多项目首页 */
   #home { display: none; grid-template-columns: 1fr; min-height: 0; min-width: 0; overflow: hidden; }
   #homeLeft { position: relative; min-height: 0; min-width: 0; overflow: hidden; overscroll-behavior: contain; padding: 16px 20px; display: flex; flex-direction: column; }
+  #homeEmpty { display: none; flex: 1 1 auto; min-height: 0; overflow: auto; width: 100%; }
+  body.no-projects #homeEmpty { display: flex; }
+  body.no-projects #homeScroll, body.no-projects #hqRow, body.no-projects #hqMenuHint, body.no-projects #hqSendErr,
+  body.no-projects #hqImgHint, body.no-projects #hqAttach { display: none !important; }
+  body.no-projects #sbNew, body.no-projects #sbNewAgent { display: none !important; }
     #hqBanner, #pendingBox { flex: none; }  /* 不再各自套滚动框：里面的命令区限高，按钮才总在眼前 */
   #pendingBox .pendcard > pre { max-height: min(22vh, 220px); }
   #hqNewHint, #newHint { display: none; align-self: center; flex: none; margin: 4px 0 0; }
@@ -584,7 +598,7 @@
     #sbHead { padding: 6px; }
   }
   #pendingBox { margin-bottom: 10px; }
-  .pendcard { border: 1px solid var(--card-line); border-radius: var(--radius-card); background: var(--card-bg); box-shadow: var(--card-shadow); padding: 8px 10px; margin: 6px 0; }
+  .pendcard { border: 1px solid var(--card-line); border-radius: var(--radius-card); background: var(--card-bg); box-shadow: var(--card-shadow); padding: 8px 10px; margin: 6px 0; display: flex; flex-direction: column; max-height: calc(58vh - 145px); }
   .pendcard.stale { opacity: .72; }
   .pendcard .prisk { font-size: var(--fs-micro); padding: 0 5px; border-radius: var(--radius-badge); margin-left: 6px; }
   .pendcard .prisk.low { color: var(--idle); border: 1px solid var(--idle); }
@@ -726,6 +740,7 @@
   #pendingFold[open] > summary { background:var(--bg); }
   #homeLeft:not(.chief-off) #userInboxBox[open] { max-height:35vh; }
   #homeLeft:not(.chief-off) #pendingFold[open] { max-height:58vh; }
+  #pendingBox .pendcard>*{flex:none;min-height:0} #pendingBox .pendcard>pre,#pendingBox .pendcard>.askraw{flex:0 1 auto} #pendingBox .pendcard>.askraw{display:flex;flex-direction:column} #pendingBox .pendcard>pre.short{overflow:auto} #pendingBox .pendcard .askrawscreen{flex:0 1 auto;min-height:0;overflow:auto}
   #homeLeft:not(.chief-off) #pendingFold[open] .askrawscreen { max-height:min(19vh,170px); }
   #homeLeft:not(.chief-off) #homeScroll > .fold[open] { flex:0 1 auto; min-height:32px; overflow-y:auto; }
   #homeLeft:not(.chief-off) #hqQueuedBox { flex-shrink:1; min-height:30px; }
@@ -1002,12 +1017,16 @@
       <button role="menuitem" onclick="moreMenuAct('quick')">快速接入</button>
       <button role="menuitem" onclick="moreMenuAct('settings')">设置</button>
       <button role="menuitem" id="lowMemMenuBtn" onclick="moreMenuAct('lowmem')">省内存模式</button>
+      <button role="menuitem" id="termRenderMenuBtn" onclick="moreMenuAct('termrender')">终端渲染</button>
       <button role="menuitem" id="notifyMenuBtn" onclick="moreMenuAct('notify')">开启桌面通知</button>
     </div>
   </div>
 </header>
+<div id="topBars">
+<div id="envBanner" role="alert" style="display:none"></div>
 <div id="deliverdBar" style="display:none">
   <button id="deliverdBtn" onclick="act({act:'ensure-deliverd'})" title="消息送不出去，点这里恢复">消息送不出去，点这里恢复</button>
+</div>
 </div>
 <div id="pendingCenterPop" class="pcpop" role="dialog" aria-label="待处理" style="display:none">
   <div class="pchead"><strong>待处理</strong><button type="button" id="pcCloseBtn" onclick="closePendingCenter()" title="关闭" aria-label="关闭">✕</button></div>
@@ -1027,13 +1046,13 @@
 <div id="quotaPop" class="qpop" role="dialog" aria-label="额度详情" style="display:none"></div>
 <div id="quotaDetail" class="qdetail" role="dialog" aria-label="模型家族额度" style="display:none"></div>
 <div id="termSearchBar" class="term-search" role="search" style="display:none">
-  <input id="termSearchInput" type="text" autocomplete="off" spellcheck="false" placeholder="搜索终端" aria-label="搜索终端">
+  <input id="termSearchInput" type="text" autocomplete="off" spellcheck="false" placeholder="搜索终端" aria-label="搜索终端" autocapitalize="off" autocorrect="off">
   <button type="button" id="termSearchPrev" title="上一个" aria-label="上一个">↑</button>
   <button type="button" id="termSearchNext" title="下一个" aria-label="下一个">↓</button>
   <button type="button" id="termSearchClose" title="关闭" aria-label="关闭">✕</button>
 </div>
 <dialog id="cmdPalette" aria-label="命令面板">
-  <input id="cmdPaletteInput" type="text" autocomplete="off" spellcheck="false" placeholder="输入命令或会话名…" aria-label="命令面板">
+  <input id="cmdPaletteInput" type="text" autocomplete="off" spellcheck="false" placeholder="输入命令或会话名…" aria-label="命令面板" autocapitalize="off" autocorrect="off">
   <div id="cmdPaletteList" class="cmd-list" role="listbox"></div>
 </dialog>
 <aside id="sidebar">
@@ -1084,14 +1103,18 @@
 </dialog>
 <dialog id="dLabel">
   <h3>会话显示名</h3>
-  <label>显示名（最多 20 个字符，中文算 1 个；留空恢复英文名）</label>
-  <input id="labelInput" autocomplete="off" placeholder="留空恢复英文名">
+  <label>显示名（最多 20 个字符，中文算 1 个；留空恢复默认显示）</label>
+  <input id="labelInput" autocomplete="off" placeholder="留空恢复默认显示" autocapitalize="off" autocorrect="off" spellcheck="false">
   <div class="hint" id="labelBase"></div>
   <div class="hint" id="labelMsg"></div>
   <div class="row"><button onclick="closeLabel()">取消</button><button class="primary" onclick="saveLabel()">保存</button></div>
 </dialog>
 <section id="home">
   <div id="homeLeft">
+   <div id="homeEmpty" class="empty empty-guide">
+     <div class="empty-msg">还没有项目：先创建一个项目，再把要做的事告诉项目总管。</div>
+     <div class="empty-actions"><button type="button" class="primary" onclick="openWizard()">创建第一个项目</button></div>
+   </div>
    <div id="homeScroll">
     <div id="chiefPausedBar" class="chief-paused" style="display:none">大总管已暂停 · <a href="#" onclick="resumeChief();return false">开启</a></div>
     <div id="wdWarn" class="tag" style="display:none;color:var(--quota)">自动提醒已停止</div>
@@ -1119,7 +1142,7 @@
       <h2 id="chiefTitle" style="margin-left:0">与大总管对话（hq）</h2>
       <button id="chiefPauseBtn" onclick="pauseChief()">暂停大总管</button>
     </div>
-    <div id="hqViewKeys"><span>视图：</span><button data-view="chat" aria-pressed="false" onclick="setHqView('chat')" style="display:none">对话</button><button data-view="raw" aria-pressed="false" onclick="setHqView('raw')">文本</button><button data-view="term" aria-pressed="false" onclick="setHqView('term')">终端</button><button id="hqTermQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button></div>
+    <div id="hqViewKeys"><span>视图：</span><button data-view="chat" aria-pressed="false" onclick="setHqView('chat')" style="display:none">对话</button><button data-view="raw" aria-pressed="false" onclick="setHqView('raw')">文本</button><button data-view="term" aria-pressed="false" onclick="setHqView('term')">终端</button><button id="hqTermRedrawBtn" type="button" onclick="window.termRepairManual&&termRepairManual()" title="重画终端" aria-label="重画终端">↻</button><button id="hqTermQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button></div>
     <div id="hqTermHint" class="term-hint" role="status" style="display:none"></div>
     <div id="hqRawTag" class="raw-tag" style="display:none">文本</div>
     <pre id="hqScreen">（加载中…）</pre>
@@ -1136,7 +1159,7 @@
     <div id="hqMenuHint" class="menuhint" style="display:none">在菜单里：直接按 ↑ ↓ 回车 Esc</div>
     <div id="hqRow">
       <span id="chiefToWrap" style="display:none;align-items:center;gap:6px;flex:none"><span>发给：</span><select id="chiefTo" onchange="chiefToChanged()"></select></span>
-      <textarea id="hqInput" placeholder="给大总管发消息：回车发送，Shift+回车换行"></textarea>
+      <textarea id="hqInput" placeholder="给大总管发消息：回车发送，Shift+回车换行" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
       <button id="hqSendBtn" class="primary" onclick="hqSend(event.isTrusted && !!event.detail)">发送</button>
     </div>
     <div class="field-err" id="hqSendErr" role="alert"></div>
@@ -1193,7 +1216,7 @@
           <div id="splitTermHost" class="term-host split-term-host" aria-label="交互终端"></div>
         </div>
         <div class="split-input-row">
-          <textarea id="splitInput" rows="1" placeholder="发送" aria-label="发送" autocomplete="off"></textarea>
+          <textarea id="splitInput" rows="1" placeholder="发送" aria-label="发送" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
           <button type="button" id="splitSendBtn" class="primary" onclick="sendSplit()">发送</button>
         </div>
       </aside>
@@ -1207,7 +1230,7 @@
       </span>
       <button onclick="key('ctrlc')" title="打断它正在做的事">中断</button>
       <button id="ptySelectModeBtn" type="button" onclick="toggleTermSelectMode()" aria-pressed="false" title="选字">选字</button>
-      <span>视图：</span><button data-view="chat" aria-pressed="false" onclick="setView('chat')" style="display:none">对话</button><button data-view="raw" aria-pressed="false" onclick="setView('raw')">文本</button><button data-view="term" aria-pressed="false" onclick="setView('term')">终端</button><button id="termQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button>
+      <span>视图：</span><button data-view="chat" aria-pressed="false" onclick="setView('chat')" style="display:none">对话</button><button data-view="raw" aria-pressed="false" onclick="setView('raw')">文本</button><button data-view="term" aria-pressed="false" onclick="setView('term')">终端</button><button id="termRedrawBtn" type="button" onclick="window.termRepairManual&&termRepairManual()" title="重画终端" aria-label="重画终端">↻</button><button id="termQueueBtn" type="button" onclick="toggleTermComposer()" aria-expanded="false" style="display:none">排队发送</button>
       <button id="splitBtn" type="button" onclick="toggleSplitPane()" aria-pressed="false" title="分屏对照终端">分屏</button>
       <span id="termInlineQuota" class="term-inline-quota" onclick="openQuotaPop()" style="display:none"></span>
     </div>
@@ -1215,7 +1238,7 @@
     <div id="menuHint" class="menuhint" style="display:none">在菜单里：直接按 ↑ ↓ 回车 Esc</div>
     <div id="inputrow">
       <button id="quotaClock" style="display:none" title="额度恢复后自动继续" onclick="toggleQuotaClock()"></button>
-      <textarea id="input" placeholder="给当前会话发消息：回车发送，Shift+回车换行"></textarea>
+      <textarea id="input" placeholder="给当前会话发消息：回车发送，Shift+回车换行" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
       <button id="inputSendBtn" class="primary" onclick="send()">发送</button>
     </div>
     <div id="inputImgHint" class="hint attachhint" aria-live="polite"></div>
@@ -1250,12 +1273,12 @@
     <div class="field-err" id="aProjectErr" role="alert"></div>
   </div>
   <label>名字（支持中文；中文名会作为显示名）</label>
-  <input id="aName" autocomplete="off" placeholder="比如 pm新 / writer">
+  <input id="aName" autocomplete="off" placeholder="比如 pm新 / writer" autocapitalize="off" autocorrect="off" spellcheck="false">
   <div class="hint" id="aNameWarn" role="status" style="display:none;color:var(--ask);margin-top:4px"></div>
   <div class="field-err" id="aNameErr" role="alert"></div>
   <div id="aBaseRow" style="display:none">
     <label>英文名（字母/数字/下划线/点/横线，可修改）</label>
-    <input id="aBase" autocomplete="off" placeholder="自动生成，比如 pm2">
+    <input id="aBase" autocomplete="off" placeholder="自动生成，比如 pm2" autocapitalize="off" autocorrect="off" spellcheck="false">
     <div class="hint" id="aBaseHint">英文名用于命令行和消息路由；中文名作为显示名。</div>
     <div class="field-err" id="aBaseErr" role="alert"></div>
   </div>
@@ -1267,14 +1290,14 @@
     <button type="button" id="aGoQuickBtn" onclick="openQuick()" style="margin-top:6px">去快速接入</button>
     <div class="field-err" id="aKeyErr" role="alert"></div>
   </div>
-  <label id="aModelLabel">模型</label><select id="aModelSel" onchange="modelSelectChanged('aModelSel','aModel')"></select><input id="aModel" placeholder="手动填写模型名（可留空用默认）" style="display:none">
+  <label id="aModelLabel">模型</label><select id="aModelSel" onchange="modelSelectChanged('aModelSel','aModel')"></select><input id="aModel" placeholder="手动填写模型名（可留空用默认）" style="display:none" autocapitalize="off" autocorrect="off" spellcheck="false">
   <div class="field-err" id="aModelErr" role="alert"></div>
-  <div class="hint" id="mhint"></div>
+  <div class="hint" id="mhint"></div><button type="button" id="mConnectBtn" style="display:none;margin-top:6px" onclick="openQuick()">接入模型</button>
   <details id="aMore">
     <summary>更多选项</summary>
-    <label>角色说明（告诉它擅长做什么）</label><input id="aRole" placeholder="比如：写初稿、做资料检索">
+    <label>角色说明（告诉它擅长做什么）</label><input id="aRole" placeholder="比如：写初稿、做资料检索" autocorrect="off" autocapitalize="off" spellcheck="false">
     <label>工作目录</label>
-    <div class="browserow"><input id="aCwd">
+    <div class="browserow"><input id="aCwd" autocapitalize="off" autocorrect="off" spellcheck="false">
       <button type="button" onclick="openBrowse($('aCwd').value.trim(), 'aCwd')">浏览…</button></div>
     <div class="field-err" id="aCwdErr" role="alert"></div>
     <div class="hint" id="aCwdNeedHint" style="display:none">这个项目还没有登记工作目录，请先填一个文件夹。</div>
@@ -1287,7 +1310,7 @@
 </dialog>
 <dialog id="dTask">
   <h3>新任务</h3>
-  <label>任务内容</label><textarea id="tTitle" rows="4" placeholder="写清楚要做什么、产出什么"></textarea>
+  <label>任务内容</label><textarea id="tTitle" rows="4" placeholder="写清楚要做什么、产出什么" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
   <div class="hint" id="tTitleErr" style="color:var(--quota);display:none">请先填写任务内容</div>
   <label>交给谁</label><select id="tTo" onchange="tToChanged()"></select>
   <label>工作区模式</label>
@@ -1295,16 +1318,16 @@
     <option value="default">默认</option><option value="worktree">worktree</option><option value="shared">shared</option><option value="readonly">readonly</option>
   </select>
   <label>前置依赖 ID</label>
-  <input id="tDepends" name="depends_on" data-field="depends_on" placeholder="12, 15" autocomplete="off">
+  <input id="tDepends" name="depends_on" data-field="depends_on" placeholder="12, 15" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
   <details id="tMore">
     <summary>更多选项</summary>
     <label>产出目录（可选，登记后可在任务详情里查看其中文件）</label>
     <select id="tOutSel" onchange="tOutChanged()"></select>
-    <input id="tOut" placeholder="例如 ~/Projects/我的项目/产出" style="display:none">
+    <input id="tOut" placeholder="例如 ~/Projects/我的项目/产出" style="display:none" autocapitalize="off" autocorrect="off" spellcheck="false">
     <div class="hint" id="tOutTip"></div>
     <label>建议模型（可选；指派给不同模型的会话时会提示临时切换）</label>
     <select id="tModelSel" onchange="tModelChanged()"></select>
-    <input id="tModel" placeholder="手动填写模型名" style="display:none">
+    <input id="tModel" placeholder="手动填写模型名" style="display:none" autocapitalize="off" autocorrect="off" spellcheck="false">
   </details>
   <div class="row"><button onclick="dTask.close()">取消</button><button class="primary" onclick="addTask()">创建</button></div>
 </dialog>
@@ -1320,9 +1343,9 @@
   <h4>改动（负责人工作目录的 git diff）</h4><div id="diffBox" class="hint">加载中…</div>
   <h4>操作</h4>
   <label>指派给</label><select id="cTo"></select>
-  <label>备注 / 结果</label><textarea id="cText" rows="2" placeholder="写完再点下面的按钮"></textarea>
+  <label>备注 / 结果</label><textarea id="cText" rows="2" placeholder="写完再点下面的按钮" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
   <label>产出目录（可选，加入后可在备注里点开其中文件）</label>
-  <div style="display:flex;gap:6px"><input id="cOut" placeholder="例如 ~/项目/产出"><button onclick="cardOut()">登记</button></div>
+  <div style="display:flex;gap:6px"><input id="cOut" placeholder="例如 ~/项目/产出" autocapitalize="off" autocorrect="off" spellcheck="false"><button onclick="cardOut()">登记</button></div>
   <div class="hint" id="cOutList"></div>
   <h4>属性</h4>
   <label>工作区模式</label>
@@ -1330,26 +1353,30 @@
     <option value="default">默认</option><option value="worktree">worktree</option><option value="shared">shared</option><option value="readonly">readonly</option>
   </select>
   <label>前置依赖 ID</label>
-  <input id="cDepends" name="depends_on" data-field="depends_on" placeholder="12, 15" autocomplete="off">
+  <input id="cDepends" name="depends_on" data-field="depends_on" placeholder="12, 15" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
   <div class="row" style="justify-content:flex-start"><button type="button" onclick="cardSaveMeta()">保存属性</button></div>
   <div class="row"><button onclick="cardAct('note')">加备注</button><button onclick="cardAct('block')">标记受阻</button>
     <button onclick="cardAct('assign')">改派</button><button onclick="cardAct('done')">标记完成</button></div>
 </aside>
 <dialog id="dWizard">
   <h3>开始使用（首次向导）</h3>
-  <div class="hint">大总管 = 替你盯所有项目的助理；不开的话，就由你自己直接和每个项目的总管说话。这里先帮你建一个项目和一个项目总管。</div>
+  <div class="hint">起个名字、选个模型，就能开始。你把要做的事告诉项目总管，它来拆分和安排。</div>
   <details id="wizConcepts" style="margin:8px 0">
     <summary>概念速览（可跳过）</summary>
     <div class="hint">项目=工作目录与协作范围；总管=盯进度的助理；会话=运行的助手；任务=交给会话的工作；worktree=任务独立目录；验收=看改动后通过或返工。</div>
     <button type="button" onclick="this.closest('details').open=false">跳过说明</button>
   </details>
-  <label>项目名（英文/拼音，不要空格）</label>
-  <input id="wizName" autocomplete="off" placeholder="比如 alpha" oninput="wizNameChanged()">
+  <div id="wizNoProv" class="hint" style="display:none;color:var(--quota)">还没有可用的模型厂商：先点下面的「接入模型」接好一家，接好后会自动回到这里，已填内容会保留。</div>
+  <div id="wizQuickRow" style="display:none;margin:6px 0"><button type="button" class="primary" id="wizQuickBtn" onclick="openQuick()">接入模型</button></div>
+  <label>项目名（中文、英文或空格都可以）</label>
+  <input id="wizName" autocomplete="off" placeholder="我的项目" oninput="wizNameChanged()" autocapitalize="off" autocorrect="off" spellcheck="false">
   <div class="field-err" id="wizNameErr" role="alert"></div>
-  <label>显示名（中文/任意语言，可留空）</label>
-  <input id="wizTitle" autocomplete="off" placeholder="比如 我的项目">
+  <details id="wizMore" style="margin:6px 0"><summary>更多选项</summary>
+    <label>显示名（中文/任意语言，可留空）</label>
+    <input id="wizTitle" autocomplete="off" placeholder="比如 我的项目" autocorrect="off" autocapitalize="off" spellcheck="false">
+  </details>
   <label>工作目录（项目文件放这里；不存在会自动创建）</label>
-  <div class="browserow"><input id="wizWorkdir" autocomplete="off" placeholder="~/hub-projects/名字" oninput="wizWorkdirEdited()">
+  <div class="browserow"><input id="wizWorkdir" autocomplete="off" placeholder="~/hub-projects/名字" oninput="wizWorkdirEdited()" autocapitalize="off" autocorrect="off" spellcheck="false">
     <button type="button" onclick="openBrowse($('wizWorkdir').value.trim(), 'wizWorkdir')">浏览…</button></div>
   <div class="field-err" id="wizWorkdirErr" role="alert"></div>
   <div id="wizProvWrap">
@@ -1357,16 +1384,14 @@
     <select id="wizProv" onchange="wizProvChanged()"></select>
     <div class="field-err" id="wizProvErr" role="alert"></div>
   </div>
-  <div id="wizNoProv" class="hint" style="display:none;color:var(--quota)">还没有可用的模型厂商：请先到“快速接入”接好一家，接好后回到这里继续，已填的内容会保留。</div>
-  <div id="wizQuickRow" style="display:none;margin-top:6px"><button type="button" id="wizQuickBtn" onclick="openQuick()">去快速接入</button></div>
   <div id="wizModelWrap">
     <label>模型</label>
-    <select id="wizModelSel" onchange="modelSelectChanged('wizModelSel','wizModel')"></select><input id="wizModel" placeholder="手动填写模型名（可留空用默认）" style="display:none">
+    <select id="wizModelSel" onchange="modelSelectChanged('wizModelSel','wizModel'); wizModelEdited=true"></select><input id="wizModel" placeholder="手动填写模型名（可留空用默认）" style="display:none" oninput="wizModelEdited=true" autocapitalize="off" autocorrect="off" spellcheck="false">
     <div class="hint" id="wizModelHint"></div>
   </div>
   <div class="field-err" id="wizErr" role="alert"></div>
   <div class="hint" id="wizMsg"></div>
-  <div class="row"><button type="button" onclick="dWizard.close()">稍后再说</button><button type="button" class="primary" id="wizCreateBtn" onclick="startWizard()">创建并启动</button></div>
+  <div class="row"><button type="button" onclick="dWizard.close()">稍后再说</button><button type="button" disabled id="wizCreateBtn" onclick="startWizard()">创建并启动</button></div>
 </dialog>
 <dialog id="dSettings">
   <h3>设置</h3>
@@ -1386,7 +1411,7 @@
   </div>
   <div class="hint">大总管 = 替你盯所有项目的助理；关掉后，你自己直接和每个项目的总管说话。</div>
   <div class="field-err" id="cfgChiefErr" role="alert"></div>
-  <label>备份目录（每个项目推送到 &lt;目录&gt;/&lt;项目&gt;.git）</label><input id="cfgBackup">
+  <label>备份目录（每个项目推送到 &lt;目录&gt;/&lt;项目&gt;.git）</label><input id="cfgBackup" autocapitalize="off" autocorrect="off" spellcheck="false">
   <label>备份间隔（分钟）</label><input id="cfgInterval" type="number" min="1">
   <div class="hint" id="cfgHint"></div>
   <label><input type="checkbox" id="cfgNotify" style="width:auto"> 系统通知（需要你确认 / 任务完成 / 额度用完；默认开）</label>
@@ -1403,7 +1428,7 @@
   </details>
   <details id="setAdv">
     <summary>高级设置（临时目录、自动提醒、代为确认规则、自动放行；含安全相关开关）</summary>
-    <label>全局临时目录（会话的 TMPDIR/HUB_TMP）</label><input id="cfgTmp">
+    <label>全局临时目录（会话的 TMPDIR/HUB_TMP）</label><input id="cfgTmp" autocapitalize="off" autocorrect="off" spellcheck="false">
     <div class="hint" id="cfgAttachHint">图片附件存放在系统临时目录（面板没有写外接盘的权限）</div>
     <label><input type="checkbox" id="cfgWatchdog" style="width:auto"> 自动提醒（总管停摆提醒/自动恢复）</label>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1416,7 +1441,7 @@
     <label><input type="checkbox" id="cfgAutoLow" style="width:auto"> 允许总管自动代批低风险确认项（默认关）</label>
     <label><input type="checkbox" id="cfgAutoAccept" style="width:auto"> 项目工作目录内改文件自动放行（重启会话后生效；凭据/工作区外仍拦）</label>
     <div class="hint">关掉后 Claude 自己的 auto 模式仍可能不问；要每次都问，请在会话里切到手动模式</div>
-    <label>代为确认规则（JSON）</label><textarea id="cfgRules" rows="3" placeholder='{"allow_prefixes":[],"deny_prefixes":[],"deny_patterns":[]}'></textarea>
+    <label>代为确认规则（JSON）</label><textarea id="cfgRules" rows="3" placeholder='{"allow_prefixes":[],"deny_prefixes":[],"deny_patterns":[]}' autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
   </details>
   <div class="row"><a href="#" class="link" onclick="dSettings.close();openWizard();return false">重新打开首次向导</a>
     <button onclick="dSettings.close()">关闭</button>
@@ -1425,15 +1450,15 @@
 <dialog id="dProject">
   <h3>新建项目</h3>
   <div id="pLoadBar" class="hint" style="display:none;margin:-4px 0 8px"><span id="pLoadMsg"></span> <button type="button" id="pLoadRetry" onclick="loadProjectOptions()" style="display:none">重试</button></div>
-  <label>项目名（英文/拼音，不要空格）</label><input id="pName" placeholder="比如 alpha" oninput="pNameChanged()">
+  <label>项目名（英文/拼音，不要空格）</label><input id="pName" placeholder="比如 alpha" oninput="pNameChanged()" autocapitalize="off" autocorrect="off" spellcheck="false">
   <label>工作目录（必填；项目文件放这里，不能是家目录根或 tmuxhub 数据目录）</label>
-  <div class="browserow"><input id="pWorkdir" placeholder="/Users/你/Projects/名字（支持空格）" oninput="projWorkdirEdited()">
+  <div class="browserow"><input id="pWorkdir" placeholder="/Users/你/Projects/名字（支持空格）" oninput="projWorkdirEdited()" autocapitalize="off" autocorrect="off" spellcheck="false">
     <button type="button" onclick="openBrowse($('pWorkdir').value.trim(), 'pWorkdir')">浏览…</button></div>
   <label>模型厂商</label><select id="pBossProv"></select>
   <details id="pMore">
     <summary>更多选项</summary>
-    <label>标题</label><input id="pTitle" placeholder="比如 网站改版">
-    <label>目标</label><textarea id="pGoal" rows="2" placeholder="这个项目要达成什么"></textarea>
+    <label>标题</label><input id="pTitle" placeholder="比如 网站改版" autocorrect="off" autocapitalize="off" spellcheck="false">
+    <label>目标</label><textarea id="pGoal" rows="2" placeholder="这个项目要达成什么" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
     <label><input type="checkbox" id="pMkdir" style="width:auto"> 目录不存在时创建</label>
     <label>团队模板</label><select id="pTeam" onchange="pTeamChanged()"></select>
     <div id="pTeamPreview" class="hint"></div>
@@ -1448,7 +1473,7 @@
   <h3>切换模型</h3>
   <div class="hint" id="mCur"></div>
   <label>厂商</label><select id="mProv" onchange="modelProvChanged()"></select>
-  <label>模型</label><select id="mModelSel" onchange="modelSelectChanged('mModelSel','mModel')"></select><input id="mModel" placeholder="手动填写模型名（留空用该厂商默认）" style="display:none">
+  <label>模型</label><select id="mModelSel" onchange="modelSelectChanged('mModelSel','mModel')"></select><input id="mModel" placeholder="手动填写模型名（留空用该厂商默认）" style="display:none" autocapitalize="off" autocorrect="off" spellcheck="false">
   <div class="hint" id="mModelHint"></div>
   <div id="mEffortRow" style="display:none">
     <label for="mEffort">思考强度</label>
@@ -1465,15 +1490,25 @@
 </dialog>
 <dialog id="dQuick" style="width:640px">
   <h3>快速接入（先用一家）</h3>
+  <div class="row" style="justify-content:flex-end;margin:-6px 0 8px"><button type="button" onclick="openQuick()">重新检测</button></div>
   <div class="hint" id="qRec"></div>
+  <div class="hint" id="qKeyNote">第三方 API Key（DeepSeek、Kimi、智谱 GLM、通义 Qwen）也要先安装 Claude Code 命令行工具，但不需要购买 Claude 订阅。</div>
+  <div class="hint" id="qBackHint" style="display:none">接好后如果没有自动回到向导，请点列表里的「回到向导继续」。</div>
+  <div id="qTopInstall"></div>
   <div id="qList" class="hint">加载中…</div>
   <div class="row"><button onclick="dQuick.close()">关闭</button><button onclick="openQuick()">重新检测</button></div>
 </dialog>
 <dialog id="dLogin">
   <h3>登录 <span id="loginName"></span></h3>
-  <div class="hint">在弹出的浏览器里完成官方登录；完成后点“重新检测”。</div>
+  <div class="hint">在弹出的浏览器里完成官方登录；登录成功后会自动回到向导。浏览器没有弹出时，点下面带域名的登录链接按钮。</div>
+  <div class="field-err" id="loginStatus" role="status"></div>
   <pre id="loginScreen" class="diffpre" style="max-height:50vh">启动中…</pre>
-  <div class="row"><button onclick="closeLogin()">关闭</button><button class="primary" onclick="openQuick()">重新检测</button></div>
+  <div id="loginCodeRow" style="display:none;margin-top:8px">
+    <label for="loginCodeInput">浏览器给了授权码？粘贴到这里</label>
+    <div style="display:flex;gap:6px"><input id="loginCodeInput" type="text" autocomplete="off" maxlength="2048" style="flex:1;min-width:0" autocapitalize="off" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229){event.preventDefault();submitLoginCode();}"><button type="button" id="loginCodeBtn" onclick="submitLoginCode()">提交</button></div>
+    <div class="field-err" id="loginCodeErr" role="alert"></div>
+  </div>
+  <div class="row"><button onclick="closeLogin()">关闭</button><button class="primary" onclick="recheckLogin()">重新检测</button></div>
 </dialog>
 <dialog id="dBrowse" style="width:560px">
   <h3>选择工作目录</h3>
@@ -1486,7 +1521,7 @@
 <dialog id="dKey">
   <h3>安全输入 API Key</h3>
   <div class="hint" id="keyHint"></div>
-  <input id="keyVal" type="password" autocomplete="off" placeholder="粘贴 key；只写入本机钥匙串">
+  <input id="keyVal" type="password" autocomplete="off" placeholder="粘贴 key；只写入本机钥匙串" autocapitalize="off" autocorrect="off" spellcheck="false">
   <div class="field-err" id="keyErr" role="alert"></div>
   <div class="row"><button onclick="dKey.close()">稍后</button><button class="primary" onclick="submitKey()">提交</button></div>
 </dialog>
@@ -1502,6 +1537,7 @@
 <script src="/static/xterm/addon-web-links.js"></script>
 <script src="/static/xterm/addon-search.js"></script>
 <script src="/static/xterm/addon-webgl.js"></script>
+<script src="/static/xterm/term-repair.js"></script>
 <script>
 // I18N-BEGIN （中英双语：判断只看中文，英文只在显示时用；供 tests/web 用 node 单测）
 var EN = /*EN*/{}/*EN*/, CAT = /*CAT*/{}/*CAT*/, LANG_CFG = /*LANG*/""/*LANG*/, LANGS = /*LANGS*/[]/*LANGS*/;
@@ -1598,6 +1634,7 @@ function applyStatic() {
 applyStatic();
 let S = {agents: [], tasks: [], log: []}, sel = localStorage.sel || null, lastScreen = "", curCard = null, M = null;
 let CUR_PROJECT = null, HOME_VIEW = false, META = {multi: false, projects: [], backup_ok: true};
+let WIZ_LEAD = {project: "", boss: ""};
 let PLATFORM = "mac", PLATFORM_APPLIED = false;  // #256 平台名来自 /api/projects /api/state /api/sidebar；缺省按 Mac
 let HQ_STATE = null;
 let screenSeq = 0, screenTarget = null, hqSeq = 0, screenFlight = null, stateSeq = 0, diffSeq = 0, quickSeq = 0, hqStateSeq = 0;
@@ -1623,6 +1660,45 @@ const TOKEN = (() => {
   if (String(location.hash || "").includes("token=")) history.replaceState(null, "", location.pathname);
   return t;
 })();
+function markSafeInput(el) {
+  if (!el || el.nodeType !== 1) return;
+  const tag = String(el.tagName || "").toLowerCase();
+  if (tag !== "textarea") {
+    if (tag !== "input") return;
+    const t = String(el.getAttribute("type") || "").trim().toLowerCase();
+    if (!["", "text", "search", "email", "url", "tel", "password"].includes(t)) return;
+  }
+  if (el.getAttribute("autocorrect") !== "off") el.setAttribute("autocorrect", "off");
+  if (el.getAttribute("autocapitalize") !== "off") el.setAttribute("autocapitalize", "off");
+  if (el.getAttribute("spellcheck") !== "false") el.setAttribute("spellcheck", "false");
+}
+function markSafeInputs(root) {
+  if (!root || (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11)) return;
+  if (root.nodeType === 1) markSafeInput(root);
+  let list = [];
+  try { list = root.querySelectorAll ? root.querySelectorAll("textarea, input") : []; } catch (e) { list = []; }
+  for (const el of list) markSafeInput(el);
+}
+function initSafeInputs() {
+  markSafeInputs(document);
+  if (typeof MutationObserver !== "undefined" && document.documentElement) {
+    try {
+      const obs = new MutationObserver(muts => {
+        for (const m of muts) {
+          if (m.type === "attributes") { markSafeInput(m.target); continue; }
+          for (const n of m.addedNodes || []) if (n && n.nodeType === 1) markSafeInputs(n);
+        }
+      });
+      obs.observe(document.documentElement, {childList: true, subtree: true, attributes: true, attributeFilter: ["type"]});
+    } catch (e) {}
+  }
+  const markTarget = ev => { try { if (ev && ev.target) markSafeInput(ev.target); } catch (e) {} };
+  document.addEventListener("focusin", markTarget, true);
+  document.addEventListener("pointerdown", markTarget, true);
+  document.addEventListener("mousedown", markTarget, true);
+  document.addEventListener("touchstart", markTarget, {capture: true, passive: true});
+}
+initSafeInputs();
 function withProject(url) {
   if (!CUR_PROJECT) return url;
   const s = String(url || "");
@@ -1657,7 +1733,7 @@ const PTY_THEME_DARK = {
   brightBlack: "#707078", brightRed: "#ff8b8b", brightGreen: "#6fe39a", brightYellow: "#ffe08a",
   brightBlue: "#8dbbff", brightMagenta: "#e4a6ff", brightCyan: "#78e4f0", brightWhite: "#ffffff"
 };
-let ptyConnSeq = 0, ptyWs = null, ptyRo = null, ptyTerm = null, ptyFit = null, ptyDebounceTimer = 0;
+let ptyConnSeq = 0, ptyWs = null, ptyRo = null, ptyTerm = null, ptyFit = null, ptyDebounceTimer = 0, ptyRedrawTimer = 0, ptyScrollTimer = 0;
 const PTY_RETRY_DELAYS = [1000, 2000];
 let ptyRetryKey = "", ptyRetryTimer = 0, ptyRetryCount = 0;
 let ptyTarget = null, ptyState = "idle", ptyReadonly = false, ptyFailKey = "", ptyInfoCache = null;
@@ -1775,6 +1851,7 @@ function ptyArmTimeout(seq, home) {
 }
 function ptyCloseTransport() {
   clearTimeout(ptyDebounceTimer); ptyDebounceTimer = 0;
+  clearTimeout(ptyScrollTimer); ptyScrollTimer = 0;
   clearTimeout(ptyConnectTimer); ptyConnectTimer = 0;
   clearTimeout(ptyLayoutFitTimer); ptyLayoutFitTimer = 0;
   if (ptyTerm && ptyTarget && ptyTarget.key) { try { ptyCacheSave(ptyTarget.key); } catch (e) {} }
@@ -1825,7 +1902,7 @@ function ptyScheduleRetry(seq, home, key) {
   return true;
 }
 function ptyStop() {
-  ptyConnSeq++;
+  ptyConnSeq++; clearTimeout(ptyRedrawTimer); ptyRedrawTimer = 0;
   ptyResetRetry();
   ptyCloseTransport();
   ptyTarget = null; ptyState = "idle";
@@ -1964,6 +2041,20 @@ function ptyWriteBytes(data) {
     ptyWs.send(bytes);
   } catch (e) {}
 }
+function ptyScheduleRedraw(seq) { clearTimeout(ptyRedrawTimer); ptyRedrawTimer = setTimeout(() => { ptyRedrawTimer = 0; if (seq !== ptyConnSeq || !ptyTerm || !ptyWs || ptyWs.readyState !== 1) return; try { ptyWs.send(JSON.stringify({type: "redraw"})); } catch (e) {} }, 320); }
+function ptySizeSent(c, r) { ptySentCols = c; ptySentRows = r; }
+function ptySizeRedraw() { ptyScheduleRedraw(ptyConnSeq); }
+function ptyScrollCheckSoon(term, seq) {
+  clearTimeout(ptyScrollTimer);
+  ptyScrollTimer = setTimeout(() => { ptyScrollTimer = 0; if (ptyTerm === term && seq === ptyConnSeq) termCheckSize(term, ptyWs, ptySizeSent, ptySizeRedraw); }, 300);
+}
+function ptyOnVisible() {
+  if (!ptyTerm || !ptyTarget || ptyState !== "open") return;
+  ptyWebglRefresh(ptyTerm);
+  ptyFitAfterLayout(ptyConnSeq);
+  termCheckSize(ptyTerm, ptyWs, ptySizeSent, ptySizeRedraw);
+  ptyScheduleRedraw(ptyConnSeq);
+}
 function ptyFitNow(seq) {
   if (seq !== ptyConnSeq || !ptyTerm || !ptyTarget) return;
   const e = ptyEls(ptyTarget.home);
@@ -1974,7 +2065,9 @@ function ptyFitNow(seq) {
     const cw = e.host.clientWidth, ch = e.host.clientHeight;
     if (ptyTerm._lastHostW === cw && ptyTerm._lastHostH === ch) return;
   }
-  ptyTerm._lastHostW = e.host.clientWidth; ptyTerm._lastHostH = e.host.clientHeight;
+  const hw = e.host.clientWidth, hh = e.host.clientHeight;
+  if (ptyTerm._lastHostW != null && (ptyTerm._lastHostW !== hw || ptyTerm._lastHostH !== hh)) ptyTerm._localResize = true;
+  ptyTerm._lastHostW = hw; ptyTerm._lastHostH = hh;
   if (ptyFit) { try { ptyFit.fit(); } catch (err) {} }
   try {
     const hs = getComputedStyle(e.host);
@@ -1991,11 +2084,13 @@ function ptyFitNow(seq) {
     try { ptyTerm.resize(cols, rows); } catch (err) {}
   }
   if (ptyWs && ptyWs.readyState === 1 && (cols !== ptySentCols || rows !== ptySentRows)) {
-    ptySentCols = cols; ptySentRows = rows;
-    try { ptyWs.send(JSON.stringify({type: "resize", cols, rows})); } catch (err) {}
+    ptySentCols = cols; ptySentRows = rows; ptyTerm._sizeResent = false;
+    try { ptyWs.send(JSON.stringify({type: "resize", cols, rows})); } catch (err) {} ptyScheduleRedraw(seq);
   }
+  if (ptyTerm._localResize) { ptyTerm._localResize = false; ptyScheduleRedraw(seq); }
 }
 function ptyFitAfterLayout(seq) {
+  if (seq === ptyConnSeq && ptyTerm) ptyTerm._localResize = true;
   ptyFitNow(seq);
   clearTimeout(ptyLayoutFitTimer);
   ptyLayoutFitTimer = setTimeout(() => {
@@ -2024,9 +2119,55 @@ function ptyDisposeWebgl(addon) {
   if (ptyWebglAddon === addon) ptyWebglAddon = null;
 }
 function isLowMemMode() { try { return localStorage.lowMemMode === "1"; } catch (e) { return false; } }
+function isDesktopWebKit() {
+  try {
+    const tauri = !!(window.__TAURI_INTERNALS__ || window.__TAURI__);
+    const ua = String((navigator && navigator.userAgent) || "");
+    return tauri && /AppleWebKit\//.test(ua) && !/Chrome\/|Chromium\/|Edg\/|OPR\//.test(ua);
+  } catch (e) { return false; }
+}
+function termRendererPref() {
+  try { const v = localStorage.termRenderer; return (v === "dom" || v === "webgl") ? v : "auto"; } catch (e) { return "auto"; }
+}
+function termRendererMode() {
+  if (isLowMemMode()) return "dom";
+  const p = termRendererPref();
+  if (p === "dom" || p === "webgl") return p;
+  return isDesktopWebKit() ? "dom" : "webgl";
+}
+function termRendererLabel() {
+  const p = termRendererPref();
+  if (p === "dom") return tr("终端渲染：DOM");
+  if (p === "webgl") return tr("终端渲染：WebGL");
+  return tr("终端渲染：自动（{}）", termRendererMode() === "dom" ? "DOM" : "WebGL");
+}
+function syncTermRenderMenuLabel() {
+  const b = $("termRenderMenuBtn");
+  if (b) b.textContent = termRendererLabel();
+}
+function applyTermRenderer() {
+  syncTermRenderMenuLabel();
+  if (!ptyTerm) return;
+  if (termRendererMode() === "dom") {
+    if (ptyWebglAddon) ptyDisposeWebgl(ptyWebglAddon);
+    ptyWebglRefresh(ptyTerm);
+  } else if (!ptyWebglAddon) {
+    ptyTerm._webglDisabled = false;
+    ptyTryWebgl(ptyTerm);
+    ptyWebglRefresh(ptyTerm);
+  }
+}
+function toggleTermRenderer() {
+  const cur = termRendererPref();
+  const next = cur === "auto" ? "webgl" : (cur === "webgl" ? "dom" : "auto");
+  try { localStorage.termRenderer = next; } catch (e) {}
+  applyTermRenderer();
+  toast(tr("已切换终端渲染：{}", termRendererLabel()));
+}
 function syncLowMemMenuLabel() {
   const b = $("lowMemMenuBtn");
   if (b) b.textContent = isLowMemMode() ? tr("省内存模式：已开") : tr("省内存模式：已关");
+  syncTermRenderMenuLabel();
 }
 function toggleLowMemMode() {
   const next = !isLowMemMode();
@@ -2037,8 +2178,13 @@ function toggleLowMemMode() {
   if (ptyTerm) { try { ptyTerm.options.scrollback = next ? 800 : 1500; } catch (e) {} }
   toast(next ? tr("已开启省内存模式（已关闭 WebGL 并降低滚屏缓冲）") : tr("已关闭省内存模式（已恢复 WebGL 加速）"));
 }
+function ptyWebglRefresh(term) {
+  if (!term) return;
+  if (ptyWebglAddon) { try { if (typeof ptyWebglAddon.clearTextureAtlas === "function") ptyWebglAddon.clearTextureAtlas(); } catch (e) {} }
+  try { if (typeof term.refresh === "function") term.refresh(0, Math.max(0, term.rows - 1)); } catch (e) {}
+}
 function ptyTryWebgl(term) {
-  if (isLowMemMode()) return;
+  if (termRendererMode() !== "webgl" || !term || term._webglDisabled) return;
   if (!window.WebglAddon || !window.WebglAddon.WebglAddon) return;
   let addon = null;
   try {
@@ -2046,7 +2192,15 @@ function ptyTryWebgl(term) {
     term.loadAddon(addon);
     ptyWebglAddon = addon;
     if (typeof addon.onContextLoss === "function") {
-      addon.onContextLoss(() => { ptyDisposeWebgl(addon); });
+      addon.onContextLoss(() => {
+        if (ptyWebglAddon === addon) ptyDisposeWebgl(addon);
+        term._webglLosses = (term._webglLosses || 0) + 1;
+        if (ptyTerm !== term) return;
+        if (term._webglLosses >= 2) term._webglDisabled = true;
+        else ptyTryWebgl(term);
+        ptyWebglRefresh(term);
+        ptyScheduleRedraw(ptyConnSeq);
+      });
     }
   } catch (err) {
     ptyDisposeWebgl(addon);
@@ -2205,6 +2359,8 @@ function ptyCreateTerminal(home, cols, rows) {
     });
     term.onData(data => { if (ptyTerm !== term || ptyReadonly) return; ptyWriteText(data); });
     if (typeof term.onBinary === "function") term.onBinary(data => { if (ptyTerm === term && !ptyReadonly) ptyWriteBytes(data); });
+    if (typeof term.onResize === "function") term.onResize(() => { if (ptyTerm === term) ptyScheduleRedraw(ptyConnSeq); });
+    if (typeof term.onScroll === "function") term.onScroll(() => { if (ptyTerm === term) ptyScrollCheckSoon(term, ptyConnSeq); });
     try {
       if (window.WebLinksAddon && window.WebLinksAddon.WebLinksAddon) {
         const links = new window.WebLinksAddon.WebLinksAddon((ev, uri) => {
@@ -2229,6 +2385,7 @@ function ptyCreateTerminal(home, cols, rows) {
     if (typeof ResizeObserver !== "undefined") {
       ptyRo = new ResizeObserver(() => {
         if (ptyTerm !== term) return;
+        term._localResize = true;
         clearTimeout(ptyDebounceTimer);
         ptyDebounceTimer = setTimeout(() => ptyFitNow(ptyConnSeq), 100);
       });
@@ -2259,6 +2416,11 @@ function ptyOnMessage(seq, home, data) {
       else ptyClearReadonlyNotice(home);
       if (!home) syncTermAskBar();
       ptyFitAfterLayout(seq);
+      if (ptyTerm) { ptyTerm._sizeResent = false; ptyWebglRefresh(ptyTerm); }
+      if (seq === ptyConnSeq && ptyTerm) termApplyServerSize(ptyTerm, m, ptyWs, ptySizeSent, ptySizeRedraw);
+      ptyScheduleRedraw(seq);
+    } else if (m.type === "size") {
+      if (seq === ptyConnSeq && ptyTerm) termApplyServerSize(ptyTerm, m, ptyWs, ptySizeSent, ptySizeRedraw);
     } else if (m.type === "conflict") {
       ptyReady = false;
       ptyState = "conflict";
@@ -2451,6 +2613,9 @@ async function ptyCopyText(sel, term) {
       ta = document.createElement("textarea");
       ta.value = text;
       ta.setAttribute("readonly", "");
+      ta.setAttribute("autocorrect", "off");
+      ta.setAttribute("autocapitalize", "off");
+      ta.setAttribute("spellcheck", "false");
       ta.setAttribute("aria-hidden", "true");
       ta.style.position = "fixed";
       ta.style.left = "-9999px";
@@ -2582,7 +2747,7 @@ function ptyInitHosts() {
     host.addEventListener("mousedown", e => ptyApplySelectMode(e), true);
     host.addEventListener("mousemove", e => { if (ptySelectMode && (e.buttons & 1)) ptyApplySelectMode(e); }, true);
     host.addEventListener("mouseup", e => { if (!ptySelectMode || !ptyTerm) return; ptyApplySelectMode(e); let s = ""; try { s = ptyTerm.getSelection() || ""; } catch (x) {} if (s) ptyCopyText(s, ptyTerm); }, true);
-    host.addEventListener("wheel", e => { if (!ptyTerm || e.ctrlKey || e.metaKey || Math.abs(e.deltaY) < 1 || !ptyMouseSuppressed || !ptyWs || ptyWs.readyState !== 1 || ptyReadonly) return; e.preventDefault(); e.stopPropagation(); const up = e.deltaY < 0, lines = Math.min(5, Math.max(1, Math.round(Math.abs(e.deltaY) / 36))), r = host.getBoundingClientRect(), cols = Math.max(1, ptyTerm.cols || 80), rows = Math.max(1, ptyTerm.rows || 24), col = Math.max(1, Math.min(cols, Math.floor(((e.clientX - r.left) / Math.max(1, r.width)) * cols) + 1)), row = Math.max(1, Math.min(rows, Math.floor(((e.clientY - r.top) / Math.max(1, r.height)) * rows) + 1)); ptyWriteBytes((ptyMouseSgr ? `\x1b[<${up ? 64 : 65};${col};${row}M` : `\x1b[M${String.fromCharCode(up ? 96 : 97)}${String.fromCharCode(Math.min(255, col + 32))}${String.fromCharCode(Math.min(255, row + 32))}`).repeat(lines)); }, {capture: true, passive: false});
+    host.addEventListener("wheel", e => { if (ptyTerm && ptyTarget && ptyTarget.home === home) ptyScrollCheckSoon(ptyTerm, ptyConnSeq); if (!ptyTerm || e.ctrlKey || e.metaKey || Math.abs(e.deltaY) < 1 || !ptyMouseSuppressed || !ptyWs || ptyWs.readyState !== 1 || ptyReadonly) return; e.preventDefault(); e.stopPropagation(); const up = e.deltaY < 0, lines = Math.min(5, Math.max(1, Math.round(Math.abs(e.deltaY) / 36))), r = host.getBoundingClientRect(), cols = Math.max(1, ptyTerm.cols || 80), rows = Math.max(1, ptyTerm.rows || 24), col = Math.max(1, Math.min(cols, Math.floor(((e.clientX - r.left) / Math.max(1, r.width)) * cols) + 1)), row = Math.max(1, Math.min(rows, Math.floor(((e.clientY - r.top) / Math.max(1, r.height)) * rows) + 1)); ptyWriteBytes((ptyMouseSgr ? `\x1b[<${up ? 64 : 65};${col};${row}M` : `\x1b[M${String.fromCharCode(up ? 96 : 97)}${String.fromCharCode(Math.min(255, col + 32))}${String.fromCharCode(Math.min(255, row + 32))}`).repeat(lines)); }, {capture: true, passive: false});
   });
   ptyInitTheme();
   ptyInitSearchBar();
@@ -2831,6 +2996,7 @@ function selectedStatusAgent(agents, selected) {
 }
 function providerReady(p, q) {
   if (!p) return false;
+  if (q && q.needs_cli && q.cli_installed === false) return false;  // 明确缺命令行工具：先按快速接入里的安装办法装好
   if (p.needs_key) return !!p.has_key;
   return !!(q && (q.available || q.logged_in));
 }
@@ -2839,8 +3005,36 @@ function defaultProvider(preferred, available, recommend) {
   return recommend || (available || [])[0] || preferred;
 }
 function helperBlockReason(id) {
-  return id === "agy" ? tr("agy 暂不支持安全配置助手（无法注入 PreToolUse 白名单），请用 Claude/DeepSeek/Kimi/GLM/Qwen") : "";
+  return id === "agy" ? tr("agy 暂不支持配置助手，请选 Claude、DeepSeek、Kimi、GLM 或 Qwen") : "";
 }
+function quickSafeText(s) { return String(s == null ? "" : s).replace(/Pre.?ToolUse|Post.?ToolUse/g, "").trim(); }
+function quickCliName(i) { return (i && (i.needs_cli || (i.id === "agy" ? "agy" : ""))) === "agy" ? "agy" : "Claude Code"; }
+function quickInstallHtml(i) {
+  const cmd = String((i && i.install_cmd) || "").trim(), isAgy = quickCliName(i) === "agy";
+  const title = isAgy ? tr("需要先安装 agy") : tr("需要先安装 Claude Code");
+  if (!cmd) return isAgy
+    ? `<div class="quick-install" data-qinstall="agy" style="width:100%"><div><b>${esc(title)}</b></div><div style="margin-top:4px"><a href="https://antigravity.google/" target="_blank" rel="noopener">${esc(tr("前往 Google Antigravity 官网下载安装"))}</a></div><div class="hint">${esc(tr("从官网安装并登录 agy 后，点重新检测"))}</div></div>`
+    : `<div class="quick-install" data-qinstall="claude" style="width:100%"><div><b>${esc(title)}</b></div><div style="margin-top:4px"><a href="https://docs.claude.com/en/docs/claude-code/overview" target="_blank" rel="noopener">${esc(tr("打开 Claude Code 官方安装页面"))}</a></div><div class="hint">${esc(tr("没有可复制的安装命令，请到官网安装；装完回到这里点“重新检测”"))}</div></div>`;
+  return `<div class="quick-install" data-qinstall="${esc(isAgy ? "agy" : "claude")}" style="width:100%"><div><b>${esc(title)}</b></div><div style="display:flex;gap:6px;align-items:center;margin-top:4px"><input data-qcmd type="text" readonly autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(cmd)}" onclick="this.select()" style="flex:1;min-width:0;font:12px/1.4 var(--mono);padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)" placeholder="${esc(tr("没有可复制的安装命令"))}"><button type="button" onclick="quickCopyInstall(this)">${esc(tr("复制命令"))}</button></div><div class="hint">${esc(tr("按 ⌘+空格，输入“终端”并回车；粘贴上面的命令再按回车；装完回到这里点“重新检测”"))}</div></div>`;
+}
+function quickInstallTopHtml(cmd, names) {
+  const c = String(cmd || "").trim(), who = String(names || "").trim(), steps = tr("按 ⌘+空格，输入“终端”并回车；粘贴上面的命令再按回车；装完回到这里点“重新检测”");
+  return `<div class="quick-install" data-qinstall="claude" style="width:100%;margin-bottom:8px"><div><b>${esc(tr("需要先安装 Claude Code"))}</b></div>` + (who ? `<div class="hint">${esc(tr("以下厂商需要先安装 Claude Code 才能用：{}", who))}</div>` : "") + (c ? `<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><input data-qcmd type="text" readonly autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(c)}" onclick="this.select()" style="flex:1;min-width:0;font:12px/1.4 var(--mono);padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)"><button type="button" onclick="quickCopyInstall(this)">${esc(tr("复制命令"))}</button></div><div class="hint">${esc(steps)}</div>` : `<div style="margin-top:4px"><a href="https://docs.claude.com/en/docs/claude-code/overview" target="_blank" rel="noopener">${esc(tr("打开 Claude Code 官方安装页面"))}</a></div><div class="hint">${esc(tr("没有可复制的安装命令，请到官网安装；装完回到这里点“重新检测”"))}</div>`) + `</div>`;
+}
+async function quickCopyInstall(btn) {
+  const box = btn && btn.closest ? btn.closest(".quick-install") : null, el = box ? box.querySelector("[data-qcmd]") : null;
+  const text = el ? String(el.value || el.textContent || "") : "";
+  if (!text) return false;
+  let ok = false;
+  try { ok = await ptyCopyText(text, null); } catch (e) {}
+  if (!ok && el) { try { el.focus(); el.select(); } catch (e) {} }
+  return ok;
+}
+function quickDesc(i) {
+  const map = {claude: "适合大多数任务；需要 Claude 订阅或按量付费。", ollama: "本地运行；免费，需要先安装并启动 ollama。", deepseek: "便宜、中文友好；按量付费。", kimi: "长上下文、中文友好；按量付费。", glm: "中文编程模型；按量付费。", qwen: "通义千问编程模型；按量付费。", agy: "Google Antigravity（Gemini）；适合调研和代码。", codex: "OpenAI Codex 命令行；按量付费。"};
+  return tr(map[String(i && i.id || "").toLowerCase()] || "按量付费；需要对应命令行或 API Key。");
+}
+function quickContinueWizard(id) { if (id) WIZ.pickProv = String(id); const d = $("dQuick"); if (d && d.open) d.close(); }
 function askLabels(text) {
   return /trust|信任/i.test(text || "") ? [tr("信任此文件夹"), tr("不信任")] : [tr("允许"), tr("拒绝")];
 }
@@ -3138,17 +3332,43 @@ function agentShort(a) {
 function undeliveredMark(a) {
   const u = a && a.undelivered;
   if (!u) return "";
-  const why = {menu: tr("停在菜单上"), dialog: tr("停在确认框上"), input: tr("输入框里有别的内容")}[u.why] || "";
+  const ob = String((a && a.onboard) || ((a && a.boss) && ((typeof S !== "undefined" && S && S.onboard) || (typeof HQ_STATE !== "undefined" && HQ_STATE && HQ_STATE.onboard))) || "");
+  if (ob === "theme" || ob === "security_notes" || ob === "login_method")
+    return `<span class="smark undelivered" title="${esc(tr("{} 条消息已排队，设置完成后会自动发出", u.count))}">${esc(tr("{} 条未送达", u.count))}</span>`;
+  const why = {menu: tr("停在菜单上"), dialog: tr("停在确认框上"), input: tr("输入框里有别的内容"), copy: tr("会话正在翻看历史，回到底部后自动发出"), leftover: tr("有一条消息留在输入框里没发出，请看一下是发送还是删掉")}[u.why] || "";
   return `<span class="smark undelivered" title="${esc(tr("{} 条没送到：{}", u.count, why))}">${esc(tr("{} 未送", u.count))}</span>`;
 }
 function agentSub(a) {
   const s = agentShort(a);  // 英文状态长，和会话名放不下时不写类型（悬停能看到），名字要看得全
   return a.undelivered || (LANG === "en" && disp(a).length + s.length > 14) ? s : (a.kind || "") + " · " + s;
 }
+function projectBossName(p) {
+  if (!p) return "-";
+  if (p.boss_label) return p.boss_label;
+  return p.boss && p.boss !== "boss" ? p.boss : (p.boss ? tr("总管") : "-");
+}
+function projectDisplayName(name) {
+  const n = String(name || "");
+  if (!n) return "";
+  const rows = [];
+  if (META && Array.isArray(META.projects)) rows.push(...META.projects);
+  if (typeof SIDEBAR !== "undefined" && SIDEBAR) {
+    if (SIDEBAR.hq) rows.push(SIDEBAR.hq);
+    if (Array.isArray(SIDEBAR.projects)) rows.push(...SIDEBAR.projects);
+    if (Array.isArray(SIDEBAR.archived)) rows.push(...SIDEBAR.archived);
+  }
+  const row = rows.find(p => p && p.name === n && (p.title || p.name));
+  return row ? (row.title || row.name) : n;
+}
+function syncCrumb() {
+  const el = $("crumb"); if (!el) return;
+  if (HOME_VIEW) { el.textContent = tr("大总管"); return; }
+  el.textContent = (META && META.multi && CUR_PROJECT) ? projectDisplayName(CUR_PROJECT) : "";
+}
 function projectHover(p) {
   if (!p) return "";
   const t = p.tasks || {};
-  let s = `${p.title || p.name}\n${tr("总管：{} · 在线 {}/{}\n进行中 {} · 受阻 {} · 待验收 {} · 完成", p.boss || "-", p.online || 0, p.agents_count || 0, t["进行中"] || 0, t["受阻"] || 0, t["待验收"] || 0)} ${t["完成"] || 0}`;
+  let s = `${p.title || p.name}\n${tr("总管：{} · 在线 {}/{}\n进行中 {} · 受阻 {} · 待验收 {} · 完成", projectBossName(p), p.online || 0, p.agents_count || 0, t["进行中"] || 0, t["受阻"] || 0, t["待验收"] || 0)} ${t["完成"] || 0}`;
   if (p.quota) s += `\n${tr("额度用完")} ${p.quota}`;
   if (p.last) s += `\n${tr("最近：")}${String(p.last).slice(0, 80).replace(/我(?= -> )/, L("我"))}`;
   if (p.backup_fail) s += `\n${tr("备份{}失败：", p.backup_fail.overdue ? tr("连续") : "")}${backupReasonText(p.backup_fail.reason || "")}`;
@@ -3382,7 +3602,9 @@ function spliceText(value, pos, text) {
 }
 function disp(a) {
   if (!a) return "";
-  return a.label || a.name || "";
+  if (a.label) return a.label;
+  if (a.boss) return tr("总管");
+  return a.name || "";
 }
 function dispTip(a) {
   return a && a.label ? `${tr("英文名：")}${a.name}` : "";
@@ -3683,7 +3905,9 @@ function projectMeta(p) {
   const total = p.agents_count !== undefined ? Number(p.agents_count) : ((p.agents || []).length);
   const online = p.online !== undefined ? Number(p.online) : ((p.statuses || []).filter(x => x !== "off").length);
   if (LANG === "en") return `${online}/${total} on · ${Number(t["进行中"] || 0)} doing · ${Number(t["待验收"] || 0)} review`;  // 英文长，放不下总管名，悬停能看到
-  return `${tr("总管 {} · 在线 {}/{} · 进行中 {} · 待验收", p.boss || "-", online, total, Number(t["进行中"] || 0))} ${Number(t["待验收"] || 0)}`;
+  const named = p.boss_label || (p.boss && p.boss !== "boss" ? p.boss : "");
+  if (!named) return `${tr("在线 {}/{} · 进行中 {} · 待验收", online, total, Number(t["进行中"] || 0))} ${Number(t["待验收"] || 0)}`;
+  return `${tr("总管 {} · 在线 {}/{} · 进行中 {} · 待验收", named, online, total, Number(t["进行中"] || 0))} ${Number(t["待验收"] || 0)}`;
 }
 function quotaAlert(remaining) {
   if (remaining === null || remaining === undefined || remaining === "" || isNaN(Number(remaining))) return null;
@@ -4038,11 +4262,43 @@ function quotaShortHtml(short) {
 }
 function wizardWorkdir(name, touched, current) {
   if (touched) return String(current ?? "");
-  return "~/hub-projects/" + String(name ?? "").trim();
+  if (!String(name ?? "").trim()) return "~/hub-projects/";
+  if (validProjectId(name)) return "~/hub-projects/" + String(name).trim();
+  const safe = String(name ?? "").trim().replace(/[^A-Za-z0-9_.-]+/g, "-").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "");
+  return "~/hub-projects/" + (safe || "project");
+}
+function validProjectId(s) {
+  const v = String(s || "").trim();
+  return /^[A-Za-z0-9_.-]{1,32}$/.test(v) && v !== "." && v !== ".." && /[A-Za-z0-9]/.test(v);
+}
+function projectNameProblem(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "请填项目名";
+  if (s === "." || s === ".." || !/[\p{L}\p{N}]/u.test(s)) return "项目名不能是 .、.. 或只有符号，请填字母、数字或中文";
+  return "";
+}
+function titleOptionProblem(title) {
+  return /^--/.test(String(title || "").trim()) ? "显示名不能以 -- 开头" : "";
+}
+function normalizeWorkdir(wd) {
+  return String(wd || "").trim().replace(/\/+$/, "").toLowerCase();
+}
+function workdirOwner(wd, projects, selfName) {
+  const w = normalizeWorkdir(wd);
+  if (!w) return "";
+  for (const p of (projects || [])) {
+    if (!p || !p.name || p.name === selfName) continue;
+    if (normalizeWorkdir(p.workdir) === w) return p.title || p.name;
+  }
+  return "";
 }
 function nonHqProjects(meta) {
   const rows = (meta && Array.isArray(meta.projects)) ? meta.projects : [];
   return rows.filter(p => p && p.name && p.name !== "hq");
+}
+function syncNoProjects() {
+  const none = !!(META && META.multi && Array.isArray(META.projects) && nonHqProjects(META).length === 0);
+  if (typeof document !== "undefined" && document.body && document.body.classList) document.body.classList.toggle("no-projects", none);
 }
 function wizardAutoWanted(meta) {
   const rows = (meta && Array.isArray(meta.projects)) ? meta.projects : [];
@@ -4402,18 +4658,30 @@ function drawerProjectValid(project, epoch) {
 }
 async function refresh() {
   if (!TOKEN) return;
-  const mySeq = ++stateSeq, targetProject = CUR_PROJECT;
+  const targetProject = CUR_PROJECT;
+  const targetEpoch = pollEpoch();
   const usageQuery = document.visibilityState === "visible" ? "?poll_agy_usage=1" : "?poll_agy_usage=0";
-  const res = await fetchJSON("/api/state" + usageQuery);
-  if (mySeq !== stateSeq || targetProject !== CUR_PROJECT) return;   // 切项目后丢弃晚到的旧响应
-  if (!res.ok) return;                                              // 4xx/5xx：保留上一份 S，不覆盖
+  pollLoadingStart("tabs");
+  const res = await pollJSON("/api/state", targetProject, "/api/state" + usageQuery);
+  if (targetProject !== CUR_PROJECT || targetEpoch !== pollEpoch()) return;   // 切项目后丢弃晚到的旧响应
+  if (!res.ok) { pollLoadingFail("tabs", res); return; }  // 4xx/5xx：保留上一份 S，不覆盖
   const d = res.data;
-  if (!d || !Array.isArray(d.agents)) { netProblem(500); return; }
+  if (!d || !Array.isArray(d.agents)) {
+    netProblem(500);
+    pollLoadingFail("tabs", {ok: false, status: 500});
+    return;
+  }
   if (META && META.multi) {
     const gotProj = d.project != null ? String(d.project) : "";
-    if (gotProj !== String(targetProject != null ? targetProject : "")) { netProblem(500); return; }
+    if (gotProj !== String(targetProject != null ? targetProject : "")) {
+      netProblem(500);
+      pollLoadingFail("tabs", {ok: false, status: 500});
+      return;
+    }
   }
+  pollLoadingSuccess("tabs");
   S = d;
+  if (Array.isArray(d.env_missing)) updateEnvMissing(d.env_missing);
   if (S.project == null) S.project = targetProject != null ? String(targetProject) : ((META && META.project) || "");
   setPlatform(S.platform);
   trackAskTransitions(S.project != null ? S.project : (CUR_PROJECT || ""), S.agents);
@@ -4437,20 +4705,29 @@ async function refresh() {
     lastRecTs = S.reconcile.ts;
     toast(tr("已从消息日志补回 {} 条未入收件箱的通知", S.reconcile.recovered));
   }
+  if (WIZ_LEAD.project && CUR_PROJECT === WIZ_LEAD.project) focusLeadForWizard(CUR_PROJECT);
   maybeAutoWizard();  // 首次打开：除 hq 外没有任何项目时才自动出向导
   loadQueued();
 }
 async function refreshAgyUsage() {
   if (!TOKEN || document.visibilityState !== "visible") return;
-  const mySeq = ++stateSeq, targetProject = CUR_PROJECT;
-  const res = await fetchJSON("/api/state?poll_agy_usage=1&refresh_agy_usage=1");
-  if (mySeq !== stateSeq || targetProject !== CUR_PROJECT) return;
-  if (!res.ok || !res.data || !Array.isArray(res.data.agents)) return;
+  const targetProject = CUR_PROJECT, targetEpoch = pollEpoch();
+  pollLoadingStart("tabs");
+  const res = await pollJSON("/api/state", targetProject, "/api/state?poll_agy_usage=1&refresh_agy_usage=1");
+  if (targetProject !== CUR_PROJECT || targetEpoch !== pollEpoch()) return;
+  if (!res.ok || !res.data || !Array.isArray(res.data.agents)) {
+    pollLoadingFail("tabs", res && !res.ok ? res : {ok: false, status: 500});
+    return;
+  }
+  pollLoadingSuccess("tabs");
   S = res.data;
   setPlatform(S.platform);
   renderStatus(selectedStatusAgent(S.agents, sel));
   renderItermHint(S.iterm_hint);
-  drawHead(); drawTabs(); drawBoard(); syncSplitPane();
+  drawHead();
+  drawTabs();
+  drawBoard();
+  syncSplitPane();
   renderVendorBar(S.vendors);
 }
 function resetItermHint() {
@@ -4514,6 +4791,75 @@ async function openItermHint() {
 let ASK_FULL = {};
 function askCacheKey(project, name) { return (project || "") + "|" + (name || ""); }
 function askViewFor(project, name, a) { return askViewState(a, ASK_FULL[askCacheKey(project, name)]); }
+const ONBOARD_SCREENS = {}, ONBOARD_DONE = {}, ONBOARD_BUSY = {};
+const ONBOARD_HIDE_MS = 6000;
+function setStable(el, html) {
+  if (!el) return;
+  const s = String(html == null ? "" : html), sig = "h:" + s;
+  if (el._stableSig === sig && el.firstChild) return;
+  el._stableSig = sig;
+  el.innerHTML = s;
+}
+function onboardKindOfState(st, a) { const k = String((a && a.onboard) || (st && st.onboard) || ""); return (k === "theme" || k === "security_notes") ? k : ""; }
+function onboardKindOf(project, a, home) { const st = home ? (typeof HQ_STATE !== "undefined" ? HQ_STATE : null) : (typeof S !== "undefined" ? S : null); return onboardKindOfState(st, a); }
+function onboardScreenEntry(project, name, kind) {
+  const key = (project || "") + "|" + (name || ""), cur = ONBOARD_SCREENS[key];
+  if (cur && cur.kind === kind) return cur;
+  const e = ONBOARD_SCREENS[key] = {kind, text: "", loading: true};
+  fetchJSON("/api/screen?project=" + encodeURIComponent(project || "") + "&name=" + encodeURIComponent(name || "")).then(res => { if (ONBOARD_SCREENS[key] !== e) return; e.loading = false; if (res.ok && res.data) e.text = String(res.data.text || ""); if (HOME_VIEW) renderHqBanner(); else drawHead(); });
+  return e;
+}
+function onboardTrim(t) { const a = String(t || "").replace(/\r/g, "").split("\n"); while (a.length && !a[0].trim()) a.shift(); while (a.length && !a[a.length - 1].trim()) a.pop(); return a.join("\n"); }
+function onboardDisplayText(project, name, kind, a) {
+  const e = onboardScreenEntry(project, name, kind);
+  const lines = String((e && e.text) || "").replace(/\r/g, "").split("\n");
+  const start = Math.max(0, lines.findLastIndex(l => /^\s*Security notes:?\s*$/.test(l)));
+  return onboardTrim(lines.slice(start).join("\n")).replace(/^[ \t]+/, "");
+}
+function onboardActive(project, name, a, home) {
+  const kind = onboardKindOf(project, a, home), key = (project || "") + "|" + (name || "");
+  if (!kind) { delete ONBOARD_DONE[key]; return ""; }
+  const done = ONBOARD_DONE[key];
+  if (done && (done.kind !== kind || Date.now() - done.at >= ONBOARD_HIDE_MS)) delete ONBOARD_DONE[key];
+  return ONBOARD_DONE[key] ? "" : kind;
+}
+function onboardGuideHtml(project, name, kind, a) {
+  const title = tr("Claude Code 第一次使用，还差几步"), msg = kind === "theme" ? tr("现在停在主题选择：选一个文字样式就能继续。点下面按钮会用默认主题。") : tr("现在停在安全说明。请看完下面的说明，再点“我看过了，继续”。");
+  const body = kind === "theme" ? "" : `<pre class="askbox onboardask" data-no-fold="1" style="max-height:36vh">${esc(onboardDisplayText(project, name, kind, a) || tr("正在读取…"))}</pre>`;
+  const btn = `<div class="row" style="justify-content:flex-start;margin-top:6px"><button type="button" class="primary onboard-continue" data-project="${esc(project || "")}" data-name="${esc(name || "")}" data-kind="${esc(kind)}" onclick="onboardContinue(this)">${esc(kind === "theme" ? tr("用默认主题继续") : tr("我看过了，继续"))}</button></div>`;
+  const queued = a && a.undelivered && a.undelivered.count ? `<div class="hint">${esc(tr("{} 条消息已排队，设置完成后会自动发出", a.undelivered.count))}</div>` : "";
+  return `<div class="onboard-guide"><div><b>${esc(title)}</b></div><div class="hint">${esc(msg)}</div>${queued}${body}${btn}</div>`;
+}
+function onboardBannerRender(b, home, project, name, kind, a) {
+  const html = onboardGuideHtml(project, name, kind, a);
+  setStable(b, home ? `<div class="banner" style="display:block">${html}</div>` : html);
+  if (!home) b.style.display = "block";
+}
+async function onboardContinue(btn) {
+  if (!btn || btn.disabled) return;
+  const project = btn.dataset.project || "", name = btn.dataset.name || "", kind = btn.dataset.kind || "", bad = tr("这一步已经变了，请刷新后再试"); if (!project || !name || !kind) return;
+  const key = (project || "") + "|" + (name || ""); if (ONBOARD_BUSY[key]) return;
+  const isHome = HOME_VIEW && (project === "hq" || project === (((META && META.project) || "hq"))), curSt = isHome ? HQ_STATE : S;
+  const curA = ((curSt && curSt.agents) || []).find(x => x && x.name === name) || null, selOk = isHome ? (HOME_VIEW && hqBossName() === name) : (!HOME_VIEW && CUR_PROJECT === project && sel === name);
+  if (!curSt || onboardKindOfState(curSt, curA) !== kind || !selOk) { toast(bad); return; }
+  ONBOARD_BUSY[key] = kind; btn.disabled = true;
+  try {
+    const res = await fetchJSON("/api/state?project=" + encodeURIComponent(project) + "&poll_agy_usage=0"), freshA = ((res.ok && res.data && res.data.agents) || []).find(x => x && x.name === name) || null;
+    const nowOk = res.ok && res.data && Array.isArray(res.data.agents) && onboardKindOfState(res.data, freshA) === kind && (isHome ? (HOME_VIEW && hqBossName() === name) : (!HOME_VIEW && CUR_PROJECT === project && sel === name));
+    if (!nowOk) { toast(bad); return; }
+    const r = await actRes({act: "onboard_continue", project, name, kind}, {toast: false, skipRefresh: true});
+    if (!r.ok || !r.httpOk) { toast(r.msg || tr("操作失败")); return; }
+    ONBOARD_DONE[key] = {kind, at: Date.now()};
+    if (isHome) { const b = $("hqBanner"); if (b) setStable(b, ""); } else { const b = $("banner"); if (b) { b.style.display = "none"; setStable(b, ""); } }
+    if (r.msg) toast(r.msg);
+    setTimeout(() => {
+      if (isHome) { if (HOME_VIEW && hqBossName() === name) renderHqBanner(); }
+      else if (!HOME_VIEW && CUR_PROJECT === project && sel === name) drawHead();
+    }, ONBOARD_HIDE_MS);
+    if (isHome) { await refreshHome(); await refreshHqState(); await drawHqScreen(); renderHqBanner(); } else if (CUR_PROJECT === project) { await refresh(); drawHead(); drawScreen(); } else drawHead();
+    loadSidebar();
+  } finally { delete ONBOARD_BUSY[key]; if (btn.isConnected) btn.disabled = false; }
+}
 function askCurrentAgent(project, name) {
   if (project === "hq" && HQ_STATE) {
     const a = (HQ_STATE.agents || []).find(x => x && x.name === name);
@@ -4714,7 +5060,7 @@ async function approveRawAsk(btn) {
 function drawHead() {
   syncTermAskBar();
   const a = selectedStatusAgent(S.agents, sel);
-  if (!a) { $("ahead").innerHTML = ""; $("banner").style.display = "none"; $("banner").innerHTML = ""; return; }
+  if (!a) { $("ahead").innerHTML = ""; $("banner").style.display = "none"; setStable($("banner"), ""); return; }
   const clock = $("quotaClock");
   if (clock) {
     const hasClock = quotaClockVisible(a);
@@ -4738,32 +5084,33 @@ function drawHead() {
   const b = $("banner");
   if (quotaResumeExited(a)) {
     b.style.display = "block";
-    b.innerHTML = tr("额度应已恢复。会话已退出，不会自动启动，点“恢复”可手动启动。");
+    setStable(b, tr("额度应已恢复。会话已退出，不会自动启动，点“恢复”可手动启动。"));
   }
   else if (a.st === "needs_login") {
     b.style.display = "block";
-    b.textContent = needsLoginText(PLATFORM, activeTmuxSession());
+    setStable(b, esc(needsLoginText(PLATFORM, activeTmuxSession())));
   }
   else if (a.st === "off" && a.queued > 0) {
     b.style.display = "block";
-    b.innerHTML = `${tr("对方还没启动，已有 {} 条消息排队。", a.queued)} <button class="primary" data-act="up" data-name="${esc(a.name)}" onclick="actNamed(this)">${tr("启动")}</button>`;
+    setStable(b, `${tr("对方还没启动，已有 {} 条消息排队。", a.queued)} <button class="primary" data-act="up" data-name="${esc(a.name)}" onclick="actNamed(this)">${tr("启动")}</button>`);
   }
   else if (a.switch_suspect) {
     b.style.display = "block";
-    b.innerHTML = `${tr("模型切换疑似失败：{}。会话没有丢，请换模型或人工确认。", esc(a.switch_suspect))} <button class="warn" data-name="${esc(a.name)}" onclick="openModel(this.dataset.name)">${tr("换模型")}</button>`;
+    setStable(b, `${tr("模型切换疑似失败：{}。会话没有丢，请换模型或人工确认。", esc(a.switch_suspect))} <button class="warn" data-name="${esc(a.name)}" onclick="openModel(this.dataset.name)">${tr("换模型")}</button>`);
   }
   else if (a.switch_unconfirmed) {
     b.style.display = "block";
-    b.innerHTML = `${tr("切换后会话仍在忙，没看到测试消息，不影响使用。")} <button class="warn" data-name="${esc(a.name)}" onclick="openModel(this.dataset.name)">${tr("换模型")}</button> <button data-act="ignore_switch" data-name="${esc(a.name)}" onclick="actNamed(this)">${tr("忽略")}</button>`;
+    setStable(b, `${tr("切换后会话仍在忙，没看到测试消息，不影响使用。")} <button class="warn" data-name="${esc(a.name)}" onclick="openModel(this.dataset.name)">${tr("换模型")}</button> <button data-act="ignore_switch" data-name="${esc(a.name)}" onclick="actNamed(this)">${tr("忽略")}</button>`);
   }
   else if (a.quota_recovering) {
     b.style.display = "block";
-    b.innerHTML = tr("额度已到恢复时间，正在自动继续任务。旧报错可能还留在屏幕上，续跑一次后若仍报额度会重新等待。");
+    setStable(b, tr("额度已到恢复时间，正在自动继续任务。旧报错可能还留在屏幕上，续跑一次后若仍报额度会重新等待。"));
   }
   else if (a.model_error) {
     b.style.display = "block";
-    b.innerHTML = `${tr("模型不可用：{}。换一个模型或厂商后会话会重启（上下文会尽量保留）。", esc(a.model_error))} <button class="warn" data-name="${esc(a.name)}" onclick="openModel(this.dataset.name)">${tr("换模型")}</button>`;
+    setStable(b, `${tr("模型不可用：{}。换一个模型或厂商后会话会重启（上下文会尽量保留）。", esc(a.model_error))} <button class="warn" data-name="${esc(a.name)}" onclick="openModel(this.dataset.name)">${tr("换模型")}</button>`);
   }
+  else if (onboardKindOf(CUR_PROJECT, a, false)) { const ok = onboardActive(CUR_PROJECT, a.name, a, false); if (ok) onboardBannerRender(b, false, CUR_PROJECT, a.name, ok, a); else { b.style.display = "none"; setStable(b, ""); } }
   else if (a.st === "ask") {
     const av = askViewFor(CUR_PROJECT || "", a.name, a);
     const lb = askLabels(a.ask_text && !av.full ? a.ask_text : (av.text || ""));
@@ -4779,7 +5126,7 @@ function drawHead() {
     const prevRawScroll = collectAskRawScroll(b);
     b.style.display = "block";
     if (av.choice === "question") {
-      b.innerHTML = `<div class="askquestion"><div class="askqtip">${esc(ASK_QUESTION_TIP)}</div>${askQuestionKeysHtml(CUR_PROJECT || "", a.name)}</div>`;
+      setStable(b, `<div class="askquestion"><div class="askqtip">${esc(ASK_QUESTION_TIP)}</div>${askQuestionKeysHtml(CUR_PROJECT || "", a.name)}</div>`);
       return;
     }
     if (raw.ok) {
@@ -4787,10 +5134,10 @@ function drawHead() {
       const allow = askRawAllowVisible(raw)
         ? `<button type="button" class="warn askrawallow" data-project="${esc(CUR_PROJECT || "")}" data-name="${esc(a.name)}" onclick="event.stopPropagation(); approveRawAsk(this)">${tr("我看过了，允许")}</button>`
         : `<div class="hint">${esc(askRawNoAllowText(raw))}</div>`;
-      b.innerHTML = `${tr("它卡在确认框，请看完原始屏幕再决定：")}${askRawBlockHtml(CUR_PROJECT || "", a.name, raw, allow + deny)}`;
+      setStable(b, `${tr("它卡在确认框，请看完原始屏幕再决定：")}${askRawBlockHtml(CUR_PROJECT || "", a.name, raw, allow + deny)}`);
     } else {
       const tip = canRaw ? tr("面板看不准这个确认框，点“看原始屏幕”看完再决定。") : g.tip;
-      b.innerHTML = `${isTrust ? tr("它要你确认是否信任这个工作文件夹：") : tr("它卡在确认框，等你决定：")}<pre class="askbox">${esc(av.text || tr("（看下面屏幕最后几行）"))}</pre>
+      setStable(b, `${isTrust ? tr("它要你确认是否信任这个工作文件夹：") : tr("它卡在确认框，等你决定：")}<pre class="askbox">${esc(av.text || tr("（看下面屏幕最后几行）"))}</pre>
         ${g.allow ? `<button class="warn" data-act="approve" data-name="${esc(a.name)}" data-force="1" data-seen="${esc(seen)}" data-ask-sig="${esc(a.ask_sig || "")}" onclick="actNamed(this)">${lb[0]}</button>` : ""}
         ${fullBtn}
         ${rawBtn}
@@ -4798,7 +5145,7 @@ function drawHead() {
         <button data-act="deny" data-name="${esc(a.name)}" data-ask-sig="${esc(a.ask_sig || "")}" onclick="actNamed(this)">${lb[1]}</button>
         ${av.err ? `<div class="field-err" role="alert">${esc(av.err)}</div>` : ""}
         <div class="hint${g.allow ? " canhide" : ""}">${esc(tip)}</div>
-        <span class="hint">${tr("按钮由你决定；输入框为空时也可用键盘 ↑/↓/回车/Esc 操作确认框。")}</span>`;
+        <span class="hint">${tr("按钮由你决定；输入框为空时也可用键盘 ↑/↓/回车/Esc 操作确认框。")}</span>`);
     }
     applyAskRawScroll(b, prevRawScroll);
   }
@@ -4807,19 +5154,19 @@ function drawHead() {
     const when = a.quota_reset_at ? fmtTime(a.quota_reset_at) : "";
     b.style.display = "block";
     const gap = LANG === "en" ? " " : "";  // 英文句子之间要空格
-    b.innerHTML = `${when
+    setStable(b, `${when
       ? (a.st === "off" ? tr("额度用完，约 {} 恢复。会话已退出，到点不会自动启动。单独点“恢复”可手动启动。", esc(when))
         : `${tr("这个会话的额度用完了，预计 {} 恢复。", esc(when))}${gap}${a.quota_auto_resume === false ? tr("自动继续已关闭。") : tr("恢复后自动继续当前任务。")}`)
       : tr("这个会话的额度（类似话费）用完了，屏幕上会写多久后恢复。")}${gap}${tr("也可以先把任务转交，恢复后自动转回。")}${gap}${(a.provider || a.kind) === "agy" && a.st === "quota"
         ? ` <button class="warn" data-name="${esc(a.name)}" onclick="openQuotaModel(this.dataset.name)">${tr("换个模型继续")}</button>` : ""}${cands.length
         ? `${tr("把它的任务转给")} <select id="hoTo">${cands.map(x => `<option value="${esc(x.name)}">${esc(disp(x))}${tr("（{}）", esc(x.model))}</option>`).join("")}</select> <button class="warn" data-from="${esc(a.name)}" onclick="handoff(this.dataset.from)">${tr("转交")}</button>`
-        : `<span class="hint">${tr("（暂无在线且空闲的会话可接手）")}</span>`}`;
+        : `<span class="hint">${tr("（暂无在线且空闲的会话可接手）")}</span>`}`);
   }
   else if (a.summary_resumed) {
     b.style.display = "block";
-    b.textContent = tr("这个会话的上下文已用摘要延续（切换模型时旧会话 thinking 签名不兼容，无法 resume）。");
+    setStable(b, esc(tr("这个会话的上下文已用摘要延续（切换模型时旧会话 thinking 签名不兼容，无法 resume）。")));
   }
-  else { b.style.display = "none"; b.innerHTML = ""; }
+  else { b.style.display = "none"; setStable(b, ""); }
 }
 async function toggleQuotaClock() {
   const button = $("quotaClock");
@@ -5075,6 +5422,7 @@ function openMoreMenu() {
   const menu = $("moreMenu"), btn = $("moreBtn");
   if (!menu || !btn) return;
   syncNotifyMenuLabel();
+  syncLowMemMenuLabel();
   menu.style.display = "block"; moreMenuOpen = true; btn.setAttribute("aria-expanded", "true");
   const first = menu.querySelector("button"); if (first) first.focus();
 }
@@ -5093,6 +5441,7 @@ function moreMenuAct(which) {
   if (which === "quick") openQuick();
   else if (which === "settings") openSettings();
   else if (which === "lowmem") toggleLowMemMode();
+  else if (which === "termrender") toggleTermRenderer();
   else if (which === "notify") requestAskNotifyPermission();
 }
 document.addEventListener("click", e => {
@@ -5194,16 +5543,49 @@ function emptyStartKey(name, project) { return (project || CUR_PROJECT || "") + 
 function neverStartedHtml(name, err, project) {
   return `<div class="empty empty-guide never-started" data-never-started="${esc(name)}"><div class="empty-msg">${tr("这个会话还没启动")}</div><div class="empty-actions" style="margin-top:10px"><button class="primary" data-start-name="${esc(name)}" data-start-project="${esc(project || "")}" onclick="startEmptySession(this.dataset.startName, this.dataset.startProject)">${tr("启动")}</button></div>${err ? `<div class="field-err" role="alert" style="max-width:520px;margin:8px auto 0">${esc(err)}</div>` : ""}</div>`;
 }
-function stoppedEmptyHtml(name, err, project, talked = false) {
-  return `<div class="empty empty-guide never-started stopped-empty" data-stopped-name="${esc(name)}"><div class="empty-msg">${tr("这个会话已停用")}</div><div class="hint" style="margin-top:6px">${talked ? tr("它现在没有在运行") : tr("它还没聊过")}${tr("，点“启动”可以重新启用。")}</div><div class="empty-actions" style="margin-top:10px"><button class="primary" data-start-name="${esc(name)}" data-start-project="${esc(project || "")}" onclick="startEmptySession(this.dataset.startName, this.dataset.startProject)">${tr("启动")}</button></div>${err ? `<div class="field-err" role="alert" style="max-width:520px;margin:8px auto 0">${esc(err)}</div>` : ""}</div>`;
+function stoppedEmptyHtml(name, err, project, talked = false, exited = false) {
+  const tag = exited ? "exited" : "stopped";
+  return `<div class="empty empty-guide never-started ${tag}-empty" data-${tag}-name="${esc(name)}"><div class="empty-msg">${tr(exited ? "这个会话已退出" : "这个会话已停用")}</div><div class="hint" style="margin-top:6px">${talked ? tr("它现在没有在运行") : tr("它还没聊过")}${tr("，点“恢复”可以重新启用。")}</div><div class="empty-actions" style="margin-top:10px"><button class="primary" data-start-name="${esc(name)}" data-start-project="${esc(project || "")}" onclick="startEmptySession(this.dataset.startName, this.dataset.startProject)">${tr("恢复")}</button></div>${err ? `<div class="field-err" role="alert" style="max-width:520px;margin:8px auto 0">${esc(err)}</div>` : ""}</div>`;
+}
+function exitedBarHtml(name, err, project) {
+  return `<div class="exited-bar" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px;background:var(--card-bg);white-space:normal"><span>${tr("这个会话已退出")}</span><button type="button" class="primary" data-start-name="${esc(name)}" data-start-project="${esc(project || "")}" onclick="startEmptySession(this.dataset.startName, this.dataset.startProject)">${tr("恢复")}</button>${err ? `<span class="field-err" role="alert" style="margin:0">${esc(err)}</span>` : ""}</div>`;
 }
 function runningEmptyHtml() {
   return '<div class="empty empty-guide">' + tr("会话正在运行，暂时还没有对话内容。") + '</div>';
 }
+function emptyStateKind(a) {
+  if (!a || a.running === true || (a.st && a.st !== "off")) return "";
+  if (a.stopped === true) return "stopped";
+  if (sessionNeverStarted(a, null)) return "never";
+  return a.started === true ? "exited" : "";
+}
+function showSessionEmpty(home, name, project, a) {
+  const kind = emptyStateKind(a);
+  if (!kind) return false;
+  const key = emptyStartKey(name, project), err = emptyStartErrors[key] || "";
+  const html = kind === "stopped" ? stoppedEmptyHtml(name, err, project, a.started !== false)
+    : kind === "exited" ? stoppedEmptyHtml(name, err, project, true, true)
+    : neverStartedHtml(name, err, project);
+  if (ptyTarget || ptyTerm) ptyStop();
+  if (home) {
+    const raw = $("hqScreen"), conv = $("hqConv"), hint = $("hqNewHint");
+    if (raw) raw.style.display = "none";
+    if (conv) { conv.style.display = "block"; if (conv.innerHTML !== html) conv.innerHTML = html; }
+    lastHqScreen = html; hideRawTag("hqRawTag");
+    if (hint) hint.style.display = "none";
+  } else {
+    const el = $("screen"), hint = $("newHint"), pinned = $("pinned");
+    if (el) { el.style.display = ""; if (el.innerHTML !== html) el.innerHTML = html; }
+    lastScreen = html; hideRawTag("rawTag");
+    if (hint) hint.style.display = "none";
+    if (pinned) { pinned.textContent = ""; pinned.style.display = "none"; }
+  }
+  return true;
+}
 async function startEmptySession(name, project) {
   if (!name) return;
-  const key = emptyStartKey(name, project);
-  for (const root of [$("screen"), $("hqConv")]) {
+  const key = emptyStartKey(name, project), isHome = HOME_VIEW;
+  for (const root of [$("screen"), $("hqScreen"), $("hqConv")]) {
     if (!root) continue;
     const btn = Array.from(root.querySelectorAll("button[data-start-name]")).find(x =>
       x.dataset.startName === name && (x.dataset.startProject || "") === (project || ""));
@@ -5215,12 +5597,12 @@ async function startEmptySession(name, project) {
   const msg = typeof r.msg === "string" ? r.msg.trim() : "";
   if (startActionFailed(r, msg, name)) {
     emptyStartErrors[key] = msg || (r.status ? tr("启动失败（HTTP {}）", r.status) : tr("启动失败：服务器无响应"));
-    if (project) { lastHqScreen = ""; if (HOME_VIEW) await drawHqScreen(); }
+    if (isHome) { lastHqScreen = ""; await drawHqScreen(); }
     else { lastScreen = ""; await drawScreen(); }
     return;
   }
   if (msg) toast(msg);
-  if (project) { await refreshHome(); await drawHqScreen(); }
+  if (isHome) { await refreshHome(); await drawHqScreen(); }
   else { await refresh(); await drawScreen(); }
   loadSidebar();
 }
@@ -5260,13 +5642,21 @@ async function drawScreen() {
   }
   const target = sel, projectNow = CUR_PROJECT;
   const mode = ptyEffectiveMode();
+  const a = selectedStatusAgent(S.agents, target), kind = emptyStateKind(a);
   if (mode === "term") {
-    renderStatus(selectedStatusAgent(S.agents, target));
-    syncKeysBar(CUR_PROJECT, S.agents || [], selectedStatusAgent(S.agents, target));
-    ptyEnsureOpen(projectNow, target, false);
-    return;
+    renderStatus(a);
+    syncKeysBar(CUR_PROJECT, S.agents || [], a);
+    if (kind && kind !== "exited") { screenSeq++; screenTarget = target; showSessionEmpty(false, target, projectNow, a); return; }
+    if (kind !== "exited") { ptyEnsureOpen(projectNow, target, false); return; }
   }
   if (ptyTarget || ptyTerm) ptyStop();
+  if (kind && kind !== "exited") {
+    screenSeq++; screenTarget = target;
+    renderStatus(a);
+    syncKeysBar(CUR_PROJECT, S.agents || [], a);
+    showSessionEmpty(false, target, projectNow, a);
+    return;
+  }
   const flightKey = projectNow + "|" + target;
   if (screenFlight && screenFlight.key === flightKey && screenFlight.seq === screenSeq &&
       Date.now() - screenFlight.t < 20000) return;
@@ -5283,10 +5673,9 @@ async function drawScreen() {
   let j = null;
   try { j = learned(await r.json()); } catch (e) { return; }
   if (!j) return;
-  if (mySeq !== screenSeq || target !== sel || projectNow !== CUR_PROJECT || ptyEffectiveMode() === "term") return;
+  if (mySeq !== screenSeq || target !== sel || projectNow !== CUR_PROJECT || (ptyEffectiveMode() === "term" && kind !== "exited")) return;
   const t = j.text;
   fillSuggest(j.suggest || "");
-  const a = selectedStatusAgent(S.agents, target);
   if (a && a.st === "ask" && syncAskCacheWithScreen(CUR_PROJECT || "", target, t || "")) drawHead();
   syncKeysBar(CUR_PROJECT, S.agents || [], a);
   renderStatus(a);
@@ -5351,21 +5740,25 @@ async function drawScreen() {
   if (selectionBlocksRedraw(el, getSelection(), screenDragging)) {
     pendingRedraw = true; $("newHint").style.display = "block"; return;
   }
-  if (mode === "chat" && !String(body || "").trim()) {
-    const never = sessionNeverStarted(a, null);
-    const stopped = sessionStoppedUnused(a, null);
-    if (never || stopped || (a && a.running === true)) {
-      const emptyKey = emptyStartKey(target, projectNow);
-      const emptyErr = emptyStartErrors[emptyKey] || "";
-      const emptyHtml = never ? neverStartedHtml(target, emptyErr, projectNow)
-        : stopped ? stoppedEmptyHtml(target, emptyErr, projectNow, a.started !== false) : runningEmptyHtml();
-      if (emptyHtml === lastScreen && !switched) { pendingRedraw = false; $("newHint").style.display = "none"; hideRawTag("rawTag"); return; }
-      el.innerHTML = emptyHtml; lastScreen = emptyHtml; hideRawTag("rawTag");
-      scrollToBottom(el); pendingRedraw = false; $("newHint").style.display = "none";
-      return;
-    }
+  if (a && a.running === true && !String(body || "").trim()) {
+    const emptyHtml = runningEmptyHtml();
+    if (emptyHtml === lastScreen && !switched) { pendingRedraw = false; $("newHint").style.display = "none"; hideRawTag("rawTag"); return; }
+    el.innerHTML = emptyHtml; lastScreen = emptyHtml; hideRawTag("rawTag");
+    scrollToBottom(el); pendingRedraw = false; $("newHint").style.display = "none";
+    return;
   }
-  const html = rawHtml(body || tr("（这个会话没在运行，点右上“恢复”）"), target, a && a.cwd);
+  if (kind === "exited") {
+    const err = emptyStartErrors[emptyStartKey(target, projectNow)] || "";
+    let html;
+    if (!String(body || "").trim()) html = stoppedEmptyHtml(target, err, projectNow, true, true);
+    else html = exitedBarHtml(target, err, projectNow) + rawHtml(body, target, a && a.cwd);
+    if (html === lastScreen && !switched) { pendingRedraw = false; $("newHint").style.display = "none"; if (!String(body || "").trim()) hideRawTag("rawTag"); else showRawTag("rawTag", el); return; }
+    el.innerHTML = html; lastScreen = html;
+    if (!String(body || "").trim()) hideRawTag("rawTag"); else showRawTag("rawTag", el);
+    scrollToBottom(el); pendingRedraw = false; $("newHint").style.display = "none";
+    return;
+  }
+  const html = rawHtml(body || tr("这个会话没在运行"), target, a && a.cwd);
   if (html === lastScreen && !switched) { pendingRedraw = false; $("newHint").style.display = "none"; showRawTag("rawTag", el); return; }
   el.innerHTML = html; lastScreen = html; showRawTag("rawTag", el);
   scrollToBottom(el); pendingRedraw = false; $("newHint").style.display = "none";
@@ -5977,7 +6370,9 @@ async function deleteAgentFromMenu() {
 function openLabel(name) {
   const a = (S.agents || []).find(x => x.name === name); if (!a) return;
   labelTarget = name;
-  $("labelInput").value = disp(a);
+  const inp = $("labelInput");
+  inp.value = a.label || "";
+  inp.placeholder = a.label ? tr("留空恢复默认显示") : (a.name || "");
   $("labelBase").textContent = `${tr("英文名：")}${name}`;
   $("labelMsg").textContent = "";
   labelPreview();
@@ -6028,12 +6423,14 @@ document.addEventListener("click", e => {
 $("dLabel").addEventListener("cancel", () => { labelTarget = null; });
 $("labelInput").addEventListener("input", labelPreview);
 function pick(n) {
+  if (WIZ_LEAD.project) WIZ_LEAD.project = "";  // 用户手动选了会话：取消创建后的自动选中总管
   hideSlash();
   dropSuggest(); resetScreenView();
   sel = localStorage.sel = n;
   syncDrafts();
   queuedTargetChanged();
   renderStatus(selectedStatusAgent(S.agents, sel));
+  { const ip = $("input"); if (ip) ip.placeholder = tr("给当前会话发消息：回车发送，Shift+回车换行"); }
   refresh(); drawScreen(); $("input").focus();
   updateAttachHints();
   drawHead();  // 确认横幅马上换成这个会话的，不等下一次刷新
@@ -6649,7 +7046,8 @@ $("dAgent").addEventListener("close", () => {
   if ($("dAgent").open) return;  // close 事件是稍后才来的：已经重新打开，就不能把新这次的创建作废
   agentDialogEpoch += 1; setAgentCreating(false);
 });
-$("dQuick").addEventListener("close", () => { afterQuickClosed(); });
+$("dQuick").addEventListener("close", () => { if (!$("dQuick").open) quickDialogClosed(); afterQuickClosed(); });
+$("dLogin").addEventListener("close", () => { if (!$("dLogin").open) loginDialogClosed(); });
 $("tTitle").addEventListener("input", () => { if ($("tTitle").value.trim()) $("tTitleErr").style.display = "none"; });
 let P = null;  // 模型厂商列表（/api/providers）
 let agentBaseEdited = false;
@@ -6715,7 +7113,7 @@ function syncAgentBase(force = false) {
   }
 }
 async function openAgent() {
-  agentDialogEpoch += 1;
+  const epoch = ++agentDialogEpoch;
   agentCreatedName = "";
   agentCreatedProject = "";
   setAgentCreating(false);
@@ -6740,8 +7138,11 @@ async function openAgent() {
   const provSel = $("aProvider");
   provSel.innerHTML = ""; provSel.value = ""; provSel.dataset.sig = "";
   $("dAgent").showModal(); $("aName").focus();
-  if (!P) $("mhint").textContent = tr("正在读取模型厂商…");
+  $("mhint").textContent = P ? "" : tr("正在读取模型厂商…");
+  const mcb = $("mConnectBtn"); if (mcb) mcb.style.display = "none";
+  QMAP = {}; QREC = "";
   await loadProviders();  // 失败时 P 仍为 null，下次打开再读
+  if (!$("dAgent").open || epoch !== agentDialogEpoch) return;
   const list = P || [];
   provSel.innerHTML = (list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")
     || '<option value="">' + tr("（没有可用厂商，检查 providers.json）") + '</option>') + `<option value="shell">${esc(tr("纯终端（Shell）"))}</option>`;
@@ -6749,6 +7150,7 @@ async function openAgent() {
   fillProvider();
   const createBtn = $("aCreateBtn");
   if (createBtn && home) createBtn.disabled = !destProject;
+  refreshAgentQuick(epoch);
 }
 function curProvider() { const v = $("aProvider").value; return v === "shell" ? {id: "shell", name: tr("纯终端（Shell）"), kind: "shell", needs_key: false, has_key: true, models: []} : ((P || []).find(p => p.id === v) || {}); }
 function modelSelectChanged(selId, inpId) {
@@ -6823,6 +7225,7 @@ function snapshotModel(selId, inpId) {
 function fillProvider(keep) {
   const p = curProvider();
   const seq = ++aModelSeq;
+  updateAgentClaudeHint(p);
   const cur = keep ? keep.cur : "";
   ["aModelLabel", "aModelSel", "aModel", "mhint", "aModelErr"].forEach(id => { const e = $(id); if (e) e.style.display = ""; });
   if (p.id === "shell") {
@@ -6849,8 +7252,20 @@ function fillProvider(keep) {
   const needKey = !!(p.needs_key && !p.has_key);
   $("keyRow").style.display = needKey ? "block" : "none";
   if (!needKey) { const ke = $("aKeyErr"); if (ke) ke.textContent = ""; }
+}
+function updateAgentClaudeHint(p) {
+  p = p || curProvider();
+  const mc = $("mConnectBtn"), mh = $("mhint");
+  if (!p || !p.id) { if (mc) mc.style.display = "none"; if (mh) mh.textContent = ""; return; }
+  const cq = p.id === "claude" && typeof QMAP !== "undefined" && QMAP ? QMAP.claude : null;
+  const cState = !cq ? "" : ((cq.logged_in || cq.available) ? "in" : "out");
+  if (mc) mc.style.display = (p.id === "claude" && cState === "out") ? "" : "none";
+  if (p.id === "shell") return;
   const n = modelOptions(p).length;
-  $("mhint").textContent = L(p.tips || "") + (n ? tr("（共 {} 个建议模型，点模型框选）", n) : (p.id === "agy" ? tr("（模型清单从 agy 读取，点模型框选）") : ""));
+  const tip = p.id === "claude"
+    ? (cState === "in" ? tr("已登录 Claude 账号，可以直接用") : cState === "out" ? tr("点“接入模型”登录") : "")
+    : L(p.tips || "");
+  if (mh) mh.textContent = p.id === "claude" ? tip : tip + (n ? tr("（共 {} 个建议模型，点模型框选）", n) : (p.id === "agy" ? tr("（模型清单从 agy 读取，点模型框选）") : ""));
 } // 快速接入关闭后：重新读厂商/检测结果，刷新还开着的弹窗（保留已填内容）
 async function afterQuickClosed() {
   const agentOpen = $("dAgent") && $("dAgent").open;
@@ -6859,7 +7274,9 @@ async function afterQuickClosed() {
   await loadProviders(true);
   await refreshQuickMap();
   if (wizOpen && $("dWizard").open) {
-    fillWizardProviders(true);
+    const prefer = WIZ.pickProv || "";
+    WIZ.pickProv = "";
+    fillWizardProviders(true, prefer);
     if (usableProviders().length && !WIZ.busy) setWizardFieldError(null, "wizErr", "");  // 已经接好了，旧的红字不留
   }
   if (agentOpen && $("dAgent").open) refreshAgentProviders();
@@ -7000,7 +7417,7 @@ function agentOptions(first, agents) {
   const list = agents || taskContextAgents();
   return first + list.map(a => `<option value="${esc(a.name)}">${esc(disp(a))}${tr("（{}）", esc(a.model))}</option>`).join("");
 }
-let tModelTouched = false, tAgyRows = null, taskOpenSeq = 0;
+let tModelTouched = false, tAgyRows = null, taskOpenSeq = 0, taskSubmittingSeq = 0, taskFailedDraft = null;
 function currentProjectWorkdir() {
   const name = (HOME_VIEW ? ((META && META.project) || CUR_PROJECT) : ((S && S.project) || (META && META.project)))
     || (SIDEBAR && SIDEBAR.project) || "";
@@ -7103,6 +7520,12 @@ function tOutChanged() {
   if (v === OUT_OTHER) { inp.style.display = ""; inp.focus(); $("tOutTip").textContent = ""; sel.title = ""; }
   else { inp.style.display = "none"; inp.value = ""; $("tOutTip").textContent = v || ""; sel.title = v || ""; }
 }
+function taskFormSnapshot() {
+  return {title: $("tTitle").value, to: $("tTo").value, outSel: $("tOutSel").value, out: $("tOut").value,
+    modelSel: $("tModelSel").value, model: $("tModel").value, modelTouched: tModelTouched,
+    workspace: $("tWorkspace") ? $("tWorkspace").value : "default", depends: $("tDepends") ? $("tDepends").value : "",
+    moreOpen: $("tMore") ? $("tMore").open : false};
+}
 function resetTaskForm() {
   $("tTitle").value = ""; $("tTitleErr").style.display = "none";
   $("tTo").value = "";
@@ -7116,7 +7539,9 @@ function resetTaskForm() {
   else { $("tModelSel").innerHTML = `<option value="">${tr("不指定")}</option><option value="${MANUAL_MODEL}">${tr("手动填写…")}</option>`; $("tModelSel").value = ""; }
 }
 async function openTask() {
-  const seq = ++taskOpenSeq;
+  const seq = ++taskOpenSeq, curProj = String(CUR_PROJECT || ""), pendingDraft = taskFailedDraft;
+  const draft = pendingDraft && String(pendingDraft.project || "") === curProj ? pendingDraft : null;
+  if (draft) taskFailedDraft = null;
   $("tTo").innerHTML = agentOptions('<option value="">' + tr("交给总管去分配") + '</option>');
   $("tTo").value = "";
   $("tTitle").value = ""; $("tTitleErr").style.display = "none";
@@ -7133,13 +7558,27 @@ async function openTask() {
   $("tOutTip").textContent = ""; $("tOutSel").title = "";
   $("tModelSel").innerHTML = `<option value="">${tr("不指定")}</option><option value="${MANUAL_MODEL}">${tr("手动填写…")}</option>`;
   $("tModelSel").value = ""; $("tModel").value = ""; $("tModel").style.display = "none";
+  if (draft) {
+    $("tTitle").value = draft.title || "";
+    $("tTitleErr").textContent = draft.error || ""; $("tTitleErr").style.display = draft.error ? "block" : "none";
+    if ([...$("tTo").options].some(o => o.value === draft.to)) $("tTo").value = draft.to || "";
+    if ($("tWorkspace")) $("tWorkspace").value = draft.workspace || "default";
+    if ($("tDepends")) $("tDepends").value = draft.depends || "";
+    $("tMore").open = !!draft.moreOpen;
+    if ([...$("tOutSel").options].some(o => o.value === draft.outSel)) { $("tOutSel").value = draft.outSel || ""; tOutChanged(); $("tOut").value = draft.out || ""; }
+  }
   $("dTask").showModal(); $("tTitle").focus();
   if (!P) await loadProviders();
   if (seq !== taskOpenSeq) return;
-  if (!tModelTouched) renderTaskModelOptions(taskAgentDefaultModel());
+  if (draft) {
+    tModelTouched = !!draft.modelTouched;
+    renderTaskModelOptions(draft.modelSel || taskAgentDefaultModel());
+    if ([...$("tModelSel").options].some(o => o.value === draft.modelSel)) $("tModelSel").value = draft.modelSel || ""; else $("tModelSel").value = "";
+    if (draft.modelSel === MANUAL_MODEL) { $("tModel").style.display = ""; $("tModel").value = draft.model || ""; }
+  } else if (!tModelTouched) renderTaskModelOptions(taskAgentDefaultModel());
   if (tAgyRows === null) {  // agy 清单可能慢，先让别家的能选
     tAgyRows = await fetchAgyModelRows();
-    if (seq === taskOpenSeq && !tModelTouched) renderTaskModelOptions(taskAgentDefaultModel());
+    if (seq === taskOpenSeq && !tModelTouched) renderTaskModelOptions(draft && draft.modelSel ? draft.modelSel : taskAgentDefaultModel());
   }
 }
 async function addTask() {
@@ -7148,6 +7587,10 @@ async function addTask() {
     const err = $("tTitleErr");
     err.textContent = tr("请先填写任务内容"); err.style.display = "block"; titleEl.focus(); return;
   }
+  const mine = taskOpenSeq, taskProject = CUR_PROJECT || "";
+  if (taskSubmittingSeq === mine) return false;
+  taskSubmittingSeq = mine;
+  const snap = taskFormSnapshot();
   $("tTitleErr").style.display = "none";
   const to = $("tTo").value;
   const toAgent = to ? taskContextAgents().find(x => x.name === to) : null;
@@ -7156,22 +7599,38 @@ async function addTask() {
   const suggest = taskSuggestModel($("tModelSel").value, $("tModel").value, tModelTouched);
   const workspaceMode = wbWorkspaceValue($("tWorkspace") ? $("tWorkspace").value : "default");
   const dependsOn = wbParseDepsInput($("tDepends") ? $("tDepends").value : "");
-  const sw = to && toAgent && suggest ? await applySuggestedModel(suggest, to, toAgent) : {};
-  const msg = String(await act({act: "task_add", title, to, output_dir: outputDir, suggest_model: suggest,
-    workspace_mode: workspaceMode, depends_on: dependsOn}) || "");
-  const m = msg.match(/任务 #(\d+)/), partial = !!(m && /出错：|失败|未能|不能|未设置|未生效|无法|不存在|错误|部分|警告|error|failed|warn/i.test(msg));
-  if (!m || partial) {
-    const err = $("tTitleErr");
-    if (err) { err.textContent = msg || tr("创建任务失败"); err.style.display = "block"; } else toast(msg || tr("创建任务失败"));
-    if (m) rememberSwitch(m[1], sw.prev);
-    if (sw.note) toast(sw.note);
-    return false;
+  try {
+    const sw = to && toAgent && suggest ? await applySuggestedModel(suggest, to, toAgent, taskProject) : {};
+    const msg = String(await act({act: "task_add", project: taskProject, title, to, output_dir: outputDir, suggest_model: suggest,
+      workspace_mode: workspaceMode, depends_on: dependsOn}) || "");
+    const m = msg.match(/任务 #(\d+)/), partial = !!(m && /出错：|失败|未能|不能|未设置|未生效|无法|不存在|错误|部分|警告|error|failed|warn/i.test(msg));
+    if (!m || partial) {
+      const errMsg = msg || tr("创建任务失败");
+      if (m) rememberSwitch(m[1], sw.prev);
+      if (mine !== taskOpenSeq) {
+        toast(tr("任务「{}」创建失败：{}", title, errMsg));
+        return false;
+      }
+      const err = $("tTitleErr");
+      if ($("dTask").open) {
+        if (err) { err.textContent = errMsg; err.style.display = "block"; } else toast(errMsg);
+        if (sw.note) toast(sw.note);
+      } else {
+        if (!m) taskFailedDraft = Object.assign({}, snap, {error: errMsg, project: taskProject});
+        toast(tr("任务「{}」创建失败：{}", title, errMsg));
+      }
+      return false;
+    }
+    rememberSwitch(m[1], sw.prev);
+    if (mine === taskOpenSeq) {
+      if ($("dTask").open) dTask.close();
+      resetTaskForm();
+      if (sw.note) toast(tr("任务 #{} 已建", m[1]) + "\n" + sw.note);
+    }
+    return true;
+  } finally {
+    if (taskSubmittingSeq === mine) taskSubmittingSeq = 0;
   }
-  rememberSwitch(m[1], sw.prev);
-  dTask.close();
-  resetTaskForm();
-  if (sw.note) toast(sw.note);
-  return true;
 }
 function openCard(id, opts = {}) {
   if ($("tasks").open) $("tasks").close();
@@ -7249,7 +7708,7 @@ function renderReviewBox(t, opts = {}) {
     : `<div class="hint">${esc(tr("还没有验收记录"))}</div>`;
   if (t.status === "完成" || t.status === "Done") {
     const draft = drawerReviewDrafts[dkey] || "";
-    h += `<label>${tr("验收说明（可选）")}</label><textarea id="cReviewReason" data-round="${esc(String(rnd))}" rows="2" placeholder="${esc(tr("返工原因"))}" oninput="drawerRememberReviewDraft(this.value,this.dataset.round)">${escRaw(draft)}</textarea>`;
+    h += `<label>${tr("验收说明（可选）")}</label><textarea id="cReviewReason" data-round="${esc(String(rnd))}" rows="2" placeholder="${esc(tr("返工原因"))}" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="drawerRememberReviewDraft(this.value,this.dataset.round)">${escRaw(draft)}</textarea>`;
     h += `<div class="row" style="justify-content:flex-start"><button type="button" class="primary" onclick="cardReview('accept')">${tr("通过")}</button><button type="button" class="warn" onclick="cardReview('rework')">${tr("返工")}</button><button type="button" class="warn" id="reworkWithCommentsBtn" onclick="reworkWithComments()" style="display:none">${tr("带批注返工")}</button></div>`;
   }
   box.innerHTML = h;
@@ -7576,7 +8035,7 @@ function rvFileBlockHtml(f, comments, canComment) {
     if (rowComments.length) h += `<div class="rv-line-comments">` + rowComments.map(c => rvCommentHtml(c, false)).join("") + `</div>`;
     if (rvPendingLine && rvPendingMatches(f.path, ln, rvPendingLine)) {
       h += `<div class="rv-form" data-file="${escRaw(f.path)}" data-line="${escRaw(String(rvPendingLine.line))}" data-side="${escRaw(rvPendingLine.side || "new")}">
-        <textarea id="rvCommentText" rows="2" placeholder="${esc(tr("写下行内批注…"))}" oninput="rvDraft=this.value">${escRaw(rvDraft)}</textarea>
+        <textarea id="rvCommentText" rows="2" placeholder="${esc(tr("写下行内批注…"))}" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="rvDraft=this.value">${escRaw(rvDraft)}</textarea>
         <div class="row"><button type="button" onclick="rvCancelComment()">${tr("取消")}</button><button type="button" class="primary" onclick="rvSaveComment()">${tr("保存批注")}</button></div>
         <div class="field-err" id="rvCommentErr" role="alert">${esc(rvFormErr || "")}</div>
       </div>`;
@@ -7857,7 +8316,7 @@ function rememberSwitch(taskId, prev) {  // 记下原模型，任务完成后询
   if (!prev) return;
   try { localStorage.setItem("sw_" + taskId, JSON.stringify(prev)); } catch (e) {}
 }
-async function applySuggestedModel(suggestModel, to, a) {
+async function applySuggestedModel(suggestModel, to, a, project) {
   if (!P) await loadProviders();
   const dec = suggestModelDecision(P || [], tAgyRows || [], suggestModel, a);
   if (dec.action === "skip") {
@@ -7865,7 +8324,7 @@ async function applySuggestedModel(suggestModel, to, a) {
   } else if (dec.action === "confirm") {
     if (confirm(tr("该会话当前用 {}，切换为任务建议的 {}？\n取消则保持当前模型直接指派。", a.model, suggestModel))) {
       const prev = {name: to, provider: a.provider, model: a.model};
-      const r = await actRes({act: "model_switch", name: to, provider: a.provider, model: suggestModel}, {toast: false});
+      const r = await actRes({act: "model_switch", project: project !== undefined ? project : (CUR_PROJECT || ""), name: to, provider: a.provider, model: suggestModel}, {toast: false});
       toast(modelSwitchText(r.msg || (r.httpOk ? "" : tr("切换失败：服务器无响应")), PLATFORM, activeTmuxSession()));
       return {prev};
     }
@@ -7876,7 +8335,7 @@ async function assignTo(id, to, project) {
   const want = project !== undefined ? String(project) : currentProjectName();
   if (stateProject() !== want) { toast(tr("对象已失效，请刷新")); return; }
   const t = S.tasks.find(x => String(x.id) === String(id)), a = S.agents.find(x => x.name === to);
-  const sw = t && a && t.suggest_model ? await applySuggestedModel(t.suggest_model, to, a) : {};
+  const sw = t && a && t.suggest_model ? await applySuggestedModel(t.suggest_model, to, a, want) : {};
   rememberSwitch(id, sw.prev);
   const msg = await act({act: "assign", project: want, id, to});
   if (sw.note) toast([msg, sw.note].filter(Boolean).join("\n"));
@@ -8178,7 +8637,7 @@ function renderEngineStatus() {
       const meta = [r.kind, r.target, r.action].filter(Boolean).join(" · ");
       return `<div class="auto-row" data-sched-rule="${escRaw(r.id)}"><span class="auto-name">${escRaw(r.id)}</span><span class="auto-sum" title="${escRaw(meta)}">${escRaw(meta)}</span><button type="button" data-sched-rule-btn="${escRaw(r.id)}" data-sched-paused="${paused ? "1" : "0"}" onclick="schedToggle(this.dataset.schedRuleBtn, this.dataset.schedPaused !== '1')">${esc(paused ? tr("恢复") : tr("暂停"))}</button></div>`;
     }).join("");
-    h += `<div class="auto-row"><input id="autoRuleId" placeholder="rule_id" autocomplete="off" aria-label="${esc(tr("规则 ID"))}" title="${esc(tr("规则 ID"))}"><button type="button" onclick="schedToggleRuleId(true)">${esc(tr("暂停"))}</button><button type="button" onclick="schedToggleRuleId(false)">${esc(tr("恢复"))}</button></div>`;
+    h += `<div class="auto-row"><input id="autoRuleId" placeholder="rule_id" autocomplete="off" aria-label="${esc(tr("规则 ID"))}" title="${esc(tr("规则 ID"))}" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="button" onclick="schedToggleRuleId(true)">${esc(tr("暂停"))}</button><button type="button" onclick="schedToggleRuleId(false)">${esc(tr("恢复"))}</button></div>`;
     sbox.innerHTML = h;
   }
 }
@@ -8313,48 +8772,157 @@ async function saveConfig() {
   toast(tr("设置已保存"));
   refreshHome();
 }
-async function openQuick() {
+let quickAutoAt = 0, quickSaving = 0, quickRowSigs = {}, quickLastSig = "", quickDlgSeq = 0;
+function quickFocusRecheck() {
+  if (!($("dQuick") && $("dQuick").open) || ($("dLogin") && $("dLogin").open)) return;
+  const ql = $("qList"); if (ql && ql.querySelector && ql.querySelector(".quick-loading")) return;  // 首次检测还在途：别让自动检测作废它
+  const now = Date.now();
+  if (now - quickAutoAt < 5000) return;  // 两次自动检测至少间隔 5 秒
+  quickAutoAt = now;
+  quickSilentRecheck();
+}
+function quickDataFrom(res) { return (res && res.ok && res.data && Array.isArray(res.data.items)) ? res.data : null; }
+async function quickSilentRecheck() {
+  const mySeq = ++quickSeq;
+  await loadProviders(true);
+  const res = await fetchJSON("/api/quickconnect");
+  if (mySeq !== quickSeq || !$("dQuick") || !$("dQuick").open) return false;
+  const d = quickDataFrom(res); if (!d) return false;  // 请求失败保留现有列表
+  return quickApply(d, {skipAllIfUnsaved: true});
+}
+async function quickRecheckManual(opts) {
+  const mySeq = ++quickSeq;
+  await loadProviders(true);
+  const res = await fetchJSON("/api/quickconnect");
+  if (mySeq !== quickSeq || !$("dQuick") || !$("dQuick").open) return false;
+  const d = quickDataFrom(res); if (!d) return false;  // 请求失败保留现有列表
+  return quickApply(d, opts || {});
+}
+async function openQuick(opts) {
+  const open = $("dQuick") && $("dQuick").open;
+  const list = $("qList");
+  if (open && list && list.querySelector && list.querySelector(".member[data-qid]")) return quickRecheckManual(opts || {});  // 手动重新检测保留没保存的 Key
   const mySeq = ++quickSeq;
   $("qRec").textContent = "";
-  $("qList").innerHTML = '<div class="hint quick-loading">' + tr("检测中…（正在检查本机 CLI 与可接入的厂商）") + '</div>';
+  const top = $("qTopInstall"); if (top) top.innerHTML = "";
+  list.innerHTML = '<div class="hint quick-loading">' + tr("检测中…（正在检查本机 CLI 与可接入的厂商）") + '</div>';
   if (!$("dQuick").open) $("dQuick").showModal();
   await loadProviders(true);  // 重新读厂商，刚配好的 Key/登录状态要立刻反映出来
   const res = await fetchJSON("/api/quickconnect");
   if (mySeq !== quickSeq || !$("dQuick").open) return;
-  renderQuick(res.ok ? (res.data || {items: []}) : {items: []});
+  renderQuick(quickDataFrom(res) || {items: []});
+}
+function quickCtx() {
+  const fromWiz = !!($("dWizard") && $("dWizard").open);
+  return {fromWiz, useLabel: tr(fromWiz ? "回到向导继续" : "用它建配置助手"), useClick: fromWiz ? "quickContinueWizard(this.dataset.id)" : "useHelper(this.dataset.id)"};
+}
+function quickRowHtml(i, ctx) {
+  const idAttr = `data-id="${esc(i.id)}"`;
+  const note = quickSafeText(i.note);
+  let actions = "";
+  if (i.cli_installed === false) actions = quickCliName(i) === "agy" ? quickInstallHtml(i) : `<span class="hint">${esc(tr("需要先安装 Claude Code 才能用 {}（安装方法见顶部）", L(String(i.name || i.id || ""))))}</span>`;
+  else if (ctx.fromWiz && i.kind === "account") {
+    if (i.logged_in || i.available) {
+      const block = helperBlockReason(i.id);
+      actions = `<button class="primary" ${idAttr} onclick="${ctx.useClick}">${ctx.useLabel}</button>` + (block ? ` <span class="hint">${esc(block)}</span>` : "");
+    } else if (i.installed) actions = `<button ${idAttr} onclick="doLogin(this.dataset.id)">${tr("登录")}</button> <span class="hint">${esc(note)}</span>`;
+    else actions = `<span class="hint">${esc(note)}</span>`;
+  } else if (i.kind === "account") {
+    const block = helperBlockReason(i.id);
+    if (block) {
+      actions = (i.installed && !i.logged_in ? `<button ${idAttr} onclick="doLogin(this.dataset.id)">${tr("登录")}</button> ` : "") +
+        `<span class="hint">${esc(block)}</span>`;
+    } else if (i.logged_in || i.available) actions = `<button class="primary" ${idAttr} onclick="${ctx.useClick}">${ctx.useLabel}</button>`;
+    else if (i.installed) actions = `<button ${idAttr} onclick="doLogin(this.dataset.id)">${tr("登录")}</button> <span class="hint">${esc(note)}</span>`;
+    else actions = `<span class="hint">${esc(note)}</span>`;
+  } else {
+    actions = (i.has_key || i.available)
+      ? `<button class="primary" ${idAttr} onclick="${ctx.useClick}">${ctx.useLabel}</button>${i.has_key ? ` <button ${idAttr} onclick="showKeyChange(this)">${tr("更换 Key")}</button>` : ""}`
+      : `<input data-keyid="${esc(i.id)}" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${esc(platformText(PLATFORM, tr("粘贴 API Key（只存钥匙串）"), tr("粘贴 API Key（只存系统密钥库）")))}">
+         <button ${idAttr} onclick="saveKeyInline(this.dataset.id)">${tr("测试并保存")}</button>`;
+    const su = safeSignupUrl(i.signup_url);
+    if (su) actions += ` <a href="${esc(su)}" target="_blank" rel="noopener">${tr("去哪拿 key")}</a>`;
+  }
+  return `<div class="member" data-qid="${esc(i.id)}"><div class="ptitle">${esc(i.name)}${note ? ` <span class="tag">${esc(note)}</span>` : ""}</div>
+    <div class="hint quick-desc">${esc(quickDesc(i))}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${actions}</div>
+    <div class="field-err" data-qerr="${esc(i.id)}" role="alert"></div></div>`;
+}
+function quickView(d) {
+  const ctx = quickCtx();
+  const rec = (P || []).find(p => p.id === d.recommend);
+  const recText = rec ? `${tr("推荐先用：")}${L(rec.name)}` : "";
+  const missingClaude = (d.items || []).filter(i => i && i.cli_installed === false && quickCliName(i) !== "agy");
+  const topNames = missingClaude.map(i => L(String(i.name || i.id || ""))).filter(Boolean).join(tr("、"));
+  const topHtml = missingClaude.length ? quickInstallTopHtml(missingClaude.map(i => String(i.install_cmd || "").trim()).find(Boolean) || "", topNames) : "";
+  const rows = (d.items || []).map(i => ({id: String(i.id), html: quickRowHtml(i, ctx)}));
+  const sig = JSON.stringify([ctx.fromWiz, recText, topHtml, rows.map(r => [r.id, r.html])]);
+  return {recText, topHtml, rows, sig};
 }
 function renderQuick(d) {
-  const rec = (P || []).find(p => p.id === d.recommend);
-  $("qRec").textContent = rec ? `${tr("推荐先用：")}${L(rec.name)}` : "";
-  $("qList").innerHTML = (d.items || []).map(i => {
-    const p = (P || []).find(x => x.id === i.id) || {};
-    const idAttr = `data-id="${esc(i.id)}"`;
-    let actions = "";
-    if (i.kind === "account") {
-      const block = helperBlockReason(i.id);
-      if (block) {
-        actions = (i.installed && !i.logged_in ? `<button ${idAttr} onclick="doLogin(this.dataset.id)">${tr("登录")}</button> ` : "") +
-          `<span class="hint">${esc(block)}</span>`;
-      } else if (i.logged_in || i.available) actions = `<button class="primary" ${idAttr} onclick="useHelper(this.dataset.id)">${tr("用它建配置助手")}</button>`;
-      else if (i.installed) actions = `<button ${idAttr} onclick="doLogin(this.dataset.id)">${tr("登录")}</button> <span class="hint">${esc(i.note)}</span>`;
-      else actions = `<span class="hint">${esc(i.note)}</span>`;
-    } else {
-      actions = (i.has_key || i.available)
-        ? `<button class="primary" ${idAttr} onclick="useHelper(this.dataset.id)">${tr("用它建配置助手")}</button>${i.has_key ? ` <button ${idAttr} onclick="showKeyChange(this)">${tr("更换 Key")}</button>` : ""}`
-        : `<input data-keyid="${esc(i.id)}" type="password" placeholder="${esc(platformText(PLATFORM, tr("粘贴 API Key（只存钥匙串）"), tr("粘贴 API Key（只存系统密钥库）")))}">
-           <button ${idAttr} onclick="saveKeyInline(this.dataset.id)">${tr("测试并保存")}</button>`;
-      const su = safeSignupUrl(i.signup_url);
-      if (su) actions += ` <a href="${esc(su)}" target="_blank" rel="noopener">${tr("去哪拿 key")}</a>`;
+  const v = quickView(d);
+  $("qRec").textContent = v.recText;
+  const bh = $("qBackHint"); if (bh) bh.style.display = ($("dWizard") && $("dWizard").open) ? "block" : "none";
+  const top = $("qTopInstall"); if (top) top.innerHTML = v.topHtml;
+  $("qList").innerHTML = v.rows.map(r => r.html).join("") || '<div class="hint">' + tr("没有可检测的厂商") + '</div>';
+  quickRowSigs = {}; v.rows.forEach(r => { quickRowSigs[r.id] = r.html; });
+  quickLastSig = v.sig;
+}
+function quickUnsavedOrSaving() {
+  if (quickSaving > 0) return true;
+  const ae = typeof document !== "undefined" ? document.activeElement : null;
+  if (ae && ae.matches && ae.matches("#qList input[data-keyid]")) return true;
+  const list = $("qList");
+  if (!list || !list.querySelectorAll) return false;
+  return Array.from(list.querySelectorAll("input[data-keyid]")).some(el => String(el.value || "").trim() !== "");
+}
+function quickRowHasInput(row) {
+  if (!row) return false;
+  const ae = typeof document !== "undefined" ? document.activeElement : null;
+  if (ae && row.contains && row.contains(ae)) return true;
+  if (!row.querySelectorAll) return false;
+  return Array.from(row.querySelectorAll("input[data-keyid]")).some(el => String(el.value || "").trim() !== "");
+}
+function quickApply(d, opts) {
+  const o = opts || {};
+  if (o.skipAllIfUnsaved && quickUnsavedOrSaving()) return false;  // 有没保存的 Key、焦点在输入框或正在保存：不重画
+  const v = quickView(d);
+  if (v.sig === quickLastSig && !o.forceId) return false;  // 检测结果没变：不动界面
+  const list = $("qList"); if (!list || !list.querySelectorAll) return false;
+  const existing = Array.from(list.querySelectorAll(".member[data-qid]"));
+  if (!existing.length) { renderQuick(d); return true; }
+  const qrec = $("qRec"), top = $("qTopInstall");
+  if (qrec && qrec.textContent !== v.recText) qrec.textContent = v.recText;
+  if (top && top.innerHTML !== v.topHtml) top.innerHTML = v.topHtml;
+  const seen = new Set(); let skipped = false;
+  v.rows.forEach(r => {
+    seen.add(r.id);
+    const cur = list.querySelector(`.member[data-qid="${CSS.escape(r.id)}"]`);
+    if (!cur) {
+      list.insertAdjacentHTML("beforeend", r.html);
+      quickRowSigs[r.id] = r.html;
+      return;
     }
-    return `<div class="member"><div class="ptitle">${esc(i.name)} <span class="tag">${esc(i.note)}</span></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${actions}</div>
-      <div class="field-err" data-qerr="${esc(i.id)}" role="alert"></div></div>`;
-  }).join("") || '<div class="hint">' + tr("没有可检测的厂商") + '</div>';
+    if (quickRowSigs[r.id] === r.html && o.forceId !== r.id) return;  // 这一行没变
+    if (quickRowHasInput(cur) && o.forceId !== r.id) { skipped = true; return; }
+    if (o.forceId === r.id && cur.querySelectorAll && Array.from(cur.querySelectorAll("input[data-keyid]")).some(x => String(x.value || "").trim() !== "")) { skipped = true; return; }  // 保存后重检期间又填了新内容
+    cur.outerHTML = r.html;
+    quickRowSigs[r.id] = r.html;
+  });
+  existing.forEach(el => {
+    const id = el.dataset ? el.dataset.qid : "";
+    if (seen.has(id)) return;
+    if (quickRowHasInput(el)) { skipped = true; return; }  // 先留着输入，等清空后下次检测再删
+    el.remove(); delete quickRowSigs[id];
+  });
+  if (!skipped) quickLastSig = v.sig;
+  return true;
 }
 function showKeyChange(btn) {  // Key 填错或过期时在这里换
-  const id = esc(btn.dataset.id), row = btn.parentElement;
-  btn.outerHTML = `<input data-keyid="${id}" type="password" autocomplete="off" placeholder="${esc(platformText(PLATFORM, tr("粘贴新的 API Key（只存钥匙串）"), tr("粘贴新的 API Key（只存系统密钥库）")))}">
+  const rawId = String(btn.dataset.id || ""), id = esc(rawId), row = btn.parentElement;
+  btn.outerHTML = `<input data-keyid="${id}" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${esc(platformText(PLATFORM, tr("粘贴新的 API Key（只存钥匙串）"), tr("粘贴新的 API Key（只存系统密钥库）")))}">
     <button data-id="${id}" onclick="saveKeyInline(this.dataset.id)">${tr("测试并保存")}</button>`;
+  quickRowSigs[rawId] = "";  // 这一行已被就地改成输入框，下一次刷新要允许更新
   row.querySelector("input").focus();
 }
 function redactKey(msg, key) {
@@ -8374,16 +8942,26 @@ function actLooksFailed(r) {
   return !r || !r.ok || /失败|出错|错误|不可用|无法|超时|401|403|未配置/.test(msg);
 }
 async function saveKeyInline(id) {
-  quickErr(id, "");
-  const el = document.querySelector(`[data-keyid="${id}"]`);
-  const k = el ? el.value.trim() : "";
-  if (!k) { if (!quickErr(id, tr("先粘贴 API Key"))) toast(tr("先粘贴 API Key")); return; }
-  const sr = await actRes({act: "setkey", id, key: k}, {toast: false});
-  if (actLooksFailed(sr)) { const m = redactKey(sr.msg || tr("保存 API Key 失败"), k); if (!quickErr(id, m)) toast(m); return; }
-  const pr = await actRes({act: "ptest", id}, {toast: false});
-  if (actLooksFailed(pr)) { const m = redactKey(pr.msg || tr("测试连接失败"), k); if (!quickErr(id, m)) toast(m); return; }
-  if (pr.msg) toast(pr.msg);
-  openQuick();
+  quickSaving++;
+  try {
+    const dlg = quickDlgSeq;
+    quickErr(id, "");
+    const el = document.querySelector(`[data-keyid="${CSS.escape(String(id))}"]`);
+    const k = el ? el.value.trim() : "";
+    if (!k) { if (!quickErr(id, tr("先粘贴 API Key"))) toast(tr("先粘贴 API Key")); return; }
+    const sr = await actRes({act: "setkey", id, key: k}, {toast: false});
+    if (dlg !== quickDlgSeq || !$("dQuick") || !$("dQuick").open) return false;  // 关掉或已重开：旧保存结果不再动界面
+    if (actLooksFailed(sr)) { const m = redactKey(sr.msg || tr("保存 API Key 失败"), k); if (!quickErr(id, m)) toast(m); return; }
+    const pr = await actRes({act: "ptest", id}, {toast: false});
+    if (dlg !== quickDlgSeq || !$("dQuick") || !$("dQuick").open) return false;
+    if (actLooksFailed(pr)) { const m = redactKey(pr.msg || tr("测试连接失败"), k); if (!quickErr(id, m)) toast(m); return; }
+    if (pr.msg) toast(pr.msg);
+    if (el && el.value.trim() !== k) return true;  // 保存期间又填了新内容：不清掉，也不强制重画这一行（前后空格不算新内容）
+    if ($("dWizard") && $("dWizard").open) { WIZ.pickProv = id; if ($("dQuick") && $("dQuick").open) $("dQuick").close(); return true; }  // 接好自动回到向导
+    if (el) el.value = "";
+    openQuick({forceId: id});
+    return true;
+  } finally { quickSaving--; }
 }
 async function useHelper(id) {
   quickErr(id, "");
@@ -8397,26 +8975,139 @@ async function useHelper(id) {
   else { refresh(); drawScreen(); $("input").focus(); }
   toast(tr("已创建配置助手 setup-helper，现在可以直接跟它说话"));
 }
-let loginPoll = null;
-async function doLogin(id) {
-  if (loginPoll) { clearInterval(loginPoll); loginPoll = null; }   // 连点两次登录：先清旧轮询再发请求
-  quickErr(id, "");
-  const lr = await actRes({act: "login", id}, {toast: false});
-  if (!lr.ok) { const m = lr.msg || tr("启动登录失败"); if (!quickErr(id, m)) toast(m); return; }
-  $("loginName").textContent = id;
-  $("loginScreen").textContent = tr("启动中…");
-  $("dLogin").showModal();
-  if (loginPoll) { clearInterval(loginPoll); loginPoll = null; }
-  loginPoll = setInterval(async () => {
-    if (!$("dLogin").open) { clearInterval(loginPoll); loginPoll = null; return; }
-    try {
-      const res = await fetchJSON("/api/screen?name=" + encodeURIComponent("_login-" + id));
-      if (!res.ok || !res.data) return;
-      $("loginScreen").textContent = res.data.text || tr("（等待登录窗口…）");
-    } catch (e) {}
-  }, 1500);
+let loginPoll = null, quickLoginId = "", loginChecking = 0, loginInputSupport = null, loginSeq = 0, loginSession = null, loginStartSeq = 0, loginSubmitSeq = 0;
+function loginScreenHtml(text) {
+  const raw = String(text == null ? "" : text), urls = [], re = /https:\/\/[^\s<>"']+/g;
+  let m;
+  while ((m = re.exec(raw))) {
+    const u = m[0].replace(/[),.;:!?，。；：！？]+$/, "");
+    if (/^https:\/\//i.test(u) && !urls.includes(u)) urls.push(u);
+  }
+  return `<div class="login-raw">${esc(raw)}</div>` + (urls.length ? `<div class="login-links">` + urls.map(u => { let host = ""; try { host = new URL(u).host; } catch (e) {} return `<button type="button" class="login-link" data-url="${esc(u)}" onclick="openLoginUrl(this.dataset.url)">${esc(tr("在浏览器打开 {} 登录链接", host || u))}</button>`; }).join("") + `</div>` : "");
 }
-function closeLogin() { $("dLogin").close(); if (loginPoll) { clearInterval(loginPoll); loginPoll = null; } }
+function openLoginUrl(url) {
+  const u = String(url == null ? "" : url).trim();
+  if (!/^https:\/\/[^\s"'<>]+$/i.test(u)) return false;
+  try { window.open(u, "_blank", "noopener"); return true; } catch (e) { return false; }
+}
+function renderLoginScreen(text) { const el = $("loginScreen"); if (el) el.innerHTML = loginScreenHtml(text); }
+async function loginInputAvailable(id, project) {
+  if (loginInputSupport !== null) return loginInputSupport;
+  let r = null;
+  try { r = await actRes({act: "login_input", id, text: "", project: project || ""}, {toast: false, skipRefresh: true}); } catch (e) {}
+  const msg = String((r && r.msg) || "");
+  loginInputSupport = !!r && r.httpOk !== false && !/未知操作|unknown|unsupported|不支持/i.test(msg);
+  return loginInputSupport;
+}
+async function submitLoginCode() {
+  const inp = $("loginCodeInput"), err = $("loginCodeErr");
+  const text = String(inp ? inp.value : "").trim();
+  if (!text) { if (err) err.textContent = tr("请先粘贴授权码"); return false; }
+  const seq = loginSeq, id = (loginSession && loginSession.id) || quickLoginId;
+  if (!id || !["claude", "ollama", "agy"].includes(id) || !loginSession || loginSession.seq !== seq) { if (err) err.textContent = tr("当前登录会话无效，请重新打开登录框"); return false; }
+  if (loginSubmitSeq === seq) return false;  // 提交防连点
+  if (err) err.textContent = "";
+  if (inp) inp.value = "";  // 授权码发出即清，不等返回，也不落盘
+  loginSubmitSeq = seq;
+  let r = null;
+  try { r = await actRes({act: "login_input", id, text, project: loginSession.project}, {toast: false}); } catch (e) {}
+  if (loginSubmitSeq === seq) loginSubmitSeq = 0;
+  if (seq !== loginSeq || !loginSession || loginSession.seq !== seq || loginSession.id !== id) return false;  // 旧会话的返回丢弃
+  if (!r || !r.httpOk || !r.ok) {
+    const m = redactKey((r && r.msg) || tr("提交授权码失败"), text);
+    if (err) err.textContent = L(m) || m; else toast(m);
+    return false;
+  }
+  if (err) err.textContent = "";
+  if (r.msg) toast(redactKey(r.msg, text));
+  return true;
+}
+async function loginCheck(id, seq) {
+  if (!id) return false;
+  const live = () => seq === undefined || (seq === loginSeq && loginSession && loginSession.seq === seq && loginSession.id === id);
+  if (!live()) return false;
+  try {
+    const proj = (loginSession && loginSession.project) || "", qs = proj ? "?project=" + encodeURIComponent(proj) : "";
+    const pr = await fetchJSON("/api/providers" + qs);
+    if (!live()) return false;
+    if (pr && pr.ok && Array.isArray(pr.data)) P = pr.data;
+    const qr = await fetchJSON("/api/quickconnect" + qs);
+    if (!live()) return false;
+    QMAP = {}; ((qr && qr.ok && qr.data && qr.data.items) || []).forEach(i => { QMAP[i.id] = i; });
+    if (qr && qr.ok && qr.data) QREC = qr.data.recommend || "";
+  } catch (e) { return false; }
+  const p = (P || []).find(x => x.id === id) || {}, q = QMAP[id] || {};
+  return providerReady(p, q);
+}
+async function loginComplete(id, seq) {
+  if (seq !== undefined && (seq !== loginSeq || !loginSession || loginSession.seq !== seq || loginSession.id !== id)) return false;
+  if (!$("dLogin") || !$("dLogin").open) return false;
+  if (loginPoll) { clearInterval(loginPoll); loginPoll = null; }
+  quickLoginId = "";
+  const dl = $("dLogin"); if (dl && dl.open) dl.close();
+  const wz = $("dWizard"), q = $("dQuick");
+  if (wz && wz.open) {
+    if (q && q.open) { WIZ.pickProv = id; q.close(); } else afterQuickClosed();
+    return true;
+  }
+  if (q && q.open) openQuick();
+  return false;
+}
+async function loginTick(id, seq) {
+  if (seq === undefined) seq = loginSeq;
+  if (!seq || seq !== loginSeq || !loginSession || loginSession.seq !== seq || loginSession.id !== id || loginChecking === seq || !$("dLogin") || !$("dLogin").open) return false;
+  loginChecking = seq;
+  try {
+    try {
+      const proj = (loginSession && loginSession.project) || "";
+      const res = await fetchJSON("/api/screen?project=" + encodeURIComponent(proj) + "&name=" + encodeURIComponent("_login-" + id));
+      if (seq === loginSeq && loginSession && loginSession.id === id && quickLoginId === id && $("dLogin").open && res && res.ok && res.data) renderLoginScreen(res.data.text || tr("（等待登录窗口…）"));
+    } catch (e) {}
+    if (seq !== loginSeq || !loginSession || loginSession.id !== id || quickLoginId !== id) return false;
+    if (await loginCheck(id, seq)) {
+      if (seq === loginSeq && loginSession && loginSession.id === id && quickLoginId === id) { await loginComplete(id, seq); return true; }
+    }
+    return false;
+  } finally { if (loginChecking === seq) loginChecking = 0; }
+}
+async function recheckLogin() {
+  const id = quickLoginId, seq = loginSeq, st = $("loginStatus"); if (st) st.textContent = "";
+  if (id && await loginCheck(id, seq)) { if (seq === loginSeq) { await loginComplete(id, seq); return true; } return false; }
+  if (seq !== loginSeq) return false;
+  if ($("dLogin") && $("dLogin").open) { if (st) st.textContent = tr("还没检测到登录，请先在浏览器里完成"); return false; }
+  openQuick();
+  return false;
+}
+async function doLogin(id) {
+  if (loginStartSeq) return false;  // 启动防连点
+  const seq = ++loginSeq, project = CUR_PROJECT || (META && META.project) || "";
+  loginSession = {seq, id, project}; loginStartSeq = seq; quickLoginId = id; loginInputSupport = null;
+  if (loginPoll) { clearInterval(loginPoll); loginPoll = null; }
+  quickErr(id, "");
+  try {
+    let lr = null;
+    try { lr = await actRes({act: "login", id, project}, {toast: false}); } catch (e) {}
+    if (seq !== loginSeq || !loginSession || loginSession.seq !== seq || loginSession.id !== id) return false;
+    if (!lr || !lr.ok) { const m = (lr && lr.msg) || tr("启动登录失败"); if (!quickErr(id, m)) toast(m); return false; }
+    $("loginName").textContent = id;
+    $("loginScreen").textContent = tr("启动中…");
+    const row = $("loginCodeRow"); if (row) row.style.display = "none";
+    const codeErr = $("loginCodeErr"); if (codeErr) codeErr.textContent = "";
+    const st = $("loginStatus"); if (st) st.textContent = "";
+    const codeInp = $("loginCodeInput"); if (codeInp) codeInp.value = "";
+    if (!$("dLogin").open) $("dLogin").showModal();
+    loginInputAvailable(id, project).then(ok => { if (seq === loginSeq && loginSession && loginSession.seq === seq && loginSession.id === id && quickLoginId === id && $("dLogin").open && row) row.style.display = ok ? "block" : "none"; });
+    loginPoll = setInterval(() => {
+      if (!$("dLogin").open || seq !== loginSeq) { if (loginPoll) { clearInterval(loginPoll); loginPoll = null; } return; }
+      loginTick(id, seq);
+    }, 1500);
+    return true;
+  } finally { if (loginStartSeq === seq) loginStartSeq = 0; }
+}
+function loginDialogClosed() { loginSeq++; loginSession = null; loginStartSeq = 0; loginSubmitSeq = 0; quickLoginId = ""; loginInputSupport = null; if (loginPoll) { clearInterval(loginPoll); loginPoll = null; } const inp = $("loginCodeInput"); if (inp) inp.value = ""; const nm = $("loginName"); if (nm) nm.textContent = ""; const err = $("loginCodeErr"); if (err) err.textContent = ""; const st = $("loginStatus"); if (st) st.textContent = ""; const scr = $("loginScreen"); if (scr) { scr.innerHTML = ""; scr.textContent = ""; } const row = $("loginCodeRow"); if (row) row.style.display = "none"; }
+function closeLogin() { const dl = $("dLogin"); if (dl && dl.open) dl.close(); loginDialogClosed(); }
+function loginProjectChanged(project) { if (loginSession && String(loginSession.project || "") !== String(project || "")) closeLogin(); }
+function quickDialogClosed() { quickDlgSeq++; quickRowSigs = {}; quickLastSig = ""; const ql = $("qList"); if (ql) { ql.innerHTML = ""; ql.scrollTop = 0; } const qt = $("qTopInstall"); if (qt) qt.innerHTML = ""; const qr = $("qRec"); if (qr) qr.textContent = ""; if (loginSession) closeLogin(); }
 let keyNonce = null, keyHold = false;  // keyHold：正在提交或已报错，轮询不要把弹窗关掉
 async function pollKeyRequest() {
   if (!TOKEN) return;
@@ -8473,6 +9164,60 @@ function updateStorageWarn(msg) {
   el.textContent = L(msg) || "";
   el.style.display = msg ? "inline-block" : "none";
 }
+let ENV_MISSING = [], ENV_ITEMS = [], envFetched = false, envFetchOk = false, envLoading = null, envRenderedKey = "";
+async function updateEnvMissing(list) {
+  ENV_MISSING = Array.isArray(list) ? list.map(String) : [];
+  renderEnvMissing();  // 先显示警告，安装命令随后补上
+  if (!ENV_MISSING.includes("tmux") || envFetched) return;
+  if (!envLoading) envLoading = fetchJSON("/api/env").catch(() => null);
+  const p = envLoading;
+  const res = await p;
+  if (envLoading !== p) return;  // 重叠请求共用同一个结果，不互相丢弃
+  envLoading = null;
+  envFetched = true;
+  envFetchOk = !!(res && res.ok && res.data && Array.isArray(res.data.items));
+  if (envFetchOk) ENV_ITEMS = res.data.items;
+  renderEnvMissing();
+}
+function envCmd() {
+  const item = (ENV_ITEMS || []).find(x => x && x.id === "tmux") || {};
+  return String(item.install || "").trim();
+}
+function renderEnvMissing() {
+  const el = $("envBanner"); if (!el) return;
+  if (!ENV_MISSING.includes("tmux")) {
+    if (envRenderedKey !== "hidden") { el.style.display = "none"; el.innerHTML = ""; envRenderedKey = "hidden"; }
+    return;
+  }
+  const cmd = envCmd();
+  let key, extra;
+  if (cmd) {
+    key = "cmd:" + cmd;
+    extra = `<input data-envcmd readonly value="${esc(cmd)}" onclick="this.select()" aria-label="${esc(tr("安装命令"))}" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" onclick="copyEnvCmd(this)">${esc(tr("复制命令"))}</button>`;
+  } else if (!envFetched) {
+    key = "loading";
+    extra = `<span class="hint">${esc(tr("正在读取安装命令…"))}</span>`;
+  } else if (!envFetchOk) {
+    key = "failed";
+    extra = `<span class="hint">${esc(tr("读取安装命令失败，请手动安装 tmux 后再刷新页面"))}</span>`;
+  } else {
+    key = "nocmd";
+    extra = `<span class="hint">${esc(tr("没有找到 tmux 的安装命令，请手动安装 tmux 后再刷新页面"))}</span>`;
+  }
+  el.style.display = "flex";
+  if (envRenderedKey === key && el.innerHTML) return;  // 轮询不重建输入框，免得打断选中复制
+  envRenderedKey = key;
+  el.innerHTML = `<span>${esc(tr("缺少 tmux：会话无法启动。"))}</span>` + extra + `<span class="hint">${esc(tr("打开「终端」粘贴回车，装好后刷新页面"))}</span>`;
+}
+async function copyEnvCmd(btn) {
+  const box = btn && btn.closest ? btn.closest("#envBanner") : null, el = box ? box.querySelector("[data-envcmd]") : null;
+  const text = el ? String(el.value || "") : "";
+  if (!text) return false;
+  let ok = false;
+  try { ok = await ptyCopyText(text, null); } catch (e) {}
+  if (!ok && el) { try { el.focus(); el.select(); } catch (e) {} }
+  return ok;
+}
 let SIDEBAR = null, sidebarSeq = 0;
 let archOpen = localStorage.getItem("sidebarArch") === "1";
 let projectFilter = "all";
@@ -8497,15 +9242,162 @@ function syncSidebarWidth() {
 }
 async function loadSidebar() {
   if (!TOKEN || !META.multi) return;
-  const mySeq = ++sidebarSeq, target = CUR_PROJECT;
-  const res = await fetchJSON("/api/sidebar");
-  if (mySeq !== sidebarSeq || target !== CUR_PROJECT) return;  // 切换项目后丢弃晚到的旧栏
-  if (!res.ok || !res.data || !Array.isArray(res.data.projects)) return;  // 403/5xx：保留上一份侧栏
+  const target = CUR_PROJECT, targetEpoch = pollEpoch();
+  pollLoadingStart("sidebar");
+  const res = await pollJSON("/api/sidebar", target, "/api/sidebar");
+  if (target !== CUR_PROJECT || targetEpoch !== pollEpoch()) return;
+  if (!res.ok || !res.data || !Array.isArray(res.data.projects)) { pollLoadingFail("sidebar", res); return; }
+  pollLoadingSuccess("sidebar");
   SIDEBAR = res.data;
+  if (Array.isArray(res.data.env_missing)) updateEnvMissing(res.data.env_missing);
+  syncCrumb();
   setPlatform(SIDEBAR.platform);
   if (SIDEBAR.chief) updateChief(SIDEBAR.chief);
   if (SIDEBAR.user_unread !== undefined) setUserUnread(SIDEBAR.user_unread);
   renderSidebar();
+}
+var POLL_TIMEOUT_MS = 30000, POLL_LOAD_SLOW_MS = 8000, UI_LOADING = {};
+function pollTimeoutMs() {
+  const o = (typeof window !== "undefined" && window.__hubPollTimeoutMs);
+  return Number(o) > 0 ? Number(o) : POLL_TIMEOUT_MS;
+}
+function pollEpoch() { return typeof projectEpoch === "number" ? projectEpoch : 0; }
+function pollJSON(key, project, url, opts) {
+  const flights = pollJSON._f || (pollJSON._f = {});
+  const k = String(key) + "|" + String(project == null ? "" : project) + "|" + pollEpoch();
+  const cur = flights[k], agy = /refresh_agy_usage=1/.test(String(url || ""));
+  if (cur) {
+    if (!cur.pending) cur.pending = {url: url, opts: opts, agy: agy, waiters: []};
+    else {
+      cur.pending.url = url;
+      cur.pending.opts = opts;
+      cur.pending.agy = cur.pending.agy || agy;
+    }
+    return new Promise(resolve => cur.pending.waiters.push(resolve));
+  }
+  const ent = {url: url, opts: opts, waiters: []};
+  flights[k] = ent;
+  const p = new Promise(resolve => ent.waiters.push(resolve));
+  pollJSON._run(k, ent);
+  return p;
+}
+pollJSON._run = function(k, ent) {
+  const flights = pollJSON._f;
+  let done = false, timer = 0;
+  const finish = function(res) {
+    if (done) return;
+    done = true;
+    if (timer) { clearTimeout(timer); timer = 0; }
+    const waiters = ent.waiters || [], next = ent.pending;
+    delete ent.pending;
+    if (next) {
+      let u = next.url;
+      if (next.agy && !/[?&]refresh_agy_usage=1\b/.test(String(u || ""))) {
+        u = String(u || "") + (String(u || "").includes("?") ? "&" : "?") + "refresh_agy_usage=1";
+      }
+      const nextEnt = {url: u, opts: next.opts, waiters: next.waiters || []};
+      flights[k] = nextEnt;
+      pollJSON._run(k, nextEnt);
+    } else if (flights[k] === ent) delete flights[k];
+    for (const fn of waiters) { try { fn(res); } catch (e) {} }
+  };
+  timer = setTimeout(function() {
+    finish({ok: false, status: 0, data: null, timeout: true});
+  }, pollTimeoutMs());
+  Promise.resolve().then(function() { return fetchJSON(ent.url, ent.opts); })
+    .then(function(res) { finish(res || {ok: false, status: 0, data: null}); },
+          function() { finish({ok: false, status: 0, data: null}); });
+};
+function pollFailReason(res) {
+  if (res && res.timeout) return tr("请求超时");
+  if (res && res.status) return "HTTP " + res.status;
+  return tr("服务器无响应");
+}
+function loadingHintHtml(sec) {
+  const st = UI_LOADING[sec] || {};
+  if (st.error) return esc(tr("加载失败：{}", st.error)) + ` <button type="button" class="plretry" onclick="pollRetry('${esc(sec)}')">${esc(tr("重试"))}</button>`;
+  const slow = !!st.slow || (st.started && Date.now() - st.started >= POLL_LOAD_SLOW_MS);
+  return esc(slow ? tr("电脑比较忙，还在加载…") : tr("正在加载…"));
+}
+function pollLoadingRender(sec) {
+  if (typeof document === "undefined" || typeof $ !== "function") return;
+  const st = UI_LOADING[sec];
+  if (!st || st.loaded) return;
+  const html = loadingHintHtml(sec);
+  if (sec === "sidebar") {
+    if (typeof SIDEBAR !== "undefined" && SIDEBAR) return;
+    const box = $("sbProjects"); if (!box) return;
+    box.innerHTML = `<div class="hint sbempty">${html}</div>`;
+    const arch = $("sbArchived"); if (arch) arch.innerHTML = "";
+  } else if (sec === "tabs") {
+    const el = $("tabs"); if (!el) return;
+    el.classList.add("on");
+    el.innerHTML = `<span class="hint" style="padding:2px 4px">${html}</span>`;
+  } else if (sec === "hq") {
+    const raw = $("hqScreen"); if (!raw) return;
+    raw.style.display = "block";
+    raw.innerHTML = `<div class="hint" style="white-space:pre-wrap">${html}</div>`;
+  } else if (sec === "pending") {
+    const fold = $("pendingFold"), box = $("pendingBox"), brief = $("pendingBrief");
+    const h2 = `<div class="hint" style="padding:6px 0">${html}</div>`;
+    const st2 = UI_LOADING[sec] || {};
+    const btxt = st2.error ? tr("加载失败：{}", st2.error) : ((st2.slow || (st2.started && Date.now() - st2.started >= POLL_LOAD_SLOW_MS)) ? tr("电脑比较忙，还在加载…") : tr("正在加载…"));
+    if (brief) brief.textContent = btxt;
+    if (fold) fold.classList.add("pc-has-content");
+    if (box) box.innerHTML = h2;
+    if (pcOpen && $("pcList")) $("pcList").innerHTML = h2;
+  }
+}
+function pollLoadingStart(sec) {
+  const st = UI_LOADING[sec] || (UI_LOADING[sec] = {loaded: false, started: 0, error: "", slow: false, timer: 0});
+  if (st.loaded) return;
+  if (!st.started) st.started = Date.now();
+  if (!st.timer && typeof setTimeout === "function") {
+    const wait = Math.max(0, POLL_LOAD_SLOW_MS - (Date.now() - st.started));
+    st.timer = setTimeout(function() {
+      st.timer = 0;
+      const cur = UI_LOADING[sec];
+      if (!cur || cur.loaded || cur.error) return;
+      cur.slow = true;
+      pollLoadingRender(sec);
+    }, wait);
+  }
+  pollLoadingRender(sec);
+}
+function pollLoadingSuccess(sec) {
+  const st = UI_LOADING[sec] || (UI_LOADING[sec] = {loaded: false, started: 0, error: "", slow: false, timer: 0});
+  st.loaded = true;
+  st.error = "";
+  st.slow = false;
+  st.started = 0;
+  if (st.timer) { clearTimeout(st.timer); st.timer = 0; }
+  if (sec === "pending" && typeof document !== "undefined" && typeof $ === "function") {
+    const b = $("pendingBrief");
+    if (b) b.textContent = "";
+  }
+}
+function pollLoadingFail(sec, res) {
+  const st = UI_LOADING[sec] || (UI_LOADING[sec] = {loaded: false, started: 0, error: "", slow: false, timer: 0});
+  if (st.loaded) return;
+  st.error = pollFailReason(res);
+  st.slow = false;
+  st.started = 0;
+  if (st.timer) { clearTimeout(st.timer); st.timer = 0; }
+  pollLoadingRender(sec);
+}
+function pollRetry(sec) {
+  const st = UI_LOADING[sec];
+  if (st) {
+    st.error = "";
+    st.slow = false;
+    st.started = Date.now();
+    if (st.timer) { clearTimeout(st.timer); st.timer = 0; }
+  }
+  pollLoadingRender(sec);
+  if (sec === "sidebar") loadSidebar();
+  else if (sec === "tabs") refresh();
+  else if (sec === "hq") { refreshHome(); drawHqScreen(); }
+  else if (sec === "pending") loadPending();
 }
 function renderProjectFilters(projects) {
   const box = $("projectFilters"); if (!box) return;
@@ -8563,15 +9455,15 @@ function renderSidebar() {
     const rowTitle = projectHover(p) + (qtag ? "\n" + qtag.detail : "");
     return `<div class="${cls}" data-project="${esc(p.name)}" title="${esc(rowTitle)}">
         <span class="sbdot ${sidebarDot(p, SIDEBAR.deliverd)}"></span>
-        <span class="sbinitial pt${projectTone(p.name)}">${esc(projectInitial(p.name, p.title))}</span>
-        <span class="sbtext"><span class="sbnameline"><span class="sbname">${esc(p.title || p.name)}</span>${tag}${isCur ? `<span class="lbl" aria-hidden="true">${collapsed ? "▸" : "▾"}</span>` : ""}</span><span class="sbsub">${esc(projectMeta(p))}</span></span>
+        <span class="sbinitial pt${projectTone(p.name)}">${esc(projectInitial(p.name, p.title || projectDisplayName(p.name)))}</span>
+        <span class="sbtext"><span class="sbnameline"><span class="sbname">${esc(p.title || projectDisplayName(p.name))}</span>${tag}${isCur ? `<span class="lbl" aria-hidden="true">${collapsed ? "▸" : "▾"}</span>` : ""}</span><span class="sbsub">${esc(projectMeta(p))}</span></span>
         ${pendingN ? `<span class="sbcount">${pendingN}</span>` : ""}
         ${p.workdir ? `<button class="sbmenu" data-menu="${esc(p.name)}" title="${tr("工作目录：")}${esc(p.workdir)}" onclick="event.stopPropagation();openProjectMenu(this, this.dataset.menu)">⋯</button>` : ""}
       </div>` + (rows ? `<div class="sbagents">${rows}</div>` : "");
-  }).join("") || '<div class="hint sbempty" style="padding:8px 12px">' + tr("还没有项目") + ' <button onclick="openProject()" style="margin-top:4px">' + tr("＋ 新建项目") + '</button></div>';
+  }).join("") || '<div class="hint sbempty" style="padding:8px 12px">' + tr("还没有项目") + '</div>';
   const archAll = SIDEBAR.archived || [];
   const arch = sidebarArchived(archAll, archOpen);
-  $("sbArchived").innerHTML = archAll.length ? `<div class="sbarch" onclick="toggleArchived()">${tr("已归档 ({})", archAll.length)} ${archOpen ? "▾" : "▸"}</div>${arch.map(p => `<div class="sbitem" data-project="${esc(p.name)}"><span class="sbinitial pt${projectTone(p.name)}">${esc(projectInitial(p.name, p.title))}</span><span class="sbtext"><span class="sbname">${esc(p.title || p.name)}</span></span></div>`).join("")}` : "";
+  $("sbArchived").innerHTML = archAll.length ? `<div class="sbarch" onclick="toggleArchived()">${tr("已归档 ({})", archAll.length)} ${archOpen ? "▾" : "▸"}</div>${arch.map(p => `<div class="sbitem" data-project="${esc(p.name)}"><span class="sbinitial pt${projectTone(p.name)}">${esc(projectInitial(p.name, p.title || projectDisplayName(p.name)))}</span><span class="sbtext"><span class="sbname">${esc(p.title || projectDisplayName(p.name))}</span></span></div>`).join("")}` : "";
   updateSidebarUnreadBadge();
   renderChiefUI();
   document.querySelectorAll("#sidebar [data-project]").forEach(el => {
@@ -8659,6 +9551,7 @@ async function boot() {
   initSplitPane();
   syncNotifyMenuLabel();
   addEventListener("hashchange", route);
+  addEventListener("focus", quickFocusRecheck);
   route();
   loadSidebar();
   loadPending();
@@ -8668,6 +9561,8 @@ async function boot() {
     if (!document.hidden) {
       if (HOME_VIEW) { refreshHome(); drawHqScreen(); } else { refresh(); drawScreen(); }
       loadSidebar();
+      if (typeof ptyOnVisible === "function") ptyOnVisible();
+      if (typeof sptyOnVisible === "function") sptyOnVisible();
     }
   });
   setInterval(() => {
@@ -8688,22 +9583,37 @@ function resetProjectUI() {
   resetItermHint();
   const tabs = $("tabs"); if (tabs) { tabs.innerHTML = ""; tabs.classList.remove("on"); }
   const ahead = $("ahead"); if (ahead) ahead.innerHTML = "";
-  const banner = $("banner"); if (banner) { banner.style.display = "none"; banner.innerHTML = ""; }
+  const banner = $("banner"); if (banner) { banner.style.display = "none"; setStable(banner, ""); }
   const sb = $("statusbar"); if (sb) sb.innerHTML = "";
   const pinned = $("pinned"); if (pinned) { pinned.textContent = ""; pinned.style.display = "none"; }
   hideRawTag("rawTag");
   setKeysBar(false, false);
+}
+function wizardNavSnapshot() { return {epoch: projectEpoch, hash: location.hash}; }
+function wizardNavAway(snap) { return !snap || projectEpoch !== snap.epoch || location.hash !== snap.hash; }
+function focusLeadForWizard(project) {
+  if (!WIZ_LEAD.project || WIZ_LEAD.project !== String(project || "")) return false;
+  const boss = WIZ_LEAD.boss || "boss";
+  if (!(S.agents || []).some(a => a && a.name === boss)) return false;  // 状态里还没见到总管：保留待办，等下次刷新再选
+  WIZ_LEAD.project = "";
+  if (sel !== boss) pick(boss);
+  const el = $("input"); if (!el) return false;
+  el.placeholder = tr("给总管发消息，比如：帮我做一个记账网页（回车发送，Shift+回车换行）");
+  try { el.focus(); } catch (e) {}
+  return true;
 }
 function route() {
   hideSlash();
   resetHqGray();
   projectEpoch++;
   const target = parseProjectHash(location.hash);
+  loginProjectChanged(META.multi ? (target || "hq") : (META.project || ""));
   $("taskSummary").hidden = !!(META.multi && !target);
   if (META.multi && target) {
+    if (WIZ_LEAD.project && WIZ_LEAD.project !== target) WIZ_LEAD.project = "";
     CUR_PROJECT = target; HOME_VIEW = false;
     $("home").style.display = "none"; $("projectView").style.display = "grid";
-    $("crumb").textContent = CUR_PROJECT;
+    syncCrumb();
     loadSidebar();  // 左栏先发，别等 /api/state
     resetProjectUI(); resetScreenView(); sel = null;
     S = {agents: [], tasks: [], log: [], project: target};  // 切项目先清空，加载失败也不能拿旧项目 S 充数
@@ -8715,12 +9625,12 @@ function route() {
     refresh().then(() => {
       if (HOME_VIEW || CUR_PROJECT !== routeProject) return;  // 切走了：丢弃迟到响应
       if (pickNow) pcFinishRoutePick(pickNow);
-      if (!HOME_VIEW && CUR_PROJECT === routeProject) drawScreen();
+      if (!HOME_VIEW && CUR_PROJECT === routeProject) { drawScreen(); focusLeadForWizard(routeProject); }
     });
   } else if (META.multi) {
-    CUR_PROJECT = "hq"; HOME_VIEW = true;
+    CUR_PROJECT = "hq"; HOME_VIEW = true; WIZ_LEAD.project = "";
     $("home").style.display = "grid"; $("projectView").style.display = "none";
-    $("crumb").textContent = tr("大总管");
+    syncCrumb();
     loadSidebar();
     resetProjectUI(); resetScreenView(); resetHqView(); renderChiefUI();
     syncDrafts();
@@ -8728,9 +9638,9 @@ function route() {
   } else {
     CUR_PROJECT = META.project || ""; HOME_VIEW = false;
     $("home").style.display = "none"; $("projectView").style.display = "grid";
-    $("crumb").textContent = "";
+    syncCrumb();
     resetItermHint();
-    queuedTargetChanged(); resetScreenView(); syncDrafts(); refresh(); drawScreen();
+    queuedTargetChanged(); resetScreenView(); syncDrafts(); refresh().then(() => { if (!HOME_VIEW && CUR_PROJECT === META.project) focusLeadForWizard(CUR_PROJECT); }); drawScreen();
   }
   syncTermComposerUI();  // 首屏/切项目/回首页即按当前 ptyEffectiveMode 标出视图按钮
 }
@@ -8758,13 +9668,16 @@ function pcMarkPendingRequestFailed(status) {
   if (pcOpen) renderPendingCenter();
 }
 async function loadPending() {
-  const mySeq = ++pendingRequestSeq;
-  const res = await fetchJSON("/api/pending");
-  if (mySeq !== pendingRequestSeq) return;  // 晚到的旧响应不得覆盖新结果
-  if (!res.ok || !res.data) {   // 403/5xx：保留旧列表，但标 stale 并禁用全部动作按钮
+  const targetProject = CUR_PROJECT, targetEpoch = pollEpoch();
+  pollLoadingStart("pending");
+  const res = await pollJSON("/api/pending", targetProject, "/api/pending");
+  if (targetProject !== CUR_PROJECT || targetEpoch !== pollEpoch()) return;  // 切项目后丢弃晚到的旧响应
+  if (!res.ok || !res.data) {
     pcMarkPendingRequestFailed(res && res.status);
-    return;
+    pollLoadingFail("pending", res);
+    return;  // 403/5xx：保留旧列表，但标 stale 并禁用全部动作按钮
   }
+  pollLoadingSuccess("pending");
   pendingRequestError = "";
   const rawItems = Array.isArray(res.data.items) ? res.data.items
     : (Array.isArray(res.data.pending) ? res.data.pending : []);
@@ -8780,7 +9693,7 @@ function pendingAskStale(it) {
 function renderPending(items) {
   const box = $("pendingBox"); if (!box) return;
   if (!items.length) {
-    box.innerHTML = ""; window._pendingItems = items;
+    setStable(box, ""); window._pendingItems = items;
     renderPendingHomeParts(items);
     if (!PENDING_CENTER.pending.length && !PENDING_CENTER.reports.length) $("pendingFold").open = false;
     if (HOME_VIEW) renderHqBanner();
@@ -8808,7 +9721,7 @@ function renderPending(items) {
   count.className = "count";
   count.textContent = items.length > 1 ? tr(" 等 {} 个",items.length) : "";
   brief.replaceChildren(names,count);
-  box.innerHTML = items.map((it, i) => {
+  setStable(box, items.map((it, i) => {
     if (it.menu) return '<button data-project="' + esc(it.project || "") + '" data-name="' + esc(it.name) +
       '" onclick="openPendingSession(this.dataset.project,this.dataset.name)">' + esc(it.project || "") + ' / ' + esc(it.label || it.name) + ' ' + tr('在菜单里') + '</button>';
     const stale = pendingAskStale(it);
@@ -8825,7 +9738,8 @@ function renderPending(items) {
     const rawMsg = askRawMsgHtml(raw);
     const fullBtn = av.choice === "partial" && !av.full && !canRaw
       ? `<button type="button" class="askfull" data-project="${esc(it.project || "")}" data-name="${esc(it.name || "")}" onclick="event.stopPropagation(); loadAskFull(this.dataset.project, this.dataset.name)"${av.loading ? " disabled" : ""}>${av.loading ? tr("正在看全…") : tr("点一下看全")}</button>` : "";
-    const head = `<div><b>${esc(it.project || "-")}</b> / <span title="${esc(it.label ? `${tr("英文名：")}${it.name}` : "")}">${esc(it.label || it.name)}</span> <span class="prisk ${esc(it.risk)}">${esc(riskLabel(it.risk))}</span></div>`;
+    const tip = canRaw ? tr("面板看不准这个确认框，点“看原始屏幕”看完再决定。") : g.tip;
+    const head = `<div><b>${esc(it.project || "-")}</b> / <span title="${esc(it.label ? `${tr("英文名：")}${it.name}` : "")}">${esc(it.label || it.name)}</span> <span class="prisk ${esc(it.risk)}">${esc(riskLabel(it.risk))}</span>${g.allow ? "" : `<span class="hint" style="margin-left:8px;font-size:var(--fs-micro);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-block;max-width:calc(100% - 150px);vertical-align:middle">${esc(tip)}</span>`}</div>`;
     if (av.choice === "question") {
       const qhead = `<div><b>${esc(it.project || "-")}</b> / <span title="${esc(it.label ? `${tr("英文名：")}${it.name}` : "")}">${esc(it.label || it.name)}</span></div>`;
       return `
@@ -8849,7 +9763,6 @@ function renderPending(items) {
       ${askRawBlockHtml(it.project || "", it.name, raw, allow + deny)}
     </div>`;
     }
-    const tip = canRaw ? tr("面板看不准这个确认框，点“看原始屏幕”看完再决定。") : g.tip;
     return `
     <div class="pendcard tint-attn${staleClass}"${staleAttr} data-project="${esc(it.project || "")}" data-name="${esc(it.name || "")}" onclick="openPendingSession(this.dataset.project, this.dataset.name)" style="cursor:pointer" title="${tr("点一下进会话")}">
       ${head}
@@ -8857,13 +9770,15 @@ function renderPending(items) {
       ${staleNote}
       <pre class="pendask" data-pend-key="${esc(pendAskScrollKey(it, av))}">${esc(av.text || it.reason || tr("（看屏幕）"))}</pre>
       ${av.err ? `<div class="field-err" role="alert">${esc(av.err)}</div>` : ""}
-      ${g.allow ? `<button class="warn" data-seen="${esc(seen)}" onclick="event.stopPropagation(); pendingAct(${i}, 'approve')">${esc(askLabels(av.text || "")[0])}</button>` : `<div class="hint">${esc(tip)}</div>`}
-      ${fullBtn}
-      ${rawBtn}
-      ${rawMsg}
-      <button onclick="event.stopPropagation(); pendingAct(${i}, 'deny')">${tr("拒绝")}</button>
+      <div class="askrawactions">
+        ${g.allow ? `<button class="warn" data-seen="${esc(seen)}" onclick="event.stopPropagation(); pendingAct(${i}, 'approve')">${esc(askLabels(av.text || "")[0])}</button>` : ""}
+        ${fullBtn}
+        ${rawBtn}
+        ${rawMsg}
+        <button onclick="event.stopPropagation(); pendingAct(${i}, 'deny')">${tr("拒绝")}</button>
+      </div>
     </div>`;
-  }).join("");
+  }).join(""));
   box.querySelectorAll('.pendcard[data-stale="1"] button').forEach(b => { b.disabled = true; });
   box.querySelectorAll('.pendcard[data-stale="1"] .askqkey').forEach(b => { b.disabled = true; });
   applyAskRawScroll(box, prevRawScroll);
@@ -9038,6 +9953,25 @@ function pcRenderFilters() {
     if (ks.value !== pcKind) { pcKind = "all"; ks.value = "all"; }
   }
 }
+function pcDeliveryFailureRows(rows) {
+  return (rows || []).filter(it => it && it.category === "failed" && it.failure_kind === "delivery" && !it.stale);
+}
+function pcDeliveryBatchBarHtml(rows, scope) {
+  const list = pcDeliveryFailureRows(rows);
+  if (list.length < 2) return "";
+  const busy = !!pcBusy["delivery-batch:close"];
+  return `<div data-pcgroup="delivery" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 2px;padding:0 2px"><span class="pcmeta" style="margin:0">${esc(tr("投递失败"))} (${list.length})</span><button type="button" class="pc-close-delivery-all" data-scope="${esc(scope || "popup")}" onclick="event.stopPropagation(); pcFailureCloseAllDelivery(this)"${busy ? " disabled" : ""}>${esc(busy ? tr("处理中…") : tr("全部结案"))}</button></div>`;
+}
+function pcRowsHtmlWithDeliveryBar(rows, scope) {
+  const bar = pcDeliveryBatchBarHtml(rows, scope);
+  if (!bar) return rows.map(pcItemHtml).join("");
+  let out = "", inserted = false;
+  for (const it of rows) {
+    if (!inserted && it.category === "failed" && it.failure_kind === "delivery" && !it.stale) { out += bar; inserted = true; }
+    out += pcItemHtml(it);
+  }
+  return out;
+}
 function pcItemHtml(it) {
   const disabled = it.stale ? " disabled" : "";
   const proj = it.project_title || it.project || "-";
@@ -9097,14 +10031,18 @@ function renderPendingCenter() {
   if (listEl) listEl.style.display = "";
   pcRenderFilters();
   if (!listEl) return;
+  if (typeof UI_LOADING !== "undefined" && UI_LOADING.pending && !UI_LOADING.pending.loaded) {
+    listEl.innerHTML = `<div class="hint" style="padding:8px 2px">${loadingHintHtml("pending")}</div>`;
+    return;
+  }
   const filterKey = pcTab + "|" + pcProject + "|" + pcKind;
   const prevScroll = pcScrollPos[filterKey] !== undefined ? pcScrollPos[filterKey] : listEl.scrollTop;
   if (pcTab === "reports") {
     listEl.innerHTML = pcReportsHtml();
   } else {
     const rows = pcFilteredRows();
-    listEl.innerHTML = rows.length ? rows.map(pcItemHtml).join("")
-      : `<div class="hint" style="padding:8px 2px">${esc(tr("没有待处理事项"))}</div>`;
+    setStable(listEl, rows.length ? pcRowsHtmlWithDeliveryBar(rows, "popup")
+      : `<div class="hint" style="padding:8px 2px">${esc(tr("没有待处理事项"))}</div>`);
   }
   listEl.scrollTop = prevScroll || 0;
 }
@@ -9228,7 +10166,7 @@ function renderPendingCenterDetail() {
     if (it.notes && it.notes.length) h += `<h4>${tr("备注")}</h4>` + it.notes.map(n => `<div class="pcnote">${escRaw(n)}</div>`).join("");
     if (!stale) {
       const draft = pcReviewDrafts[String(it.id)] || "";
-      h += `<div class="pcmeta" style="margin-top:8px">${tr("验收说明（可选）")}</div><textarea id="pcReviewReason" data-pcid="${esc(it.id)}" rows="2" placeholder="${esc(tr("返工原因"))}" oninput="pcReviewInput(this)" onfocus="pcReviewFocus(this)" onblur="pcReviewBlur(this)" oncompositionstart="pcReviewComposition(true,this)" oncompositionend="pcReviewComposition(false,this)">${escRaw(draft)}</textarea>`;
+      h += `<div class="pcmeta" style="margin-top:8px">${tr("验收说明（可选）")}</div><textarea id="pcReviewReason" data-pcid="${esc(it.id)}" rows="2" placeholder="${esc(tr("返工原因"))}" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="pcReviewInput(this)" onfocus="pcReviewFocus(this)" onblur="pcReviewBlur(this)" oncompositionstart="pcReviewComposition(true,this)" oncompositionend="pcReviewComposition(false,this)">${escRaw(draft)}</textarea>`;
       h += `<div class="pcactions">
         <button type="button" class="primary" data-pcid="${esc(it.id)}" onclick="pcReviewAct(this.dataset.pcid,'accept')"${busy("accept") ? " disabled" : ""}>${esc(busy("accept") ? tr("处理中…") : tr("通过"))}</button>
         <button type="button" class="warn" data-pcid="${esc(it.id)}" onclick="pcReviewAct(this.dataset.pcid,'rework')"${busy("rework") ? " disabled" : ""}>${esc(busy("rework") ? tr("处理中…") : tr("返工"))}</button>
@@ -9423,6 +10361,32 @@ async function pcQuotaToggle(id) {
     await pcAfterAction();
   }
 }
+function pcFailureCloseDeliveryRows(scope) {
+  const rows = scope === "home" ? (PENDING_CENTER.pending || []).filter(it => it && it.category !== "ask") : pcFilteredRows();
+  return pcDeliveryFailureRows(rows).map(it => ({project: String(it.project || ""), id: String(it.id || "")}));
+}
+async function pcFailureCloseAllDelivery(btn) {
+  const key = "delivery-batch:close";
+  if (pcBusy[key]) return;
+  const scope = (btn && btn.dataset && btn.dataset.scope) || "popup";
+  const items = pcFailureCloseDeliveryRows(scope);
+  if (items.length < 2) return;
+  const n = items.length, keepOpen = pcOpen;
+  pcBusy[key] = true;
+  if (pcOpen) renderPendingCenter(); else renderPendingHomeParts(window._pendingItems || []);
+  try {
+    const ok = await uiConfirm(tr("确定结案当前列出的 {} 条消息投递失败吗？\n只是不再显示，原记录保留，不会重发。", n),
+      {title: tr("全部结案"), okText: tr("全部结案")});
+    if (!ok) return;
+    const r = await actRes({act: "pending_failure_close_batch", items}, {toast: false, skipRefresh: true});
+    if (r && r.msg) toast(r.msg);
+    await pcAfterAction();
+  } finally {
+    delete pcBusy[key];
+    if (keepOpen && !pcOpen) openPendingCenter();
+    if (pcOpen) renderPendingCenter(); else renderPendingHomeParts(window._pendingItems || []);
+  }
+}
 async function pcFailureClose(id) {
   const it = pcFind(id); if (!it || it.stale) return;
   const key = String(id) + ":close";
@@ -9440,10 +10404,16 @@ async function pcFailureClose(id) {
   }
 }
 async function refreshPendingData() {
-  const mySeq = ++pendingRequestSeq;
-  const res = await fetchJSON("/api/pending");
-  if (mySeq !== pendingRequestSeq) return;
-  if (!res.ok || !res.data) { pcMarkPendingRequestFailed(res && res.status); return; }
+  const targetProject = CUR_PROJECT, targetEpoch = pollEpoch();
+  pollLoadingStart("pending");
+  const res = await pollJSON("/api/pending", targetProject, "/api/pending");
+  if (targetProject !== CUR_PROJECT || targetEpoch !== pollEpoch()) return;
+  if (!res.ok || !res.data) {
+    pcMarkPendingRequestFailed(res && res.status);
+    pollLoadingFail("pending", res);
+    return;
+  }
+  pollLoadingSuccess("pending");
   pendingRequestError = "";
   const rawItems = Array.isArray(res.data.items) ? res.data.items
     : (Array.isArray(res.data.pending) ? res.data.pending : []);
@@ -9461,7 +10431,7 @@ function renderPendingHomeParts(askItems) {
   const tabs = $("homePendingTabs");
   if (tabs) tabs.style.display = hasContent ? "flex" : "none";
   const extra = $("pendingCenterExtra");
-  if (extra) extra.innerHTML = nonAsk.map(it => pcItemHtml(it)).join("");
+  if (extra) setStable(extra, pcRowsHtmlWithDeliveryBar(nonAsk, "home"));
   const reportsBox = $("homeReportsBox");
   if (reportsBox) reportsBox.innerHTML = (PENDING_CENTER.reports || []).map(r => pcReportHtml(r)).join("");
   if ($("homePendingTabPendingCount")) $("homePendingTabPendingCount").textContent = String((PENDING_CENTER.counts || {}).total || 0);
@@ -9908,8 +10878,15 @@ async function cancelQueued(id) {
 }
 async function refreshHome() {
   const res = await fetchJSON("/api/projects");
-  if (!res.ok || !res.data || typeof res.data !== "object") return;
+  pollLoadingStart("hq");
+  if (!res.ok || !res.data || typeof res.data !== "object") {
+    pollLoadingFail("hq", res);
+    return;
+  }
   META = res.data;
+  syncNoProjects();
+  if (Array.isArray(META.env_missing)) updateEnvMissing(META.env_missing);
+  syncCrumb();
   setPlatform(META.platform);
   CHIEF_HINT = Object.assign({show: false, dismissed: false}, META.chief_hint || {});
   updateBackupWarn();
@@ -9934,14 +10911,18 @@ async function drawHqScreen() {
     if (ptyTarget && ptyTarget.home) ptyStop();
     applyChiefLayout(true); return;
   }
-  if (!HQ_STATE) {  // 状态还没回来：只说正在读取，不能先给“未运行/去项目视图点恢复”这种错误说法
+  if (!HQ_STATE) {  // 状态还没回来：只说正在加载，不能先给“未运行/去项目视图点恢复”这种错误说法
     const raw = $("hqScreen"), conv = $("hqConv"), hint = $("hqNewHint");
-    if (raw) { raw.textContent = tr("正在读取…"); raw.style.display = "block"; }
+    if (raw) {
+      if (typeof pollLoadingStart === "function") pollLoadingStart("hq");
+      if (typeof UI_LOADING === "undefined" || !UI_LOADING.hq) raw.textContent = tr("正在加载…");
+      raw.style.display = "block";
+    }
     if (conv) conv.style.display = "none";
     hideRawTag("hqRawTag");
     if (hint) hint.style.display = "none";
     const sb = $("hqStatusbar"); if (sb) sb.innerHTML = "";
-    const hb = $("hqBanner"); if (hb) hb.innerHTML = "";
+    const hb = $("hqBanner"); if (hb) setStable(hb, "");
     return;
   }
   const mySeq = ++hqSeq, projectNow = CUR_PROJECT;
@@ -9950,12 +10931,14 @@ async function drawHqScreen() {
   const isShell = a && (a.kind === "claude" || a.kind === "ollama");
   const rawEl = $("hqScreen"), convEl = $("hqConv"), hint = $("hqNewHint");
   const mode = ptyEffectiveMode();
+  const hqProj = (META && META.project) || projectNow || "hq";
+  const kind = emptyStateKind(a);
   if (mode === "term" && a) {
-    ptyEnsureOpen((META && META.project) || "hq", hqBossName(), true);
-    renderHqBanner();
-    return;
+    if (kind && kind !== "exited") { showSessionEmpty(true, hqBossName(), hqProj, a); renderHqBanner(); return; }
+    if (kind !== "exited") { ptyEnsureOpen((META && META.project) || "hq", hqBossName(), true); renderHqBanner(); return; }
   }
   if (ptyTarget || ptyTerm) ptyStop();
+  if (kind && kind !== "exited" && showSessionEmpty(true, hqBossName(), hqProj, a)) { renderHqBanner(); return; }
   const hold = () => { hqPendingRedraw = true; if (hint) hint.style.display = "block"; };
   if (mode === "chat" && isShell && a.st !== "ask" && !a.menu) {
     const conv = await renderConversation(hqBossName(), a && a.cwd);
@@ -9994,11 +10977,11 @@ async function drawHqScreen() {
   }
   try {
     const res = await fetchJSON("/api/screen?name=" + encodeURIComponent(hqBossName()));
-    if (mySeq !== hqSeq || !HOME_VIEW || projectNow !== CUR_PROJECT || chiefPaused() || ptyEffectiveMode() === "term") return;
+    if (mySeq !== hqSeq || !HOME_VIEW || projectNow !== CUR_PROJECT || chiefPaused() || (ptyEffectiveMode() === "term" && emptyStateKind(a) !== "exited")) return;
     if (!res.ok || !res.data) return;
     const j = res.data;
     if (a && a.st === "ask" && syncAskCacheWithScreen((META && META.project) || "hq", hqBossName(), String(j.text || ""))) renderHqBanner();
-    if (mode === "chat" && isShell && a && a.running === true && !String(j.text || "").trim()) {
+    if (a && a.st !== "ask" && a.running === true && !String(j.text || "").trim()) {
       if (selectionBlocksRedraw(convEl, getSelection(), hqDragging)) { hold(); return; }
       const html = runningEmptyHtml();
       convEl.style.display = "block"; rawEl.style.display = "none";
@@ -10009,7 +10992,23 @@ async function drawHqScreen() {
       hqPendingRedraw = false; if (hint) hint.style.display = "none";
       renderHqBanner(); return;
     }
-    const text = j.text || tr("（大总管未运行，可到项目视图点“恢复”）");
+    if (kind === "exited") {
+      const err = emptyStartErrors[emptyStartKey(hqBossName(), hqProj)] || "";
+      if (!String(j.text || "").trim()) {
+        showSessionEmpty(true, hqBossName(), hqProj, a);
+        hqPendingRedraw = false; if (hint) hint.style.display = "none";
+        renderHqBanner(); return;
+      }
+      if (selectionBlocksRedraw(rawEl, getSelection(), hqDragging)) { hold(); return; }
+      const html = exitedBarHtml(hqBossName(), err, hqProj) + rawHtml(j.text, hqBossName(), a && a.cwd);
+      const same = html === lastHqScreen, hidden = rawEl.style.display !== "block";
+      if (!same && !hidden && rawEl.scrollHeight - rawEl.scrollTop - rawEl.clientHeight >= 40) { hold(); return; }
+      rawEl.style.display = "block"; convEl.style.display = "none"; showRawTag("hqRawTag", rawEl);
+      if (!same || hidden) { rawEl.innerHTML = html; lastHqScreen = html; scrollToBottom(rawEl); }
+      hqPendingRedraw = false; if (hint) hint.style.display = "none";
+      renderHqBanner(); return;
+    }
+    const text = j.text || tr("这个会话没在运行");
     if (selectionBlocksRedraw(rawEl, getSelection(), hqDragging)) { hold(); return; }
     const rawSame = text === lastHqScreen, rawHidden = rawEl.style.display !== "block";
     if (!rawSame && !rawHidden && rawEl.scrollHeight - rawEl.scrollTop - rawEl.clientHeight >= 40) {
@@ -10052,15 +11051,17 @@ function renderHqBanner() {
   const b = $("hqBanner"); if (!b) return;
   const boss = (HQ_STATE && HQ_STATE.agents || []).find(x => x.boss);
   $("hqMenuHint").style.display = !chiefPaused() && boss && boss.menu ? "block" : "none";
-  if (chiefPaused()) { b.innerHTML = ""; return; }
-  const a = hqAskState();
-  if (!a) { b.innerHTML = ""; return; }
+  if (chiefPaused()) { setStable(b, ""); return; }
   const hqProj = (META && META.project) || "hq";
+  const obCur = boss && onboardKindOf(hqProj, boss, true), obKind = obCur && onboardActive(hqProj, boss.name || hqBossName(), boss, true);
+  if (obCur) { if (obKind) onboardBannerRender(b, true, hqProj, boss.name || hqBossName(), obKind, boss); else setStable(b, ""); return; }
+  const a = hqAskState();
+  if (!a) { setStable(b, ""); return; }
   const nm = a.name || hqBossName();
-  if (pendingHasSameAsk(hqProj, nm, a)) { b.innerHTML = ""; return; }  // 首页同一个框只留待确认卡片一处
+  if (pendingHasSameAsk(hqProj, nm, a)) { setStable(b, ""); return; }  // 首页同一个框只留待确认卡片一处
   const av = askViewFor(hqProj, nm, a);
   if (av.choice === "question") {
-    b.innerHTML = `<div class="banner" style="display:block"><div class="askquestion"><div class="askqtip">${esc(ASK_QUESTION_TIP)}</div>${askQuestionKeysHtml(hqProj, nm)}</div></div>`;
+    setStable(b, `<div class="banner" style="display:block"><div class="askquestion"><div class="askqtip">${esc(ASK_QUESTION_TIP)}</div>${askQuestionKeysHtml(hqProj, nm)}</div></div>`);
     return;
   }
   const lb = askLabels(av.text || ""), g = askGuide(av.choice, av.text);
@@ -10076,10 +11077,10 @@ function renderHqBanner() {
     const allow = askRawAllowVisible(raw)
       ? `<button class="warn askrawallow" data-project="${esc(hqProj)}" data-name="${esc(nm)}" onclick="event.stopPropagation(); approveRawAsk(this)">${tr("我看过了，允许")}</button>`
       : `<div class="hint">${esc(askRawNoAllowText(raw))}</div>`;
-    b.innerHTML = `<div class="banner" style="display:block">${tr("大总管卡在确认框，请看完原始屏幕再决定：")}${askRawBlockHtml(hqProj, nm, raw, allow + deny)}</div>`;
+    setStable(b, `<div class="banner" style="display:block">${tr("大总管卡在确认框，请看完原始屏幕再决定：")}${askRawBlockHtml(hqProj, nm, raw, allow + deny)}</div>`);
   } else {
     const tip = canRaw ? tr("面板看不准这个确认框，点“看原始屏幕”看完再决定。") : g.tip;
-    b.innerHTML = `<div class="banner" style="display:block">${tr("大总管卡在确认框：")}<pre class="askbox">${esc(av.text || tr("（看下面屏幕最后几行）"))}</pre>
+    setStable(b, `<div class="banner" style="display:block">${tr("大总管卡在确认框：")}<pre class="askbox">${esc(av.text || tr("（看下面屏幕最后几行）"))}</pre>
       ${g.allow ? `<button class="warn" onclick="askKey('approve')">${esc(lb[0])}</button>` : ""}
       ${fullBtn}
       ${rawBtn}
@@ -10087,7 +11088,7 @@ function renderHqBanner() {
       <button onclick="askKey('esc')">${esc(lb[1])}</button>
       ${av.err ? `<div class="field-err" role="alert">${esc(av.err)}</div>` : ""}
       <div class="hint">${esc(tip)}</div>
-      <span class="hint">${tr("输入框为空时也可用键盘 ↑/↓/回车/Esc 操作确认框；项目总管会先看确认框规则建议。")}</span></div>`;
+      <span class="hint">${tr("输入框为空时也可用键盘 ↑/↓/回车/Esc 操作确认框；项目总管会先看确认框规则建议。")}</span></div>`);
   }
   applyAskRawScroll(b, prevRawScroll);
 }
@@ -10106,13 +11107,19 @@ async function askKey(k) {
 }
 async function refreshHqState() {
   if (!HOME_VIEW) return;
-  const mySeq = ++hqStateSeq;
+  const targetProject = (META && META.project) || "hq", targetEpoch = pollEpoch();
   const visibility = document.visibilityState === "visible" ? "&poll_agy_usage=1" : "&poll_agy_usage=0";
-  const res = await fetchJSON("/api/state?project=" + encodeURIComponent((META && META.project) || "hq") + visibility);
-  if (mySeq !== hqStateSeq) return;
-  if (!res.ok || !res.data || !Array.isArray(res.data.agents)) return;   // 403/5xx：保留上一份 HQ_STATE
+  pollLoadingStart("hq");
+  const res = await pollJSON("/api/state", targetProject, "/api/state?project=" + encodeURIComponent(targetProject) + visibility);
+  if (!HOME_VIEW || targetProject !== ((META && META.project) || "hq") || targetEpoch !== pollEpoch()) return;
+  if (!res.ok || !res.data || !Array.isArray(res.data.agents)) {
+    pollLoadingFail("hq", res && !res.ok ? res : {ok: false, status: 500});
+    return;   // 403/5xx：保留上一份 HQ_STATE
+  }
+  pollLoadingSuccess("hq");
   const wasUnknown = !HQ_STATE;
   HQ_STATE = res.data;
+  if (Array.isArray(HQ_STATE.env_missing)) updateEnvMissing(HQ_STATE.env_missing);
   setPlatform(HQ_STATE.platform);
   trackAskTransitions("hq", HQ_STATE && HQ_STATE.agents);
   setDeliverd(HQ_STATE && HQ_STATE.deliverd);
@@ -10447,6 +11454,8 @@ async function createProject(forceMkdir = false) {
   const rawName = $("pName").value.trim(), expTitle = $("pTitle").value.trim();
   if (!rawName) { fail(tr("请填项目名")); $("pName").focus(); return; }
   const {name, title} = autoProjectId(rawName, expTitle);
+  const titleProblem = titleOptionProblem(title);
+  if (titleProblem) { if ($("pMore")) $("pMore").open = true; if ($("pTitle")) $("pTitle").focus(); return fail(tr(titleProblem)); }
   const workdir = $("pWorkdir").value.trim();
   if (!workdir) { fail(tr("请选择或填写工作目录（项目文件放这里）")); $("pWorkdir").focus(); return; }
   const mkdir = !!forceMkdir || $("pMkdir").checked || projectWorkdirAutoMkdir(name, workdir, projWorkdirTouched);
@@ -10478,10 +11487,25 @@ async function createProject(forceMkdir = false) {
   refreshHome();
   location.hash = "#/p/" + encodeURIComponent(name);
 }
+let quickMapSeq = 0;
+function applyQuickMap(qr) {
+  const qd = (qr && qr.ok && qr.data) ? qr.data : {items: []};
+  QMAP = {};
+  (qd.items || []).forEach(i => { QMAP[i.id] = i; });
+  QREC = qd.recommend || "";
+}
 async function refreshQuickMap() {
+  const mySeq = ++quickMapSeq;
   const qr = await fetchJSON("/api/quickconnect");
-  const qd = (qr.ok && qr.data) ? qr.data : {items: []};
-  QMAP = {}; (qd.items || []).forEach(i => { QMAP[i.id] = i; }); QREC = qd.recommend || "";
+  if (mySeq !== quickMapSeq) return false;
+  applyQuickMap(qr);
+}
+async function refreshAgentQuick(epoch) {
+  const mySeq = ++quickMapSeq;
+  const qr = await fetchJSON("/api/quickconnect").catch(() => null);
+  if (!qr || mySeq !== quickMapSeq || epoch !== agentDialogEpoch || !($("dAgent") && $("dAgent").open)) return false;
+  applyQuickMap(qr);
+  updateAgentClaudeHint();
 }
 function usableProviders() {
   return (P || []).filter(p => providerReady(p, QMAP[p.id]));
@@ -10498,40 +11522,64 @@ function clearWizardErrors() {
   setWizardFieldError(null, "wizProvErr", "");
   const msg = $("wizMsg"); if (msg) msg.textContent = "";
 }
+function wizardActionLabel() {
+  if (WIZ.created) return WIZ.created.mode === "up" ? tr("重试启动") : (WIZ.created.mode === "check" ? tr("重试确认") : tr("重试创建总管"));
+  return tr("创建并启动");
+}
+function lockWizardFields(mode) {
+  const lockProj = !!mode, lockAll = mode === "up";
+  ["wizName", "wizTitle", "wizWorkdir"].forEach(id => { const e = $(id); if (e) e.disabled = lockProj; });
+  ["wizProv", "wizModelSel", "wizModel"].forEach(id => { const e = $(id); if (e) e.disabled = lockAll; });
+  const qb = $("wizQuickBtn"); if (qb) qb.disabled = lockAll;
+}
 function setWizardBusy(on) {
   WIZ.busy = !!on;
   const b = $("wizCreateBtn"); if (!b) return;
-  b.disabled = !!on;
-  b.textContent = on ? tr("正在创建并启动，稍等…") : tr("创建并启动");
+  const none = usableProviders().length === 0;
+  b.disabled = !!on || none;
+  if (b.classList) b.classList.toggle("primary", !none);
+  b.textContent = on ? tr("正在创建并启动，稍等…") : wizardActionLabel();
   b.setAttribute("aria-busy", on ? "true" : "false");
 }
-let WIZ = {dirTouched: false, created: null, busy: false};
-let wizModelSeq = 0;
+let WIZ = {dirTouched: false, created: null, busy: false, rawName: "", autoName: "", pickProv: ""};
+let wizModelSeq = 0, wizModelEdited = false;
 async function openWizard() {
-  WIZ = {dirTouched: false, created: null, busy: false};
-  setWizardBusy(false);
+  WIZ = {dirTouched: false, created: null, busy: false, rawName: "", autoName: "", pickProv: ""};
+  lockWizardFields("");
   clearWizardErrors();
-  $("wizName").value = ""; if ($("wizTitle")) $("wizTitle").value = "";
-  $("wizWorkdir").value = wizardWorkdir("", false, "");
+  if ($("wizModelHint")) $("wizModelHint").textContent = "";
+  if ($("wizTitle")) $("wizTitle").value = ""; if ($("wizMore")) $("wizMore").open = false;
+  $("wizName").value = tr("我的项目");
+  wizNameChanged();
   $("wizProv").innerHTML = ""; $("wizProv").value = ""; $("wizProv").dataset.sig = "";
-  $("wizModelSel").innerHTML = ""; $("wizModel").value = "";
+  $("wizModelSel").innerHTML = ""; $("wizModel").value = ""; wizModelEdited = false;
   if (!$("dWizard").open) $("dWizard").showModal();
-  $("wizName").focus();
+  $("wizName").focus(); if ($("wizName").select) $("wizName").select();
   await loadProviders();
   await refreshQuickMap();
   fillWizardProviders(false);
+  setWizardBusy(false);
+}
+function wizWorkdirConflict(wd) {
+  return workdirOwner(wd, META && META.projects, WIZ.created && WIZ.created.name);
+}
+function checkWizWorkdir() {
+  const wd = $("wizWorkdir") ? $("wizWorkdir").value.trim() : "";
+  const owner = wd ? wizWorkdirConflict(wd) : "";
+  setWizardFieldError("wizWorkdir", "wizWorkdirErr", owner ? tr("这个目录已被项目「{}」使用，请换一个目录", owner) : "");
+  return owner;
 }
 function wizNameChanged() {
   setWizardFieldError("wizName", "wizNameErr", "");
+  const raw = $("wizName").value.trim();
+  if (WIZ.rawName !== raw) { WIZ.rawName = raw; WIZ.autoName = raw ? autoProjectId(raw, "").name : ""; }
   const el = $("wizWorkdir");
-  if (el) {
-    if (!WIZ.dirTouched) el.value = wizardWorkdir($("wizName").value.trim(), false, "");
-  }
-  setWizardFieldError("wizWorkdir", "wizWorkdirErr", "");
+  if (el && !WIZ.dirTouched) el.value = wizardWorkdir(WIZ.autoName, false, "");
+  checkWizWorkdir();
 }
 function wizWorkdirEdited() {
   WIZ.dirTouched = true;  // 用户改过就不再跟着项目名覆盖
-  setWizardFieldError("wizWorkdir", "wizWorkdirErr", "");
+  checkWizWorkdir();
 }
 function fillWizardModel(p, cur, keep) {
   const sel = $("wizModelSel"), inp = $("wizModel"), seq = ++wizModelSeq;
@@ -10543,15 +11591,32 @@ function fillWizardModel(p, cur, keep) {
       agyFillPreservingManual(sel, inp, p, rows, snap);
       applyKeepModel("wizModelSel", "wizModel", keep);
     });
+  } else if (p.id === "ollama") {
+    const startVal = String(cur || "").trim();
+    modelSelectFillEls(sel, inp, p, [], cur);
+    fetchOllamaModelRows().then(rows => {
+      if (seq !== wizModelSeq || $("wizProv").value !== "ollama") return;
+      const list = Array.isArray(rows) ? rows.filter(Boolean) : [];
+      const typing = wizModelEdited || (String(inp.value || "").trim() !== "" && String(inp.value || "").trim() !== startVal);
+      if (!list.length || typing) return;  // 用户正在手填或列表为空不覆盖
+      modelSelectFillEls(sel, inp, p, list, startVal || list[0]);  // 已有值保留选中，同时可下拉换本机模型
+    });
   } else {
     modelSelectFillEls(sel, inp, p, undefined, cur);
     applyKeepModel("wizModelSel", "wizModel", keep);
   }
   const n = modelOptions(p).length;
   const hint = $("wizModelHint");
-  if (hint) hint.textContent = L(p.tips || "") + (n ? tr("（共 {} 个建议模型，点模型框选）", n) : (p.id === "agy" ? tr("（模型清单从 agy 读取，点模型框选）") : ""));
+  if (hint) {
+    const cq = p.id === "claude" && typeof QMAP !== "undefined" && QMAP ? QMAP.claude : null;
+    const cState = !cq ? "" : ((cq.logged_in || cq.available) ? "in" : "out");
+    const tip = p.id === "claude"
+      ? (cState === "in" ? tr("已登录 Claude 账号，可以直接用") : cState === "out" ? tr("点“接入模型”登录") : "")
+      : L(p.tips || "");
+    hint.textContent = p.id === "claude" ? tip : tip + (n ? tr("（共 {} 个建议模型，点模型框选）", n) : (p.id === "agy" ? tr("（模型清单从 agy 读取，点模型框选）") : ""));
+  }
 }
-function fillWizardProviders(keep) {
+function fillWizardProviders(keep, prefer) {
   const list = usableProviders();
   const sel = $("wizProv");
   const prev = sel ? sel.value : "";
@@ -10561,10 +11626,13 @@ function fillWizardProviders(keep) {
   if (provWrap) provWrap.style.display = has ? "block" : "none";
   if (modelWrap) modelWrap.style.display = has ? "block" : "none";
   if (noProv) noProv.style.display = has ? "none" : "block";
-  if (quickRow) quickRow.style.display = has ? "none" : "block";
+  if (quickRow) quickRow.style.display = "block";
+  const cb = $("wizCreateBtn"); if (cb) { cb.disabled = !has || !!WIZ.busy; if (cb.classList) cb.classList.toggle("primary", has); }
+  const qb = $("wizQuickBtn");
+  if (qb) { qb.textContent = has ? tr("接入其他模型") : tr("接入模型"); if (qb.classList) qb.classList.toggle("primary", !has); }
   if (!has) { if (sel) { sel.innerHTML = ""; sel.dataset.sig = ""; } return; }
   const ids = list.map(p => p.id);
-  const pick = (keep && ids.includes(prev)) ? prev : ids[0];
+  const pick = (prefer && ids.includes(prefer)) ? prefer : ((keep && ids.includes(prev)) ? prev : ids[0]);
   const sig = list.map(p => p.id + ":" + !!p.has_key).join(",");
   if (sel.dataset.sig !== sig) {
     sel.innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
@@ -10572,12 +11640,13 @@ function fillWizardProviders(keep) {
   }
   sel.value = pick;
   const p = list.find(x => x.id === pick) || {};
-  fillWizardModel(p, keepModel ? keepModel.cur : "", keepModel);
+  const sameProv = pick === prev; if (!sameProv) wizModelEdited = false;
+  fillWizardModel(p, (sameProv && keepModel) ? keepModel.cur : "", sameProv ? keepModel : null);
 }
 function wizProvChanged() {
   setWizardFieldError(null, "wizProvErr", "");
   const p = usableProviders().find(x => x.id === $("wizProv").value) || {};
-  fillWizardModel(p, "", null);  // 换厂商清掉旧厂商的模型名（回到“默认”）
+  wizModelEdited = false; fillWizardModel(p, "", null);  // 换厂商清掉旧厂商的模型名（回到“默认”）
 }
 async function loadProviders(force = false) {
   if (P && !force) return;
@@ -10630,8 +11699,25 @@ async function confirmWizardStarted(name, boss) {
   if (exited(lastA, lastScr) || !wizardLooksStarted(lastA)) return {ok: false, reason: failReason(lastA, lastScr)};
   return {ok: true, reason: ""};
 }
+async function wizardEnterProject(name, boss, nav0, mine) {
+  WIZ.created = null;
+  lockWizardFields("");
+  toast(tr("已建好项目 {}，总管已启动", name));
+  $("dWizard").close();
+  try { if (name) localStorage.setItem(CHIEF_TO_KEY, name); } catch (e) {}
+  chiefToProject = name;
+  await loadSidebar();
+  await refreshHome();
+  if (mine && WIZ !== mine) return false;  // 等待期间关掉又重开了向导：旧结果不抢新向导
+  if (wizardNavAway(nav0)) { loadSidebar(); return true; }  // 等待期间用户自己切去了别的项目：不抢回
+  WIZ_LEAD.project = name; WIZ_LEAD.boss = boss || "boss";
+  const go = "#/p/" + encodeURIComponent(name);
+  if (location.hash !== go) location.hash = go; else route();
+  return true;
+}
 async function startWizardProjectUp(name, boss) {
   const mine = WIZ, gone = () => WIZ !== mine || !$("dWizard").open;  // 等待期间关了弹窗，或关掉又重开
+  const nav0 = wizardNavSnapshot();
   $("wizMsg").textContent = tr("正在启动总管，稍等…");
   const up = await actRes({act: "up", project: name}, {toast: false, skipRefresh: true});
   const upMsg = String(up.msg || "");
@@ -10643,30 +11729,63 @@ async function startWizardProjectUp(name, boss) {
   }
   if (gone()) { wizardBackgroundDone(name, ur); return false; }
   if (!ur.ok) {
-    WIZ.created = {name, boss: boss || "boss"};
+    WIZ.created = {name, boss: boss || "boss", mode: "up", workdir: $("wizWorkdir").value.trim()};
+    lockWizardFields("up");
     $("wizMsg").textContent = "";
     const we = $("wizErr");
     if (we) we.textContent = tr("项目 {} 已建好，但总管没启动起来：{}（再点一次重试启动，或稍后到项目里点“恢复”）", name, cleanCliText(ur.reason) || ur.reason);
     return false;
   }
-  WIZ.created = null;
-  toast(tr("已建好项目 {}，总管已启动", name));
-  $("dWizard").close();
-  try { if (name) localStorage.setItem(CHIEF_TO_KEY, name); } catch (e) {}
-  chiefToProject = name;
-  await loadSidebar();
-  if (META.multi) {
-    if (location.hash !== "#/" && location.hash !== "") location.hash = "#/";
-    await refreshHome();
-    renderChiefUI();
-  } else {
-    location.hash = "#/p/" + encodeURIComponent(name);
-  }
-  return true;
+  return await wizardEnterProject(name, boss || "boss", nav0, mine);
 }
 function wizardBackgroundDone(name, ur) {
   toast(ur.ok ? tr("已建好项目 {}，总管已启动", name) : `${tr("项目 {} 已建好，但总管没启动起来：", name)}${cleanCliText(ur.reason) || ur.reason}`);
   loadSidebar(); if (HOME_VIEW) refreshHome();
+}
+async function wizardBossAgent(name, boss) {
+  try {
+    const st = await fetchJSON("/api/state?project=" + encodeURIComponent(name) + "&poll_agy_usage=0");
+    if (!st || !st.ok || !st.data || !Array.isArray(st.data.agents)) return {ok: false, agent: null};
+    return {ok: true, agent: wizardAgentOf(st, boss || "boss")};
+  } catch (e) { return {ok: false, agent: null}; }
+}
+async function retryWizardBoss() {
+  const mine = WIZ, gone = () => WIZ !== mine || !$("dWizard").open, nav0 = wizardNavSnapshot();
+  const c = WIZ.created || {}, usable = usableProviders();
+  const p = usable.find(x => x.id === $("wizProv").value) || {};
+  const workdir = c.workdir || $("wizWorkdir").value.trim();
+  let am = "", ar = null;
+  if (c.mode !== "check") {
+    if (!p.id) { setWizardFieldError(null, "wizErr", tr("请选一个模型厂商")); return false; }
+    const model = modelSelectValue("wizModelSel", "wizModel");
+    ar = await actRes({act: "add", project: c.name, name: "boss", provider: p.id, model, role: tr("项目总管"), cwd: workdir, boss: true}, {toast: false, skipRefresh: true});
+    if (gone()) return false;
+    am = String((ar && ar.msg) || "");
+  }
+  const res = await wizardBossAgent(c.name, "boss");
+  if (gone()) return false;
+  if (!res.ok) {  // 状态未知不能当成没创建：只记下待确认，重试也只重查状态
+    WIZ.created = {name: c.name, boss: "boss", mode: "check", workdir};
+    lockWizardFields("up");
+    setWizardFieldError(null, "wizErr", tr("暂时无法确认总管是否已创建，请重试"));
+    return false;
+  }
+  const agent = res.agent;
+  if (agent && wizardLooksStarted(agent)) return await wizardEnterProject(c.name, "boss", nav0, mine);
+  if (agent) {
+    WIZ.created = {name: c.name, boss: "boss", mode: "up", workdir};
+    lockWizardFields("up");
+    return await startWizardProjectUp(c.name, "boss");
+  }
+  if (c.mode === "check") {
+    WIZ.created = {name: c.name, boss: "boss", mode: "boss", workdir};
+    lockWizardFields("boss");
+    setWizardFieldError(null, "wizErr", tr("还没有创建总管，请重试创建"));
+    return false;
+  }
+  const badMsg = am && !/已创建|已启动/.test(am) ? am : "";
+  setWizardFieldError(null, "wizErr", cleanCliText(badMsg) || tr("总管还没有创建，请重试"));
+  return false;
 }
 async function startWizard() {
   if (WIZ.busy) return false;
@@ -10680,16 +11799,23 @@ async function startWizard() {
   };
   if (WIZ.created) {
     setWizardBusy(true);
-    try { return await startWizardProjectUp(WIZ.created.name, WIZ.created.boss); }
-    finally { if (!gone()) setWizardBusy(false); }
+    try {
+      if (WIZ.created.mode === "boss" || WIZ.created.mode === "check") return await retryWizardBoss();
+      return await startWizardProjectUp(WIZ.created.name, WIZ.created.boss);
+    } finally { if (!gone()) setWizardBusy(false); }
   }
   const rawName = $("wizName").value.trim();
-  if (!rawName) { setWizardFieldError("wizName", "wizNameErr", tr("请填项目名")); $("wizName").focus(); return false; }
-  const {name, title: wizAutoTitle} = autoProjectId(rawName, $("wizTitle") && $("wizTitle").value.trim());
+  const nameProblem = projectNameProblem(rawName);
+  if (nameProblem) { setWizardFieldError("wizName", "wizNameErr", tr(nameProblem)); $("wizName").focus(); return false; }
+  const name = (WIZ.rawName === rawName && WIZ.autoName) ? WIZ.autoName : autoProjectId(rawName, "").name;
+  const wizAutoTitle = ($("wizTitle") && $("wizTitle").value.trim()) || rawName;
+  const titleProblem = titleOptionProblem(wizAutoTitle);
+  if (titleProblem) { if ($("wizMore")) $("wizMore").open = true; setWizardFieldError(null, "wizErr", tr(titleProblem)); if ($("wizTitle")) $("wizTitle").focus(); return false; }
   const workdir = $("wizWorkdir").value.trim();
   if (!workdir) { setWizardFieldError("wizWorkdir", "wizWorkdirErr", tr("请填或选择工作目录（项目文件放这里）")); $("wizWorkdir").focus(); return false; }
+  if (wizWorkdirConflict(workdir)) { checkWizWorkdir(); $("wizWorkdir").focus(); return false; }
   const usable = usableProviders();
-  if (!usable.length) return wfail(tr("还没有可用的模型厂商，请先点“去快速接入”接好一家"));
+  if (!usable.length) return wfail(tr("还没有可用的模型厂商，请先点「接入模型」接好一家"));
   const p = usable.find(x => x.id === $("wizProv").value) || {};
   if (!p.id) return wfail(tr("请选一个模型厂商"), "wizProvErr");
   const model = modelSelectValue("wizModelSel", "wizModel");
@@ -10713,15 +11839,17 @@ async function startWizard() {
     const pr = projectNewResult(msg);
     if (!pr.created) { $("wizMsg").textContent = ""; return wfail(pr.reason); }
     if (!pr.ok) {
+      WIZ.created = {name, boss: "boss", mode: "boss", workdir};
+      lockWizardFields("boss");
       $("wizMsg").textContent = "";
-      return wfail(tr("项目 {} 已建好，但总管没建成：{}（可以在项目里重新加一个总管）", name, pr.bossFailed || pr.reason));
+      return wfail(tr("项目 {} 已建好，但总管没建成：{}（改好模型或厂商后点“重试创建总管”）", name, pr.bossFailed || pr.reason));
     }
     return await startWizardProjectUp(name, "boss");
   } finally {
     if (!gone()) setWizardBusy(false);
   }
 }
-function autoProjectId(raw, explicitTitle) { const s = String(raw || "").trim(), t = String(explicitTitle || "").trim(); if (/^[A-Za-z0-9_.-]{1,32}$/.test(s)) return {name: s, title: t || s}; const slug = s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 18); return {name: (slug ? slug + "-" : "proj-") + Date.now().toString(36).slice(-5), title: t || s}; }
+function autoProjectId(raw, explicitTitle) { const s = String(raw || "").trim(), t = String(explicitTitle || "").trim(); if (validProjectId(s)) return {name: s, title: t || s}; const slug = s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 18); return {name: (slug ? slug + "-" : "proj-") + Date.now().toString(36).slice(-5), title: t || s}; }
 // ---------- v1.7.0 双终端分屏对照（只读 /api/screen 副屏，不碰主终端 WS） ----------
 let splitOn = false, splitTimer = 0, splitName = "", splitSeq = 0, splitFetching = false, splitPct = 50;
 let splitProject = "", splitSending = false;
@@ -11163,10 +12291,29 @@ async function pollHiddenAskNotifications() {
 // ---------- v2.3.0 B4 双真实 PTY 独立终端窗格（分屏右侧按需懒加载） ----------
 const SPLIT_MODE_KEY = "splitMode";
 const SPTY_CONNECT_TIMEOUT = 10000;
-let sptySeq = 0, sptyWs = null, sptyTerm = null, sptyFit = null, sptyRo = null;
+let sptySeq = 0, sptyWs = null, sptyTerm = null, sptyFit = null, sptyRo = null, sptyRedrawTimer = 0, sptyScrollTimer = 0;
 let sptyDebounce = 0, sptyLayoutFitTimer = 0, sptyConnectTimer = 0;
 let sptyTarget = null, sptyState = "idle", sptyReadonly = false, sptyReady = false;
 let sptySentCols = 0, sptySentRows = 0, sptyHostHandlers = [], sptyInfoCache = null;
+function termSendSize(term, ws, onSent, onRedraw) {
+  const cols = ptyClampCols(term.cols), rows = ptyClampRows(term.rows);
+  if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify({type: "resize", cols, rows})); } catch (e) {} }
+  onSent(cols, rows); onRedraw();
+}
+function termCheckSize(term, ws, onSent, onRedraw) {
+  if (!term || term._sizeResent) return;
+  const bad = term._srvCols > 0 && term._srvRows > 0 && (term._srvCols !== term.cols || term._srvRows !== term.rows);
+  if (!bad) return;
+  term._sizeResent = true; termSendSize(term, ws, onSent, onRedraw);
+}
+function termApplyServerSize(term, m, ws, onSent, onRedraw) {
+  if (!term) return;
+  const ac = Number(m && (m.client_cols != null ? m.client_cols : m.cols)), ar = Number(m && (m.client_rows != null ? m.client_rows : m.rows));
+  if (!(ac > 0 && ar > 0)) return;
+  term._srvCols = ac; term._srvRows = ar;
+  if (ac === term.cols && ar === term.rows) { term._sizeResent = false; return; }
+  termCheckSize(term, ws, onSent, onRedraw);
+}
 function splitModePref() {
   try { return SPLIT_MOD.parseModePref(localStorage.getItem(SPLIT_MODE_KEY)); }
   catch (e) { return "text"; }
@@ -11265,7 +12412,8 @@ function sptyDispose() {
   sptySeq++;
   clearTimeout(sptyConnectTimer); sptyConnectTimer = 0;
   clearTimeout(sptyLayoutFitTimer); sptyLayoutFitTimer = 0;
-  clearTimeout(sptyDebounce); sptyDebounce = 0;
+  clearTimeout(sptyDebounce); sptyDebounce = 0; clearTimeout(sptyRedrawTimer); sptyRedrawTimer = 0;
+  clearTimeout(sptyScrollTimer); sptyScrollTimer = 0;
   if (sptyRo) { try { sptyRo.disconnect(); } catch (e) {} sptyRo = null; }
   if (sptyHostHandlers.length) {
     for (const h of sptyHostHandlers) {
@@ -11312,11 +12460,27 @@ function sptyFallback(msg) {
   if (typeof splitFallbackToText === "function") splitFallbackToText(msg || tr("终端连接已关闭，已切回文本模式"));
   else sptyDispose();
 }
+function sptyScheduleRedraw(seq) { clearTimeout(sptyRedrawTimer); sptyRedrawTimer = setTimeout(() => { sptyRedrawTimer = 0; if (seq !== sptySeq || !sptyTerm || !sptyWs || sptyWs.readyState !== 1) return; try { sptyWs.send(JSON.stringify({type: "redraw"})); } catch (e) {} }, 320); }
+function sptySizeSent(c, r) { sptySentCols = c; sptySentRows = r; }
+function sptySizeRedraw() { sptyScheduleRedraw(sptySeq); }
+function sptyScrollCheckSoon(term) {
+  clearTimeout(sptyScrollTimer);
+  sptyScrollTimer = setTimeout(() => { sptyScrollTimer = 0; if (sptyTerm === term) termCheckSize(term, sptyWs, sptySizeSent, sptySizeRedraw); }, 300);
+}
+function sptyOnVisible() {
+  if (!sptyTerm || !sptyTarget || sptyState !== "open") return;
+  try { if (typeof sptyTerm.refresh === "function") sptyTerm.refresh(0, Math.max(0, sptyTerm.rows - 1)); } catch (e) {}
+  sptyFitAfterLayout(sptySeq);
+  termCheckSize(sptyTerm, sptyWs, sptySizeSent, sptySizeRedraw);
+  sptyScheduleRedraw(sptySeq);
+}
 function sptyFitNow(seq) {
   if (seq !== sptySeq || !sptyTerm || !sptyTarget) return;
   const e = sptyEls();
   if (!e.host || !e.host.offsetParent) return;
-  sptyTerm._lastHostW = e.host.clientWidth; sptyTerm._lastHostH = e.host.clientHeight;
+  const hw = e.host.clientWidth, hh = e.host.clientHeight;
+  if (sptyTerm._lastHostW != null && (sptyTerm._lastHostW !== hw || sptyTerm._lastHostH !== hh)) sptyTerm._localResize = true;
+  sptyTerm._lastHostW = hw; sptyTerm._lastHostH = hh;
   if (sptyFit) { try { sptyFit.fit(); } catch (err) {} }
   try {
     const hs = getComputedStyle(e.host);
@@ -11334,11 +12498,13 @@ function sptyFitNow(seq) {
     try { sptyTerm.resize(cols, rows); } catch (err) {}
   }
   if (sptyWs && sptyWs.readyState === 1 && (cols !== sptySentCols || rows !== sptySentRows)) {
-    sptySentCols = cols; sptySentRows = rows;
-    try { sptyWs.send(JSON.stringify({type: "resize", cols, rows})); } catch (err) {}
+    sptySentCols = cols; sptySentRows = rows; sptyTerm._sizeResent = false;
+    try { sptyWs.send(JSON.stringify({type: "resize", cols, rows})); } catch (err) {} sptyScheduleRedraw(seq);
   }
+  if (sptyTerm._localResize) { sptyTerm._localResize = false; sptyScheduleRedraw(seq); }
 }
 function sptyFitAfterLayout(seq) {
+  if (seq === sptySeq && sptyTerm) sptyTerm._localResize = true;
   sptyFitNow(seq);
   clearTimeout(sptyLayoutFitTimer);
   sptyLayoutFitTimer = setTimeout(() => {
@@ -11429,6 +12595,8 @@ function sptyCreateTerminal(seq, cols, rows) {
     if (typeof term.onBinary === "function") {
       term.onBinary(data => { if (sptyTerm === term && !sptyReadonly) sptyWriteBytes(data); });
     }
+    if (typeof term.onResize === "function") term.onResize(() => { if (sptyTerm === term) sptyScheduleRedraw(sptySeq); });
+    if (typeof term.onScroll === "function") term.onScroll(() => { if (sptyTerm === term) sptyScrollCheckSoon(term); });
     try {
       if (window.WebLinksAddon && window.WebLinksAddon.WebLinksAddon) {
         const links = new window.WebLinksAddon.WebLinksAddon((ev, uri) => {
@@ -11447,6 +12615,7 @@ function sptyCreateTerminal(seq, cols, rows) {
     if (typeof ResizeObserver !== "undefined") {
       sptyRo = new ResizeObserver(() => {
         if (sptyTerm !== term) return;
+        term._localResize = true;
         clearTimeout(sptyDebounce);
         sptyDebounce = setTimeout(() => {
           sptyDebounce = 0;
@@ -11460,12 +12629,15 @@ function sptyCreateTerminal(seq, cols, rows) {
     const onKeydown = ev => { if (sptyTerm !== term) return; sptyHostKeydown(ev); };
     const onCopy = ev => { if (sptyTerm !== term) return; ptyCopySelectionEvent(ev, term); };
     const onMousedown = ev => { if (sptyTerm !== term) return; ptyApplySelectMode(ev); };
+    const onWheel = () => { if (sptyTerm === term) sptyScrollCheckSoon(term); };
     host.addEventListener("paste", onPaste, true);
     host.addEventListener("keydown", onKeydown, true);
     host.addEventListener("copy", onCopy, true);
     host.addEventListener("mousedown", onMousedown, true);
+    host.addEventListener("wheel", onWheel, {passive: true});
     sptyHostHandlers.push({host, type: "paste", fn: onPaste}, {host, type: "keydown", fn: onKeydown},
-                          {host, type: "copy", fn: onCopy}, {host, type: "mousedown", fn: onMousedown});
+                          {host, type: "copy", fn: onCopy}, {host, type: "mousedown", fn: onMousedown},
+                          {host, type: "wheel", fn: onWheel});
   } catch (err) {
     sptyDispose();
     return false;
@@ -11488,6 +12660,11 @@ function sptyOnMessage(seq, data) {
       else sptyClearReadonlyNotice();
       sptySetMeta(tr("交互终端") + " · " + (ro ? tr("只读") : tr("已连接")));
       sptyFitAfterLayout(seq);
+      if (sptyTerm) sptyTerm._sizeResent = false;
+      if (sptyTerm) termApplyServerSize(sptyTerm, m, sptyWs, sptySizeSent, sptySizeRedraw);
+      sptyScheduleRedraw(seq);
+    } else if (m.type === "size") {
+      if (sptyTerm) termApplyServerSize(sptyTerm, m, sptyWs, sptySizeSent, sptySizeRedraw);
     } else if (m.type === "conflict") {
       sptyReady = false; sptyState = "conflict";
       clearTimeout(sptyConnectTimer); sptyConnectTimer = 0;
@@ -12089,7 +13266,7 @@ function wbFilesHtml(t) {
   const proj = wbProject();
   if (wbTreeProj !== proj) { setTimeout(() => wbTreeEnsureLoaded(""), 0); }
   const q = String(wbTreeQuery || "").trim();
-  const bar = `<div class="wb-tree-bar"><span class="wb-tree-root" title="${escRaw(wbTreeRootName || proj)}">${escRaw(wbTreeRootName || proj || tr("项目文件"))}</span><input class="wb-tree-q" type="search" value="${escRaw(wbTreeQuery)}" placeholder="${escRaw(tr("筛选文件"))}" oninput="wbTreeOnQuery(this.value)"><button type="button" class="wb-link" title="${escRaw(tr("刷新"))}" onclick="wbTreeRefresh()">↻</button></div>`;
+  const bar = `<div class="wb-tree-bar"><span class="wb-tree-root" title="${escRaw(wbTreeRootName || proj)}">${escRaw(wbTreeRootName || proj || tr("项目文件"))}</span><input class="wb-tree-q" type="search" autocapitalize="off" autocorrect="off" spellcheck="false" value="${escRaw(wbTreeQuery)}" placeholder="${escRaw(tr("筛选文件"))}" oninput="wbTreeOnQuery(this.value)"><button type="button" class="wb-link" title="${escRaw(tr("刷新"))}" onclick="wbTreeRefresh()">↻</button></div>`;
   let body = "";
   if (wbTreeErr) body = `<div class="wb-error" role="alert">${esc(L(wbTreeErr))} <button type="button" class="wb-link" onclick="wbTreeRefresh()">${esc(tr("重试"))}</button></div>`;
   else if (q) {
@@ -12461,6 +13638,7 @@ for (const id of ["pendingBox","banner","hqBanner"]) {
   function shorten() {
     const present = new Set();
     for (const pre of root.querySelectorAll("pre.askbox, pre.pendask")) {
+      if (pre.dataset.noFold === "1") continue;
       const card = pre.closest(".pendcard");
       const key = card ? JSON.stringify([card.dataset.project,card.dataset.name,pre.dataset.pendKey]) : id + pre.classList[0];
       present.add(key);
@@ -12488,7 +13666,8 @@ for (const id of ["pendingBox","banner","hqBanner"]) {
         paint();
       };
       paint();
-      pre.after(btn);
+      const acts = id === "pendingBox" && pre.closest(".pendcard") && pre.closest(".pendcard").querySelector(".askrawactions");
+      if (acts) acts.insertBefore(btn, acts.firstChild); else pre.after(btn);
     }
     for (const key of expanded.keys()) if (!present.has(key)) expanded.delete(key);
   }

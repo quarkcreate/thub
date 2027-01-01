@@ -15,7 +15,7 @@ class TestV191SplitSend(unittest.TestCase):
 
     def test_split_send_static_guards_and_draft_hooks(self):
         # #splitInput 是紧凑单行高度 textarea（保留换行，不被浏览器吞成空格）
-        self.assertIn('<textarea id="splitInput" rows="1" placeholder="发送" aria-label="发送" autocomplete="off"></textarea>', self.html)
+        self.assertIn('<textarea id="splitInput" rows="1" placeholder="发送" aria-label="发送" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>', self.html)
         self.assertNotIn('<input id="splitInput"', self.html)
         css = self.html[self.html.index(".split-input-row textarea"):self.html.index("#splitBtn.on")]
         self.assertIn("resize:none", css)

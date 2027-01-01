@@ -1,4 +1,33 @@
-#!/usr/bin/env python3
+#!/bin/sh
+''':'
+# 优先用安装根/App 自带的 Python（没有开发工具的 Mac 上 /usr/bin/python3 会弹安装窗口，不能碰）
+_s="$0"
+while [ -L "$_s" ]; do
+  _d=${_s%/*}; [ "$_d" = "$_s" ] && _d=.
+  _d=$(CDPATH= cd -- "$_d" && pwd -P) || break
+  _t=$(readlink "$_s") || break
+  case "$_t" in
+    /*) _s="$_t" ;;
+    *) _s="$_d/$_t" ;;
+  esac
+done
+_d=${_s%/*}; [ "$_d" = "$_s" ] && _d=.
+_d=$(CDPATH= cd -- "$_d" && pwd -P) || exit 1
+_s="$_d/${_s##*/}"
+for _p in "$_d/python/bin/python3" "$_d/../python/bin/python3" \
+          "$(command -v python3 2>/dev/null || true)" \
+          /opt/homebrew/bin/python3 /usr/local/bin/python3; do
+  [ -n "$_p" ] || continue
+  [ -x "$_p" ] || continue
+  if [ "$_p" = "/usr/bin/python3" ] && [ -x /usr/bin/xcode-select ] && ! /usr/bin/xcode-select -p >/dev/null 2>&1; then
+    continue
+  fi
+  exec "$_p" "$_s" "$@"
+done
+echo "找不到可用的 Python 3：请重新安装完整的 THub 安装包（内置 Python），或安装 python3。" >&2
+echo "No usable Python 3 found: reinstall the complete THub package (bundled Python), or install python3." >&2
+exit 127
+':'''
 """hub — 多模型会话调度台（tmux + 登记表 + 任务板）
 
 数据都在 HUB_HOME（默认在安装目录 ~/tmuxhub 里）：agents.json 会话登记表，tasks.json 任务板，log/ 消息记录。
@@ -60,6 +89,75 @@ def _platform_text(mac_text, linux_text):
 
 def _keychain_term():
     return _platform_text(_t("钥匙串"), _t("系统密钥库"))
+
+
+def _python_exe():
+    """运行 Python 脚本用的绝对路径：优先安装根/App 自带 Python，其次当前解释器（绝不返回裸 python3）。"""
+    for cand in (CODEDIR / "python" / "bin" / "python3", CODEDIR.parent / "python" / "bin" / "python3"):
+        try:
+            if cand.is_file() and os.access(str(cand), os.X_OK):
+                return str(cand)
+        except OSError:
+            pass
+    exe = sys.executable or ""
+    if exe:
+        return os.path.abspath(exe)
+    found = shutil.which("python3")
+    return os.path.abspath(found) if found else "/usr/bin/python3"
+
+
+def _python_available():
+    p = _python_exe()
+    try:
+        return os.path.isfile(p) and os.access(p, os.X_OK)
+    except OSError:
+        return False
+
+
+def _xcode_clt_ready():
+    if not hubplat.is_mac():
+        return True
+    try:
+        r = subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True, text=True, timeout=5)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def _git_bin():
+    """解析可用的 git 绝对路径；macOS 没装命令行工具时 /usr/bin/git 只是占位程序，绝不调用。"""
+    candidates = []
+    try:
+        found = shutil.which("git")
+        if found:
+            candidates.append(found)
+    except OSError:
+        pass
+    if hubplat.is_mac():
+        candidates += ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/opt/local/bin/git"]
+    candidates += ["/usr/bin/git", "/bin/git", "/usr/local/bin/git"]
+    seen = set()
+    for p in candidates:
+        if p in seen:
+            continue
+        seen.add(p)
+        try:
+            if not os.path.isfile(p) or not os.access(p, os.X_OK):
+                continue
+            if os.path.realpath(p) == "/usr/bin/git" and hubplat.is_mac() and not _xcode_clt_ready():
+                continue
+        except OSError:
+            continue
+        return p
+    return None
+
+
+def _git_missing_message():
+    if hubplat.is_mac():
+        return hubi18n.Text("需要先安装 git（macOS 可运行 xcode-select --install，或 brew install git）",
+                            "git is required (on macOS, run xcode-select --install, or brew install git)")
+    return hubi18n.Text("需要先安装 git（请用系统包管理器安装 git）",
+                        "git is required (install it with your system package manager)")
 
 
 def attach_tabs_hint(session=None):
@@ -191,14 +289,56 @@ def log(line):
 
 
 # ---------- tmux ----------
+def _ensure_bundled_tmux_on_path():
+    """系统里没有 tmux 时，把安装根自带的 bin 放到 PATH 末尾；系统已有 tmux 时优先用系统的。"""
+    if shutil.which("tmux"):
+        return
+    b = CODEDIR / "bin"
+    exe = b / "tmux"
+    try:
+        if exe.is_file() and os.access(str(exe), os.X_OK):
+            cur = os.environ.get("PATH") or ""
+            parts = [p for p in cur.split(os.pathsep) if p]
+            if str(b) not in parts:
+                parts.append(str(b))
+            os.environ["PATH"] = os.pathsep.join(parts)
+    except OSError:
+        pass
+
+
+_ensure_bundled_tmux_on_path()
 TMUX = ["tmux"] + (["-L", os.environ["HUB_TMUX_SOCKET"]] if os.environ.get("HUB_TMUX_SOCKET") else [])
+
+
+def _tmux_cmd_args(a):
+    """send-keys 不受别的 read-only 客户端影响：显式加 -c '' 指定空客户端上下文。"""
+    if a and a[0] == "send-keys" and "-c" not in a:
+        return (a[0], "-c", "", *a[1:])
+    return a
+
+
+def _tmux_available():
+    cmd = TMUX[0] if TMUX else "tmux"
+    try:
+        if os.path.sep in str(cmd):
+            return os.path.isfile(str(cmd)) and os.access(str(cmd), os.X_OK)
+        if shutil.which(str(cmd)):
+            return True
+        bundled = CODEDIR / "bin" / "tmux"
+        return bundled.is_file() and os.access(str(bundled), os.X_OK)
+    except OSError:
+        return False
 
 
 def tmux(*a, check=False, inp=None):
     why = hubconfig.foreign_tmux("" if len(TMUX) == 1 else TMUX[-1])
     if why:
         raise SystemExit(why)
-    return subprocess.run([*TMUX, *a], capture_output=True, text=True, check=check, input=inp)
+    args = _tmux_cmd_args(a)
+    try:
+        return subprocess.run([*TMUX, *args], capture_output=True, text=True, check=check, input=inp)
+    except OSError as e:
+        return subprocess.CompletedProcess([*TMUX, *args], 127, "", "tmux unavailable: " + str(e))
 
 
 def windows():
@@ -339,6 +479,170 @@ def _capture_input(name, history=0):
     return _capture(name, history)
 
 
+PANE_INFO_FMT = "#{pane_id}\t#{pane_in_mode}\t#{scroll_position}\t#{pane_dead}"
+COPY_MODE_IDLE_SEC = float(os.environ.get("HUB_COPY_MODE_IDLE_SEC", "600"))
+ENTER_RETRY_INTERVAL = float(os.environ.get("HUB_ENTER_RETRY_INTERVAL", "5"))
+ENTER_MAX_ATTEMPTS = 3
+_COPY_MODE_WAIT = {}  # 只在内存里：pane ID -> {"scroll", "since"}，投递器重启从头算
+
+
+def _pane_info(target):
+    """一次 tmux 调用取窗格 ID、是否在翻看历史、scroll_position、是否退出。
+    拿不到/格式不对返回 None（旧测试 mock 没有 display-message 时按旧行为继续）。"""
+    try:
+        r = tmux("display-message", "-p", "-t", target, PANE_INFO_FMT)
+    except Exception:
+        return None
+    if not _tmux_ok(r):
+        return None
+    out = str(getattr(r, "stdout", "") or "").strip()
+    if not out:
+        return None
+    parts = out.split("\t")
+    if len(parts) < 2:
+        parts = out.split()
+    if len(parts) < 2:
+        return None
+    pane_id = parts[0].strip()
+    if not re.fullmatch(r"%\d+", pane_id):
+        return None
+    sc = parts[2].strip() if len(parts) > 2 else ""
+    return {"pane_id": pane_id, "in_mode": parts[1].strip() == "1",
+            "scroll": int(sc) if re.fullmatch(r"-?\d+", sc) else None,
+            "dead": len(parts) > 3 and parts[3].strip() == "1"}
+
+
+def _pane_in_mode(target):
+    info = _pane_info(target)
+    return bool(info and info.get("in_mode") and not info.get("dead"))
+
+
+def _copy_idle_sec():
+    return float(COPY_MODE_IDLE_SEC)
+
+
+def _client_target_group(pane_id=None, name=None):
+    """目标所在的 tmux 会话名和会话组（未分组时会话组为空，用会话名识别）。"""
+    targets = []
+    if pane_id:
+        targets.append(str(pane_id))
+    if name:
+        targets.append(f"{SESSION}:{name}")
+    if SESSION:
+        targets.append(SESSION)
+    for target in targets:
+        try:
+            r = tmux("display-message", "-p", "-t", target,
+                     "#{session_name}\t#{session_group}")
+        except Exception:
+            continue
+        if not _tmux_ok(r):
+            continue
+        lines = str(getattr(r, "stdout", "") or "").strip().splitlines()
+        if not lines:
+            continue
+        parts = lines[0].split("\t")
+        sname = parts[0].strip() if parts else ""
+        group = parts[1].strip() if len(parts) > 1 else ""
+        if sname or group:
+            return sname, group
+    return "", ""
+
+
+def _client_last_activity(pane_id=None, name=None):
+    """列出全部客户端，取目标同一会话组里最近的活动时间；不再用 -t 只看到一个客户端。"""
+    sname, group = _client_target_group(pane_id, name)
+    try:
+        r = tmux("list-clients", "-F",
+                 "#{session_name}\t#{session_group}\t#{client_activity}")
+    except Exception:
+        return 0
+    if not _tmux_ok(r):
+        return 0
+    out = str(getattr(r, "stdout", "") or "")
+    records = []
+    raw_vals = []
+    for line in out.splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 3:
+            cs, cg, act = parts[0].strip(), parts[1].strip(), parts[2].strip()
+            vals = []
+            for x in act.split():
+                if x.isdigit():
+                    try:
+                        vals.append(int(x))
+                    except ValueError:
+                        pass
+            if vals:
+                records.append((cs, cg, max(vals)))
+        else:
+            for x in line.split():
+                if x.isdigit():
+                    try:
+                        raw_vals.append(int(x))
+                    except ValueError:
+                        pass
+    if records:
+        if group:
+            vals = [act for cs, cg, act in records if cg == group]
+        elif sname:
+            vals = [act for cs, cg, act in records if cs == sname]
+        else:
+            vals = [act for _cs, _cg, act in records]
+        return max(vals) if vals else 0
+    # 兼容旧测试/精简输出：只有活动时间数字时无法过滤，取最大值
+    return max(raw_vals) if raw_vals else 0
+
+
+def _copy_mode_gate(to, now=None, target=None):
+    """返回 (是否仍被翻看挡住, pane_id, info)。翻看位置连续 10 分钟没变且客户端也没按键时，
+    只用 `send-keys -X cancel` 自动退出（tmux 报错当正常，不补任何键），然后返回放行让调用方重新抓屏。"""
+    now = time.time() if now is None else now
+    info = _pane_info(target or f"{SESSION}:{to}")
+    if not info:
+        return False, None, None
+    pane_id = info["pane_id"]
+    if info.get("dead"):
+        return True, pane_id, info
+    if not info.get("in_mode"):
+        _COPY_MODE_WAIT.pop(pane_id, None)
+        return False, pane_id, info
+    scroll = info.get("scroll")
+    ent = _COPY_MODE_WAIT.get(pane_id)
+    if ent is None or ent.get("scroll") != scroll:
+        _COPY_MODE_WAIT[pane_id] = {"scroll": scroll, "since": now}
+        return True, pane_id, info
+    idle = _copy_idle_sec()
+    if now - float(ent.get("since") or now) < idle:
+        return True, pane_id, info
+    # 自动退出前再查一次位置和连着这个窗口的客户端最近按键时间
+    info2 = _pane_info(pane_id)
+    if not info2 or not info2.get("in_mode"):
+        _COPY_MODE_WAIT.pop(pane_id, None)
+        return False, pane_id, info2 or info
+    act = _client_last_activity(pane_id, to)
+    scroll2 = info2.get("scroll")
+    scrolled = scroll2 != ent.get("scroll")
+    recent = bool(act and now - act < idle)
+    if scrolled or recent:
+        ent["scroll"] = scroll2
+        ent["since"] = now if scrolled else min(now, float(act))
+        return True, pane_id, info2
+    try:
+        tmux("send-keys", "-t", pane_id, "-X", "cancel")
+    except Exception:
+        pass
+    _COPY_MODE_WAIT.pop(pane_id, None)
+    info3 = _pane_info(pane_id)
+    if info3 and not info3.get("in_mode"):
+        return False, pane_id, info3
+    return True, pane_id, info3 or info2
+
+
+def _screen_onboard(screen, kind):
+    return hubstate.onboard_screen(screen or "", kind or None)
+
+
 def detect_status(name, a, pids=None, notify_login=False):
     """返回 (state, label, source)。优先 hooks 状态文件，屏幕兜底。"""
     pids = pane_pids() if pids is None else pids
@@ -447,7 +751,8 @@ def write_hook_settings(name):
     - 配置助手：硬拒绝 security/钥匙串/env/凭据文件（PreToolUse 钩子还有一层）；
     - 普通会话：仅在项目工作目录内自动接受文件编辑，hub 自身命令放行；设置页可关。
     """
-    cmd = f"python3 {q(str(HOOKS_SCRIPT))}"
+    py = q(_python_exe())
+    cmd = f"{py} {q(str(HOOKS_SCRIPT))}"
     hooks = {}
     for ev in HOOK_EVENTS:
         h = {"hooks": [{"type": "command", "command": cmd}]}
@@ -456,7 +761,7 @@ def write_hook_settings(name):
         hooks[ev] = [h]
     p = hook_settings_path(name)
     p.parent.mkdir(parents=True, exist_ok=True)
-    sl = {"type": "command", "command": f"python3 {q(str(STATUSLINE_SCRIPT))}"}
+    sl = {"type": "command", "command": f"{py} {q(str(STATUSLINE_SCRIPT))}"}
     settings = {"hooks": hooks, "statusLine": sl}
     a = reg()["agents"].get(name) or {}
     helper = bool(a.get("helper"))
@@ -582,6 +887,17 @@ def _inbox_append_locked(to, sender, text, ts=None, extra=None, sign=True):
         for old in es:
             if old.get("status") in ("queued", "sending") and old.get("from") == sender and old.get("text") == text:
                 return old
+    ex = dict(extra or {})
+    new_role = str(ex.get("sys_role") or "") or _role_of_sender(sender)
+    if new_role in ("watchdog", "deliverer") and not ex.get("sys_no_replace"):
+        new_kind = str(ex.get("sys_kind") or "") or _kind_from_text(text) or "other"
+        if new_kind != "ask":
+            es = [old for old in es
+              if not (old.get("status") == "queued"
+                      and not old.get("batch_id") and not old.get("sent_ts")
+                      and not old.get("pasted_wait_enter")
+                      and _sender_role(old) == new_role
+                      and (_entry_sys_kind(old) or "other") == new_kind)]
     e = {"id": uuid.uuid4().hex[:12], "from": sender, "to": to, "ts": ts or NOW(), "text": text, "lang": hubi18n.out_lang(),  # 贴出去时按写下时的语言，中途改设置也对得上
          "status": "queued", "tries": 0, "delivered_ts": None, "read": False}
     if extra:
@@ -597,6 +913,763 @@ def _inbox_append_locked(to, sender, text, ts=None, extra=None, sign=True):
 def inbox_append(to, sender, text, ts=None, extra=None):
     with inbox_locked():
         return _inbox_append_locked(to, sender, text, ts=ts, extra=extra)
+
+
+# ---------- #419 系统提醒：归类、正文限长、证据核对、合并与批送 ----------
+def _role_of_sender(sender):
+    s = str(sender or "")
+    if s in ("看门狗", _t("看门狗"), "watchdog"):
+        return "watchdog"
+    if s in ("投递器", _t("投递器"), "deliverer", "delivery"):
+        return "deliverer"
+    return ""
+
+
+def _sender_role(e):
+    r = str((e or {}).get("sys_role") or "")
+    if r in ("watchdog", "deliverer", "task", "system"):
+        return r
+    return _role_of_sender((e or {}).get("from"))
+
+
+def _kind_from_text(text):
+    txt = str(text or "")
+    if "卡在确认框" in txt:
+        return "ask"
+    if "待验收" in txt:
+        return "accept"
+    if "投递失败" in txt:
+        return "deliver_failed"
+    if "受阻" in txt:
+        return "blocked"
+    if "进行中超过" in txt or "无备注" in txt:
+        return "stale"
+    if "未读通知" in txt:
+        return "unread"
+    if "没有汇报" in txt:
+        return "silent"
+    if "空闲无活" in txt:
+        return "idle"
+    return ""
+
+
+def _entry_sys_kind(e):
+    k = str((e or {}).get("sys_kind") or "")
+    if k:
+        return k
+    return _kind_from_text((e or {}).get("text"))
+
+
+def _entry_ts_epoch(e):
+    raw = (e or {}).get("ts")
+    if isinstance(raw, (int, float)):
+        return float(raw)
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return _parse_ts(raw)
+
+
+def _clip_chars(text, limit):
+    s = _o(text or "")
+    return s if len(s) <= limit else s[:max(0, limit - 1)] + "…"
+
+
+def _clip_reminder(text, limit=80):
+    return _clip_chars(_o(text or ""), limit)
+
+
+def _task_summary(text, limit, tid):
+    s = _o(text or "")
+    if len(s) <= limit:
+        return s
+    return s[:limit] + " " + _t("全文：hub task show {}", tid)
+
+
+def _reminder_ids(e):
+    out = []
+    for raw in ((e or {}).get("sys_refs") or []):
+        try:
+            out.append(int(str(raw).lstrip("#")))
+        except (TypeError, ValueError):
+            pass
+    if not out:
+        for m in re.findall(r"#(\d+)", str((e or {}).get("text") or "")):
+            try:
+                out.append(int(m))
+            except (TypeError, ValueError):
+                pass
+    return list(dict.fromkeys(out))
+
+
+def _task_note_key(t):
+    notes = list((t or {}).get("notes") or [])
+    if notes:
+        return f"{len(notes)}|{notes[-1]}"
+    return f"0|{(t or {}).get('created') or ''}"
+
+
+def _recent_jsonl(files, limit=20):
+    recent = []
+    for p in files:
+        try:
+            if p.stat().st_mtime >= time.time() - 2 * 86400:
+                recent.append((p.stat().st_mtime, p))
+        except OSError:
+            pass
+    return [p for _m, p in sorted(recent, reverse=True)[:limit]]
+
+
+def _transcript_files_for_agent(a):
+    sid = str((a or {}).get("session_id") or "")
+    kind = str((a or {}).get("kind") or "")
+    cand_dirs = []
+    try:
+        cand_dirs.append(Path(claude_config_dir_for_agent(a)))
+    except Exception:
+        pass
+    try:
+        cand_dirs.extend([Path.home() / ".claude", HOME / ".claude"])
+    except Exception:
+        pass
+    files = []
+    if kind in ("", "claude", "ollama") or not kind:
+        for d in dict.fromkeys(cand_dirs):
+            p = d / "projects"
+            if p.is_dir():
+                try:
+                    got = list(p.glob(f"*/{sid}.jsonl")) if sid else []
+                    if not got and not sid:
+                        got = _recent_jsonl(p.glob("*/*.jsonl"))
+                    files.extend(got)
+                except OSError:
+                    pass
+    if kind == "codex":
+        bases = []
+        try:
+            bases = [Path.home() / ".codex" / "sessions", HOME / ".codex" / "sessions"]
+        except Exception:
+            pass
+        for base in bases:
+            if base.is_dir():
+                try:
+                    got = list(base.rglob(f"*{sid}*.jsonl")) if sid else []
+                    if not got:
+                        got = _recent_jsonl(base.rglob("rollout-*.jsonl"))
+                    files.extend(got)
+                except OSError:
+                    pass
+    elif kind == "agy":
+        bases = []
+        try:
+            bases = [Path.home() / ".gemini", HOME / ".gemini"]
+        except Exception:
+            pass
+        for base in bases:
+            if base.is_dir():
+                try:
+                    got = list(base.rglob(f"*{sid}*.jsonl")) if sid else []
+                    if not got:
+                        got = _recent_jsonl(base.rglob("*.jsonl"))
+                    files.extend(got)
+                except OSError:
+                    pass
+    return [p for p in dict.fromkeys(files) if p.is_file()]
+
+
+def _user_content_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+                continue
+            if not isinstance(item, dict):
+                continue
+            it = item.get("type")
+            if it not in (None, "text", "input_text"):
+                continue  # 工具结果/图片/附件等不算用户输入
+            txt = item.get("text")
+            if txt is None and it == "text":
+                txt = item.get("content")
+            if isinstance(txt, str):
+                parts.append(txt)
+        return "\n".join(parts)
+    return ""
+
+
+def _transcript_record_user_text(d):
+    """只取会话记录里的用户输入类记录；工具输出、助手回复不算送达证据。"""
+    if not isinstance(d, dict):
+        return ""
+    if d.get("type") == "response_item":  # codex rollout
+        pl = d.get("payload")
+        if not isinstance(pl, dict):
+            return ""
+        if pl.get("type") == "message" and pl.get("role") == "user":
+            return _user_content_text(pl.get("content"))
+        return ""
+    if d.get("type") == "event_msg":
+        pl = d.get("payload")
+        if isinstance(pl, dict) and pl.get("type") == "user_message":
+            return str(pl.get("message") or "")
+        return ""
+    if d.get("toolUseResult") is not None or d.get("isMeta"):
+        return ""
+    typ = d.get("type")
+    msg = d.get("message")
+    role = d.get("role")
+    if isinstance(msg, dict):
+        if role is None:
+            role = msg.get("role")
+        if typ not in (None, "user") or role not in (None, "user"):
+            return ""
+        return _user_content_text(msg.get("content"))
+    if typ == "user" or role == "user":
+        content = msg if isinstance(msg, str) else d.get("content")
+        return _user_content_text(content)
+    return ""
+
+
+def _transcript_has_entry_id(files, entry):
+    marker = _marker(entry)
+    full = str((entry or {}).get("id") or "")
+    pats = []
+    if marker:
+        pats.append(re.compile(re.escape(marker) + r"(?![0-9A-Fa-f])"))
+    if full and len(full) >= 6:
+        pats.append(re.compile(r"(?<![0-9A-Fa-f])" + re.escape(full) + r"(?![0-9A-Fa-f])"))
+    if not pats:
+        return False
+    for p in files:
+        try:
+            with open(p, "rb") as f:
+                f.seek(0, os.SEEK_END)
+                size = f.tell()
+                f.seek(max(0, size - 4 * 1024 * 1024))
+                data = f.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        for line in data.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                d = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            txt = _transcript_record_user_text(d)
+            if txt and any(pat.search(txt) for pat in pats):
+                return True
+    return False
+
+
+def _screen_delivery_evidence(to, entry):
+    screen = _capture_input(to, 500)
+    outside = _marker_outside_input(screen, entry)
+    if outside is True:
+        return True
+    if outside is False:
+        return False
+    plain = _strip_ansi(screen)
+    marker = _marker(entry)
+    if marker not in plain:
+        return False
+    inp = _screen_input_text(screen)
+    if inp is not None and marker in inp:
+        return False
+    if _screen_input_matches_entry(screen, entry):
+        return False
+    for line in plain.splitlines():
+        if re.match(r"^\s*(?:❯|›|>)\s*", line) and marker in line:
+            return False
+    return True
+
+
+def _delivery_has_evidence(to, entry):
+    try:
+        if _screen_delivery_evidence(to, entry):
+            return True
+    except Exception:
+        pass
+    try:
+        a = (reg().get("agents") or {}).get(to) or {}
+        files = _transcript_files_for_agent(a)
+        if files and _transcript_has_entry_id(files, entry):
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _mark_failed_or_evidence(to, e, err, extra=None):
+    """标失败前最后核对一次：有送达证据就记已送达；查不到才失败。"""
+    if e.get("_batch_entries"):
+        batch = list(e.get("_batch_entries") or [])
+        batch_ids = [m.get("id") for m in batch]
+        if any(_delivery_has_evidence(to, m) for m in batch):
+            ts = NOW()
+            _inbox_batch_members_delivered(to, batch_ids, ts=ts)
+            e.update({"status": "delivered", "delivered_ts": ts, "read": True})
+            return "delivered"
+        _inbox_fail_entry(to, e["id"], err, extra=extra)
+        e["status"] = "failed"
+        e["last_error"] = err
+        e["last_error_ts"] = NOW()
+        if extra:
+            e.update(extra)
+        return "failed"
+    if _delivery_has_evidence(to, e):
+        ts = NOW()
+        fields = {"status": "delivered", "delivered_ts": ts, "read": True}
+        clear = ("input_pending", "enter_stuck", "enter_retries", "enter_cleared",
+                 "pasted_wait_enter", "copy_mode", "last_error", "last_error_ts", "input_left")
+        _inbox_update_entry(to, e["id"], fields, clear=clear)
+        e.update(fields)
+        for k in clear:
+            e.pop(k, None)
+        return "delivered"
+    _inbox_fail_entry(to, e["id"], err, extra=extra)
+    e["status"] = "failed"
+    e["last_error"] = err
+    e["last_error_ts"] = NOW()
+    for k in ("input_pending", "enter_stuck", "enter_retries", "enter_cleared",
+              "pasted_wait_enter", "copy_mode"):
+        e.pop(k, None)
+    if extra:
+        e.update(extra)
+    return "failed"
+
+
+def _deliver_sys(to, msg, sender, role, kind, **meta):
+    extra = {"sys_kind": kind, "sys_role": role}
+    for k, v in meta.items():
+        if v is not None:
+            extra[k] = v
+    try:
+        return deliver(to, msg, sender=sender, extra=extra)
+    except TypeError as ex:
+        if "extra" not in str(ex):
+            raise
+        return deliver(to, msg, sender=sender)
+
+
+def _deliver_task_notice(project, to, msg, sender, kind, ref=None):
+    extra = {"sys_kind": kind, "sys_role": "task"}
+    if ref is not None:
+        extra["sys_ref"] = str(ref)
+    try:
+        return deliver_or_outbox(project, to, msg, sender=sender, extra=extra)
+    except TypeError as ex:
+        if "extra" not in str(ex):
+            raise
+        return deliver_or_outbox(project, to, msg, sender=sender)
+
+
+def _reminder_drop_reason(to, e, now, agents):
+    role = _sender_role(e)
+    if role not in ("watchdog", "deliverer"):
+        return ""
+    kind = _entry_sys_kind(e)
+    if role == "watchdog":
+        ts = _entry_ts_epoch(e)
+        if ts and now - ts > 1800:
+            return "expired"
+    if kind == "ask":
+        ref = str(e.get("sys_ref") or "")
+        if not ref:
+            m = re.search(r"\]\s*(\S+)\s*卡在确认框", str(e.get("text") or ""))
+            if m:
+                ref = m.group(1)
+        if ref and ref in agents:
+            cur = _screen_ask_info(ref)
+            if not cur:
+                return "resolved"
+            fp = str(e.get("sys_fp") or "")
+            if fp and cur != fp:
+                return "resolved"
+        return ""
+    if kind in ("accept", "blocked"):
+        ids = _reminder_ids(e)
+        if not ids:
+            return ""
+        try:
+            tasks = load(TASKS, {"items": []}).get("items") or []
+        except Exception:
+            tasks = []
+        by = {str(t.get("id")): t for t in tasks}
+        if kind == "accept":
+            boss = reg().get("boss")
+            r_now = reg()
+            since = float(r_now.get("boss_since") or (now - ACCEPT_FALLBACK_SEC))
+            present = [by.get(str(i)) for i in ids if by.get(str(i))]
+            if present and not any(_needs_accept(t, boss, since) for t in present):
+                return "resolved"
+        else:
+            present = [by.get(str(i)) for i in ids if by.get(str(i))]
+            if present and not any((t or {}).get("status") == "受阻" for t in present):
+                return "resolved"
+        return ""
+    if kind == "stale":
+        ref = str(e.get("sys_ref") or "")
+        ids = [ref] if ref else [str(i) for i in _reminder_ids(e)]
+        if not ids:
+            return ""
+        try:
+            tasks = load(TASKS, {"items": []}).get("items") or []
+        except Exception:
+            tasks = []
+        by = {str(t.get("id")): t for t in tasks}
+        stale_min = int(hubconfig.load().get("watchdog_task_stale_min") or 30)
+        key = e.get("sys_note_key")
+        present = [by.get(str(i)) for i in ids if by.get(str(i))]
+        if not present:
+            return ""
+        hit = []
+        for t in present:
+            if not _stale(t, stale_min, now):
+                continue
+            if key is not None and str(key) != _task_note_key(t):
+                continue
+            hit.append(t)
+        if not hit:
+            return "resolved"
+        return ""
+    if kind == "unread":
+        refs = [str(x) for x in (e.get("sys_refs") or [])]
+        if not refs:
+            return ""
+        try:
+            es = inbox_read(to)
+        except Exception:
+            return ""
+        byid = {str(x.get("id")): x for x in es}
+        present = [byid[r] for r in refs if r in byid]
+        if not present:
+            return ""
+        still = [x for x in present
+                 if x.get("status") == "delivered" and not x.get("read")
+                 and not str(x.get("from", "")).endswith("看门狗")]
+        if not still:
+            return "resolved"
+        return ""
+    if kind == "silent":
+        refs = [str(x) for x in (e.get("sys_refs") or [])]
+        if not refs or not MULTI:
+            return ""
+        hit = False
+        for pname in refs:
+            try:
+                pdir = projects.project_dir(pname)
+                tasks = load(pdir / "tasks.json", {"items": []}).get("items") or []
+                preg = load(pdir / "agents.json", {"boss": None, "agents": {}})
+                if _project_unfinished(tasks, preg.get("boss"), pname):
+                    hit = True
+                    break
+            except Exception:
+                hit = True
+                break
+        return "" if hit else "resolved"
+    return ""
+
+
+def _filter_system_reminders(to, queued, now, agents):
+    drops = {}
+    for e in queued:
+        if e.get("batch_id"):
+            continue  # 已固定进批次的提醒不再丢弃/替换
+        if _sender_role(e) not in ("watchdog", "deliverer"):
+            continue
+        why = _reminder_drop_reason(to, e, now, agents)
+        if why:
+            drops[e["id"]] = why
+    if not drops:
+        return queued, drops
+    with inbox_locked():
+        es = inbox_read(to)
+        hit = False
+        for x in es:
+            if x.get("id") in drops and x.get("status") == "queued":
+                x["status"] = "cancelled"
+                x["cancelled_ts"] = NOW()
+                x["dropped"] = True
+                x["drop_reason"] = drops[x["id"]]
+                hit = True
+        if hit:
+            inbox_write(to, es)
+    return [e for e in queued if e["id"] not in drops], drops
+
+
+def _failure_notice_text(to, ids, reasons):
+    if len(ids) <= 1:
+        mid = ids[0] if ids else ""
+        why = reasons[0] if reasons else ""
+        s = _t("给 {} 的消息 {} 投递失败（{}）", to, mid, why)
+    else:
+        s = _t("给 {} 的 {} 条消息投递失败（{}）", to, len(ids), _join("；", reasons))
+    return _clip_reminder(s, 80)
+
+
+def _record_delivery_failure(boss, to, mid, why, now=None):
+    now = time.time() if now is None else now
+    if boss and to != boss:
+        sender = _t("投递器")
+        with inbox_locked():
+            es = inbox_read(boss)
+            rec = None
+            for x in reversed(es):
+                if (_sender_role(x) == "deliverer" and _entry_sys_kind(x) == "deliver_failed"
+                        and str(x.get("sys_target") or "") == str(to)
+                        and x.get("status") in ("queued", "sending", "delivered")):
+                    try:
+                        since = float(x.get("sys_since") or _entry_ts_epoch(x) or now)
+                    except (TypeError, ValueError):
+                        since = now
+                    if now - since <= 600:
+                        rec = x
+                        break
+            if rec is not None:
+                ids = list(rec.get("sys_mids") or [])
+                if mid not in ids:
+                    ids.append(mid)
+                reasons = list(rec.get("sys_reasons") or [])
+                if why and why not in reasons:
+                    reasons.append(why)
+                rec["sys_mids"] = ids
+                rec["sys_reasons"] = reasons
+                rec["sys_count"] = len(ids)
+                rec["text"] = _failure_notice_text(to, ids, reasons)
+                inbox_write(boss, es)
+                return rec
+            eid = uuid.uuid4().hex[:12]
+            text = _failure_notice_text(to, [mid], [why] if why else [])
+            e = {"id": eid, "from": sender, "to": boss, "ts": NOW(), "text": text,
+                 "lang": hubi18n.out_lang(), "status": "queued", "tries": 0,
+                 "delivered_ts": None, "read": False,
+                 "sys_kind": "deliver_failed", "sys_role": "deliverer",
+                 "sys_target": str(to), "sys_mids": [mid],
+                 "sys_reasons": [why] if why else [], "sys_since": now,
+                 "sys_count": 1, "sys_no_replace": True, "via": "hub"}
+            try:
+                _signed(e)
+            except Exception:
+                pass
+            es.append(e)
+            inbox_write(boss, es)
+            return e
+    notify_now(f"deliver-failed:{mid}", PROJECT,
+               _t("给 {} 的消息投递失败（{}），请到终端看它的输入框", to, why))
+    return None
+
+
+def _is_batchable_system(e):
+    if _entry_sys_kind(e) in ("task_done", "task_rework", "task_blocked"):
+        return True
+    if _sender_role(e) in ("watchdog", "deliverer"):
+        return True
+    return re.match(r"^任务 #\d+ (完成|受阻|退回)（[^）]+）：", str((e or {}).get("text") or "")) is not None
+
+
+def _make_batch_entry(group):
+    lines = []
+    for g in group:
+        line = _paste_text(g).replace("\r", " ").replace("\n", " ")
+        lines.append(line)
+    c = dict(group[0])
+    c["_batch_entries"] = list(group)
+    c["_batch_text"] = "\n".join(lines)
+    c["_batch_persisted"] = False
+    return c
+
+
+_BATCH_CLEAR_ON_FIX = ("input_pending", "enter_stuck", "enter_retries", "enter_cleared",
+                       "pasted_wait_enter", "copy_mode", "placeholder_ok", "last_enter_ts",
+                       "last_error", "last_error_ts", "sending_since", "sending_ts",
+                       "sending_at", "sending_recovered_at", "sent_ts", "tries", "input_left")
+
+
+def _persist_batch(to, group, text=None):
+    """贴之前把批次固定写进收件箱：每条成员都带批次号、成员编号和实际贴出的正文。"""
+    ids = [str(g.get("id") or "") for g in group]
+    ids = [i for i in ids if i]
+    if len(ids) < 2:
+        return None
+    body = text if text is not None else "\n".join(
+        _paste_text(g).replace("\r", " ").replace("\n", " ") for g in group)
+    bid = uuid.uuid4().hex[:12]
+    with inbox_locked():
+        es = inbox_read(to)
+        byid = {x.get("id"): x for x in es}
+        for i in ids:
+            x = byid.get(i)
+            if not x or x.get("status") != "queued" or x.get("batch_id"):
+                return None
+        for i in ids:
+            x = byid[i]
+            x["batch_id"] = bid
+            x["batch_members"] = list(ids)
+            x["batch_text"] = body
+            for k in _BATCH_CLEAR_ON_FIX:
+                x.pop(k, None)
+        inbox_write(to, es)
+    return bid
+
+
+def _active_batch(entries):
+    seen = set()
+    for e in entries:
+        bid = str(e.get("batch_id") or "")
+        if not bid or bid in seen:
+            continue
+        seen.add(bid)
+        members = [str(i) for i in (e.get("batch_members") or [])]
+        body = e.get("batch_text")
+        if not members or body is None:
+            continue
+        mset = set(members)
+        live = [x for x in entries
+                if x.get("batch_id") == bid and str(x.get("id") or "") in mset
+                and x.get("status") in ("queued", "sending")]
+        if live:
+            return {"batch_id": bid, "members": members, "text": body, "live": live}
+    return None
+
+
+def _make_persisted_batch_carrier(batch):
+    live = batch.get("live") or []
+    if not live:
+        return None
+    base = dict(live[0])
+    base["status"] = "queued"  # 本地载体；磁盘上的 sending 由 helper 统一更新
+    base["_batch_entries"] = list(live)
+    base["_batch_all_members"] = list(batch.get("members") or [])
+    base["_batch_text"] = batch.get("text") or ""
+    base["_batch_persisted"] = True
+    base["batch_id"] = batch.get("batch_id") or ""
+    return base
+
+
+def _batch_marker_found(screen, member, carrier):
+    outside = _marker_outside_input(screen, member)
+    if outside is True:
+        return True
+    if outside is False:
+        return False
+    plain = _strip_ansi(screen)
+    marker = _marker(member)
+    if marker not in plain:
+        return False
+    inp = _screen_input_text(screen)
+    if inp is not None and marker in inp:
+        return False
+    if _screen_input_matches_entry(screen, member):
+        return False
+    if carrier is not None and _screen_input_matches_entry(
+            screen, carrier, allow_placeholder=bool(carrier.get("placeholder_ok"))):
+        return False
+    for line in plain.splitlines():
+        if re.match(r"^\s*(?:❯|›|>)\s*", line) and marker in line:
+            return False
+    return True
+
+
+def _inbox_batch_members_delivered(to, ids, ts=None):
+    ids = set(str(i) for i in ids if i)
+    if not ids:
+        return False
+    ts = ts or NOW()
+    with inbox_locked():
+        es = inbox_read(to)
+        hit = False
+        for x in es:
+            if str(x.get("id") or "") not in ids:
+                continue
+            if x.get("status") not in ("queued", "sending"):
+                continue
+            x["status"] = "delivered"
+            x["delivered_ts"] = ts
+            x["read"] = True
+            for k in ("input_pending", "enter_stuck", "enter_retries", "enter_cleared",
+                      "pasted_wait_enter", "copy_mode", "last_error", "last_error_ts",
+                      "input_left", "sending_since", "sending_ts", "sending_at",
+                      "sending_recovered_at"):
+                x.pop(k, None)
+            hit = True
+        if hit:
+            inbox_write(to, es)
+    return hit
+
+
+def _batch_transcript_evidence(to, members):
+    """批次任意成员出现在收件人用户输入类会话记录里，就算整批已收到。"""
+    try:
+        a = (reg().get("agents") or {}).get(to) or {}
+        files = _transcript_files_for_agent(a)
+    except Exception:
+        files = []
+    if not files:
+        return False
+    for m in members:
+        if _transcript_has_entry_id(files, m):
+            return True
+    return False
+
+
+def _inbox_batch_scan_deliver(to, member_ids, screen, carrier, ts=None):
+    """整批是一次粘贴一次回车：看到任一成员编号（屏幕输入框外或用户输入记录）就整批送达。"""
+    live = []
+    with inbox_locked():
+        es = inbox_read(to)
+        byid = {str(x.get("id") or ""): x for x in es}
+        for mid in member_ids:
+            x = byid.get(str(mid))
+            if x and x.get("status") in ("queued", "sending"):
+                live.append(dict(x))
+    if not live:
+        return [], []
+    ids = [str(x.get("id")) for x in live]
+    if (any(_batch_marker_found(screen, x, carrier) for x in live)
+            or _batch_transcript_evidence(to, live)):
+        _inbox_batch_members_delivered(to, ids, ts=ts)
+        return ids, []
+    return [], ids
+
+
+def _inbox_batch_finalize(to, batch_id, outcome, error="", extra=None):
+    """整批失败：所有还没送达的成员一起失败或一起退回排队，不能只动第一条。"""
+    with inbox_locked():
+        es = inbox_read(to)
+        hit = False
+        for x in es:
+            if x.get("batch_id") != batch_id or x.get("status") not in ("queued", "sending"):
+                continue
+            for k in ("input_pending", "enter_stuck", "enter_retries", "enter_cleared",
+                      "pasted_wait_enter", "copy_mode", "sending_since", "sending_ts",
+                      "sending_at", "sending_recovered_at", "sent_ts", "tries",
+                      "placeholder_ok", "last_enter_ts"):
+                x.pop(k, None)
+            if outcome == "failed":
+                x["status"] = "failed"
+                x["last_error"] = str(error or "")[:500]
+                x["last_error_ts"] = NOW()
+                if extra:
+                    x.update(extra)
+            else:
+                x["status"] = "queued"
+                for k in ("batch_id", "batch_members", "batch_text"):
+                    x.pop(k, None)
+                if error:
+                    x["last_error"] = str(error or "")[:500]
+                    x["last_error_ts"] = NOW()
+                else:
+                    x.pop("last_error", None)
+                    x.pop("last_error_ts", None)
+            hit = True
+        if hit:
+            inbox_write(to, es)
+    return hit
 
 
 # ---------- 用户收件箱 / 可暂停大总管 ----------
@@ -816,6 +1889,8 @@ def _from_shown(entry):
 
 
 def _paste_text(entry):
+    if entry.get("_batch_text") is not None:
+        return entry["_batch_text"]
     if _direct_slash_message(entry):
         return str(entry.get("text") or "")
     # 没有 via 的老记录在历史里照旧显示；但现在才送进会话的，没核实过就不能写成用户本人
@@ -1034,99 +2109,113 @@ def _unrecognized_line(text):
     return hubapprove.unrecognized_line(text)
 
 
+def _norm_unrec_line(line):
+    return re.sub(r"\s+", " ", _strip_ansi(line or "")).strip()
+
+
+def _entry_command(entry):
+    text = str((entry or {}).get("text") or "").lstrip()
+    return text.split()[0] if text.startswith("/") else ""
+
+
+def _screen_unrecognized(text, before=None, command=None):
+    """斜杠命令在输入框上方新出现的命令行报错行；普通消息（无 / 开头命令）一律不查。
+    before 里有同一报错行（发送前就存在）不算新出现。"""
+    cmd = str(command or "").strip()
+    if not cmd.startswith("/"):
+        return ""
+    line = hubapprove.command_error_near_input(text, cmd, _find_input_region)
+    if not line:
+        return ""
+    if before is not None:
+        want = _norm_unrec_line(line)
+        for old in str(before).splitlines():
+            if _norm_unrec_line(old) == want:
+                return ""
+            old_err = hubapprove.command_error_line(old)
+            if old_err and _norm_unrec_line(old_err) == want:
+                return ""
+    return line
+
+
 def _entry_unrecognized(entry, *screens):
-    if not str(entry.get("text") or "").lstrip().startswith("/"):
+    cmd = _entry_command(entry)
+    if not cmd:
         return ""
     if not (entry.get("input_pending") or entry.get("enter_stuck") or entry.get("sent_ts")
             or int(entry.get("tries") or 0) > 0):
         return ""
     for text in screens:
-        line = _unrecognized_line(text)
+        line = _screen_unrecognized(text, command=cmd)
         if not line:
             continue
         if entry.get("input_pending") or entry.get("enter_stuck") or entry.get("sent_ts"):
             return line
-        cmd = (str(entry.get("text") or "").strip().split() or [""])[0]
-        if cmd.startswith("/") and cmd in _strip_ansi(text or ""):
+        if cmd in _strip_ansi(text or ""):
             return line
     return ""
 
 
 def _post_enter_check(to, entry, allow_placeholder=False):
-    """回车后看屏幕：留在输入框且条件满足才补按一次回车；仍不在就阻止重复粘贴。"""
+    """回车后看屏幕：只记录是否已粘贴等回车/输入框里有别的内容，不再当场补按。
+    补按回车由 deliver_pass 按至少 5 秒间隔、每次重新抓屏核对后再做；最多连同第一次 3 次。"""
+    before_screen = entry.pop("_pre_screen", None)
     if ENTER_SETTLE_SEC > 0:
         time.sleep(ENTER_SETTLE_SEC)
     screen = _capture_input(to, 500)
-    if not _screen_input_matches_entry(screen, entry, allow_placeholder=allow_placeholder):
-        unrec = _unrecognized_line(screen)
-        if unrec:
-            entry["last_error"] = _t("终端报错：{}", unrec)
-            entry["last_error_ts"] = NOW()
-            return "unrecognized"
-    if _screen_has_blocking_dialog(screen):
-        if _screen_input_matches_entry(screen, entry, allow_placeholder=allow_placeholder):
-            entry["input_pending"] = True
-            entry["enter_stuck"] = True
-            entry["last_error"] = _t("出现确认框，未补按回车")
-            entry["last_error_ts"] = NOW()
-            return "blocked"
-        return "dialog"
-    in_input = _screen_input_matches_entry(screen, entry, allow_placeholder=allow_placeholder)
-    if not in_input:
-        if _screen_input_text(screen) is None or _screen_input_is_empty(screen):
-            return "ok"  # 空输入框/灰提示/不是输入框截图：不记送达证据（#180 返工 A1）
-        entry["input_pending"] = True
-        entry["enter_stuck"] = True
-        entry["last_error"] = _t("输入框不是本条消息，未补按回车")
-        entry["last_error_ts"] = NOW()
-        return "foreign"
-    # 屏幕不是确认框，且输入框正是本条消息（含本轮确认空框后的折叠占位符）→ 补按一次回车
-    r = tmux("send-keys", "-t", f"{SESSION}:{to}", "Enter")
-    entry["enter_retries"] = int(entry.get("enter_retries") or 0) + 1
-    if not _tmux_ok(r):
-        entry["input_pending"] = True
-        entry["enter_stuck"] = True
-        entry["last_error"] = _t("补按回车失败: ") + _tmux_err(r)
-        entry["last_error_ts"] = NOW()
-        return "stuck"
-    if ENTER_SETTLE_SEC > 0:
-        time.sleep(ENTER_SETTLE_SEC)
-    screen2 = _capture_input(to, 500)
-    unrec = _unrecognized_line(screen2)
+    cmd = _entry_command(entry)
+    unrec = _screen_unrecognized(screen, before_screen, command=cmd) if cmd else ""
     if unrec:
         entry["last_error"] = _t("终端报错：{}", unrec)
         entry["last_error_ts"] = NOW()
         return "unrecognized"
-    if _screen_has_blocking_dialog(screen2):
-        if _screen_input_matches_entry(screen2, entry, allow_placeholder=allow_placeholder):
+    in_input = _screen_input_matches_entry(screen, entry, allow_placeholder=allow_placeholder)
+    if _screen_has_blocking_dialog(screen) or hubstate.key_menu(screen):
+        if in_input:
             entry["input_pending"] = True
             entry["enter_stuck"] = True
-            entry["last_error"] = _t("补按回车后出现确认框")
+            entry["pasted_wait_enter"] = True
+            entry["last_error"] = _t("出现确认框，未补按回车")
             entry["last_error_ts"] = NOW()
-            return "stuck"
-        entry["enter_cleared"] = True
-        return "retry_cleared"
-    if _screen_input_matches_entry(screen2, entry, allow_placeholder=allow_placeholder):
+            return "blocked"
+        return "dialog"
+    if in_input:
         entry["input_pending"] = True
         entry["enter_stuck"] = True
-        entry["last_error"] = _t("补按回车后消息仍在输入框")
+        entry["pasted_wait_enter"] = True
+        entry["last_error"] = _t("已粘贴、等回车")
         entry["last_error_ts"] = NOW()
-        log(f"投递补按回车后消息仍在输入框 {entry['id']} -> {to}")
         return "stuck"
-    entry["enter_cleared"] = True
-    return "retry_cleared"
+    if _screen_input_text(screen) is None or _screen_input_is_empty(screen):
+        return "ok"  # 空输入框/灰提示/不是输入框截图：不记送达证据（#180 返工 A1）
+    entry["input_pending"] = True
+    entry["enter_stuck"] = True
+    entry["pasted_wait_enter"] = True
+    entry["last_error"] = _t("输入框里有别的内容")
+    entry["last_error_ts"] = NOW()
+    return "foreign"
 
 
 def _paste_result(to, entry):
+    global _LAST_PASTE_STATE
+    _LAST_PASTE_STATE = ""
     text = _paste_text(entry)
+    kind = entry.get("_kind") or None
+    target = entry.get("_pane_id") or f"{SESSION}:{to}"
+    blocked0, pane0, _pin0 = _copy_mode_gate(to, time.time(), target=target)
+    if blocked0:
+        _LAST_PASTE_STATE = "copy"
+        return False, _t("会话正在翻看历史，回到底部后自动发出")
+    if pane0 and not entry.get("_pane_id"):
+        target = pane0
     buf = "hubmsg-" + entry["id"]  # 每条唯一 buffer，防并发覆盖
     r = tmux("load-buffer", "-b", buf, "-", inp=text)
     if not _tmux_ok(r):
         return False, _t("load-buffer 失败: ") + _tmux_err(r)
-    r = tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", f"{SESSION}:{to}")
+    r = tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", target)
     if not _tmux_ok(r):
         return False, _t("paste-buffer 失败: ") + _tmux_err(r)
-    # 首次回车前再带颜色看屏幕；屏幕慢时每 0.2 秒重看，最多约 3 秒；确认框立刻停
+    # 首次回车前再带颜色看屏幕；屏幕慢时每 0.2 秒重看，最多约 3 秒；确认框/首屏立刻停
     timeout = _paste_confirm_timeout()
     poll = _paste_confirm_poll()
     first_wait = min(0.6 if len(text) >= 120 else 0.4, timeout) if timeout > 0 else 0.0
@@ -1138,6 +2227,9 @@ def _paste_result(to, entry):
     allow_placeholder = bool(entry.get("_allow_placeholder"))
     while True:
         pre_enter = _capture_input(to, 500)
+        if _screen_onboard(pre_enter, kind):
+            _LAST_PASTE_STATE = "onboard"
+            return False, _t("会话正在首次使用设置，暂不投递")
         if _screen_has_blocking_dialog(pre_enter):
             return False, _t("粘贴后出现确认框，未按回车")
         if _screen_input_details(pre_enter) is not None:
@@ -1150,7 +2242,20 @@ def _paste_result(to, entry):
         if time.time() >= deadline or rounds >= max_rounds:
             return False, _t("粘贴后输入框里不只有本条消息，未按回车")
         time.sleep(poll)
-    r = tmux("send-keys", "-t", f"{SESSION}:{to}", "Enter")
+    # 第一次按回车前也读一次 pane_in_mode；粘完后刚好进了翻看就不按，记为已粘贴、等回车
+    blocked_copy, pane_id, _pin = _copy_mode_gate(to, time.time(), target=entry.get("_pane_id"))
+    if blocked_copy:
+        entry["input_pending"] = True
+        entry["enter_stuck"] = True
+        entry["pasted_wait_enter"] = True
+        entry["copy_mode"] = True
+        entry["last_error"] = _t("已粘贴、等回车")
+        entry["last_error_ts"] = NOW()
+        _LAST_PASTE_STATE = "pasted_wait"
+        return False, ""
+    if pane_id:
+        target = pane_id
+    r = tmux("send-keys", "-t", target, "Enter")
     if not _tmux_ok(r):
         return False, _t("send-keys 失败: ") + _tmux_err(r)
     rec = _inbox_mark_sent(to, entry.get("id"))
@@ -1161,10 +2266,12 @@ def _paste_result(to, entry):
 
 
 _LAST_PASTE_ERR = ""
+_LAST_PASTE_STATE = ""
 
 
 def _paste(to, entry):
-    global _LAST_PASTE_ERR
+    global _LAST_PASTE_ERR, _LAST_PASTE_STATE
+    _LAST_PASTE_STATE = ""
     ok, err = _paste_result(to, entry)
     _LAST_PASTE_ERR = err
     return ok
@@ -1227,30 +2334,58 @@ def _inbox_recover_stale_sending(to, now=None):
     return changed
 
 
+def _batch_peers(es, target):
+    bid = target.get("batch_id")
+    if not bid or not target.get("batch_members"):
+        return None
+    mset = {str(i) for i in (target.get("batch_members") or [])}
+    return [x for x in es if x.get("batch_id") == bid and str(x.get("id") or "") in mset]
+
+
 def _inbox_reserve_sending(to, eid, now=None):
     """inbox 锁内原子地把 queued 改成 sending（带时间戳），只有成功者才能粘贴。"""
     now = time.time() if now is None else now
     with inbox_locked():
         es = inbox_read(to)
-        for e in es:
-            if e.get("id") != eid:
-                continue
-            if e.get("status") == "sending":
-                ts = _sending_ts(e)
-                if ts and now - ts < SENDING_STALE_SEC:
-                    return False
-                e["status"] = "queued"
-            if e.get("status") != "queued":
+        target = next((x for x in es if x.get("id") == eid), None)
+        if not target:
+            return False
+        peers = _batch_peers(es, target)
+        if peers is not None:
+            live = [x for x in peers if x.get("status") in ("queued", "sending")]
+            if not live:
                 return False
-            e["status"] = "sending"
-            e["sending_since"] = now
-            e["sending_ts"] = now
-            # 清掉上一轮发送的确认时间，确保 sent_ts 只代表本轮 Enter 已成功
-            e.pop("sent_ts", None)
-            e.pop("sending_recovered_at", None)
+            for x in live:
+                if x.get("status") == "sending":
+                    ts = _sending_ts(x)
+                    if ts and now - ts < SENDING_STALE_SEC:
+                        return False
+                    x["status"] = "queued"
+                if x.get("status") != "queued":
+                    return False
+            for x in live:
+                x["status"] = "sending"
+                x["sending_since"] = now
+                x["sending_ts"] = now
+                x.pop("sent_ts", None)
+                x.pop("sending_recovered_at", None)
             inbox_write(to, es)
             return True
-    return False
+        if target.get("status") == "sending":
+            ts = _sending_ts(target)
+            if ts and now - ts < SENDING_STALE_SEC:
+                return False
+            target["status"] = "queued"
+        if target.get("status") != "queued":
+            return False
+        target["status"] = "sending"
+        target["sending_since"] = now
+        target["sending_ts"] = now
+        # 清掉上一轮发送的确认时间，确保 sent_ts 只代表本轮 Enter 已成功
+        target.pop("sent_ts", None)
+        target.pop("sending_recovered_at", None)
+        inbox_write(to, es)
+        return True
 
 
 def _inbox_mark_sent(to, eid, now=None):
@@ -1258,6 +2393,23 @@ def _inbox_mark_sent(to, eid, now=None):
     now = time.time() if now is None else now
     with inbox_locked():
         es = inbox_read(to)
+        target = next((x for x in es if x.get("id") == eid), None)
+        if not target:
+            return None
+        peers = _batch_peers(es, target)
+        if peers is not None:
+            sending = [x for x in peers if x.get("status") == "sending"]
+            if not sending:
+                return None
+            if sending[0].get("sent_ts"):
+                return {"sent_ts": float(sending[0]["sent_ts"]),
+                        "tries": int(sending[0].get("tries", 0) or 0)}
+            tries = max(int(x.get("tries", 0) or 0) for x in peers) + 1
+            for x in sending:
+                x["sent_ts"] = now
+                x["tries"] = tries
+            inbox_write(to, es)
+            return {"sent_ts": now, "tries": tries}
         for e in es:
             if e.get("id") != eid or e.get("status") != "sending":
                 continue
@@ -1273,19 +2425,31 @@ def _inbox_mark_sent(to, eid, now=None):
 def _inbox_finish_sending(to, eid, status, fields=None):
     with inbox_locked():
         es = inbox_read(to)
-        for e in es:
-            if e.get("id") != eid:
-                continue
-            if e.get("status") != "sending":
+        target = next((x for x in es if x.get("id") == eid), None)
+        if not target:
+            return False
+        peers = _batch_peers(es, target)
+        if peers is not None:
+            sending = [x for x in peers if x.get("status") == "sending"]
+            if not sending:
                 return False
-            e["status"] = status
-            for k in ("sending_since", "sending_ts", "sending_at"):
-                e.pop(k, None)
-            if fields:
-                e.update(fields)
+            for x in sending:
+                x["status"] = status
+                for k in ("sending_since", "sending_ts", "sending_at"):
+                    x.pop(k, None)
+                if fields:
+                    x.update(fields)
             inbox_write(to, es)
             return True
-    return False
+        if target.get("status") != "sending":
+            return False
+        target["status"] = status
+        for k in ("sending_since", "sending_ts", "sending_at"):
+            target.pop(k, None)
+        if fields:
+            target.update(fields)
+        inbox_write(to, es)
+        return True
 
 
 def _inbox_clear_fields(to, eid, keys):
@@ -1293,23 +2457,45 @@ def _inbox_clear_fields(to, eid, keys):
     with inbox_locked():
         es = inbox_read(to)
         changed = False
-        for e in es:
-            if e.get("id") != eid:
-                continue
+        target = next((x for x in es if x.get("id") == eid), None)
+        if not target:
+            return False
+        peers = _batch_peers(es, target)
+        targets = peers if peers is not None else [target]
+        for e in targets:
             for k in keys:
                 if k in e:
                     e.pop(k, None)
                     changed = True
-            if changed:
-                inbox_write(to, es)
-            return changed
-    return False
+        if changed:
+            inbox_write(to, es)
+        return changed
 
 
-def _inbox_fail_entry(to, eid, error):
+def _inbox_fail_entry(to, eid, error, extra=None):
     """把卡死的投递项标 failed，同时清掉回车卡死/发送中标记，放行后面排队的消息。"""
     with inbox_locked():
         es = inbox_read(to)
+        target = next((x for x in es if x.get("id") == eid), None)
+        if not target:
+            return False
+        peers = _batch_peers(es, target)
+        if peers is not None:
+            live = [x for x in peers if x.get("status") in ("queued", "sending")]
+            if not live:
+                return False
+            for e in live:
+                e["status"] = "failed"
+                e["last_error"] = str(error or "")[:500]
+                e["last_error_ts"] = NOW()
+                for k in ("input_pending", "enter_stuck", "enter_retries", "enter_cleared",
+                          "pasted_wait_enter", "copy_mode", "sending_since", "sending_ts",
+                          "sending_at", "sending_recovered_at"):
+                    e.pop(k, None)
+                if extra:
+                    e.update(extra)
+            inbox_write(to, es)
+            return True
         for e in es:
             if e.get("id") != eid:
                 continue
@@ -1317,11 +2503,67 @@ def _inbox_fail_entry(to, eid, error):
             e["last_error"] = str(error or "")[:500]
             e["last_error_ts"] = NOW()
             for k in ("input_pending", "enter_stuck", "enter_retries", "enter_cleared",
-                      "sending_since", "sending_ts", "sending_at", "sending_recovered_at"):
+                      "pasted_wait_enter", "copy_mode", "sending_since", "sending_ts",
+                      "sending_at", "sending_recovered_at"):
                 e.pop(k, None)
+            if extra:
+                e.update(extra)
             inbox_write(to, es)
             return True
     return False
+
+
+_DELIVERY_FIELDS = ("status", "tries", "sent_ts", "delivered_ts", "read",
+                    "last_error", "last_error_ts", "enter_retries", "enter_cleared",
+                    "input_pending", "enter_stuck", "pasted_wait_enter", "copy_mode",
+                    "placeholder_ok", "last_enter_ts", "input_left")
+
+
+def _inbox_merge_queued(to, queued):
+    with inbox_locked():
+        es = inbox_read(to)
+        byid = {x["id"]: x for x in es}
+        for e in queued:
+            cur = byid.get(e["id"])
+            if not cur or cur.get("status") not in ("queued", "sending"):
+                continue  # 不得用旧快照覆盖 cancelled/已处理状态
+            peers = _batch_peers(es, cur)
+            targets = peers if peers is not None else [cur]
+            live = [x for x in targets if x.get("status") in ("queued", "sending")]
+            if not live:
+                continue
+            for x in live:
+                x.update({k: e[k] for k in _DELIVERY_FIELDS if k in e
+                          and not (k == "status" and e.get("_batch_entries")
+                                   and e.get("status") == "delivered")})
+        inbox_write(to, es)
+
+
+def _hint_leftover_queued(queued, failed_id):
+    hint = _t("有一条消息留在输入框里没发出，请看一下是发送还是删掉")
+    hit = False
+    for x in queued:
+        if x.get("id") != failed_id and x.get("status") == "queued" and x.get("last_error") != hint:
+            x["last_error"] = hint
+            x["last_error_ts"] = NOW()
+            hit = True
+    return hit
+
+
+def _inbox_update_entry(to, eid, fields, clear=()):
+    with inbox_locked():
+        es = inbox_read(to)
+        target = next((x for x in es if x.get("id") == eid), None)
+        if not target:
+            return False
+        peers = _batch_peers(es, target)
+        targets = peers if peers is not None else [target]
+        for x in targets:
+            x.update(fields or {})
+            for k in clear:
+                x.pop(k, None)
+        inbox_write(to, es)
+        return True
 
 
 SURVEY_AGY = re.compile(r"How'?s the CLI experience so far", re.I)
@@ -1369,6 +2611,8 @@ def survey_once(name, text):
 
 def skip_survey(name, kind):
     # 只按数字键跳过/关闭，不选 Good/Fine/Bad；0 对 agy[0] Skip 与 Claude 0:Dismiss 都是跳过键
+    if _pane_in_mode(f"{SESSION}:{name}"):
+        return
     tmux("send-keys", "-t", f"{SESSION}:{name}", "0")
     log(f"自动跳过 {name} 的 CLI 满意度问卷（{kind}）")
 
@@ -1759,6 +3003,8 @@ def _resubmit_leftover(to, a, pids, entries, now=None):
         return []
     if _capture_input(to, 0) != screen:
         return []  # 正有人在改输入框
+    if _pane_in_mode(f"{SESSION}:{to}"):
+        return []  # 正在翻看历史：回车会被 tmux 截走，等退出翻看后再补
     if not _tmux_ok(tmux("send-keys", "-t", f"{SESSION}:{to}", "Enter")):
         return []
     for k in keys:
@@ -1769,6 +3015,7 @@ def _resubmit_leftover(to, a, pids, entries, now=None):
 
 def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
     """一轮投递：只有目标 idle 才粘贴，绝不向 busy/ask/off 粘贴或按键。"""
+    global _LAST_PASTE_STATE
     confirm_sec = float(os.environ.get("HUB_DELIVER_CONFIRM_SEC", "30")) if confirm_sec is None else confirm_sec
     INBOX.mkdir(parents=True, exist_ok=True)
     lockf = open(INBOX / ".deliver.lock", "w")
@@ -1788,27 +3035,144 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                 continue  # 暂停期间不向大总管投递；由 _chief_pause 转给用户
             _inbox_recover_stale_sending(to)
             entries = inbox_read(to)
-            queued = [e for e in entries if e.get("status") == "queued"]
+            queued = [e for e in entries if e.get("status") == "queued"
+                      or (e.get("status") == "sending" and e.get("batch_id") and e.get("batch_members"))]
             if not cli_running(to, pids):
                 continue  # 会话没在跑：不投
             again = _resubmit_leftover(to, a, pids, entries) if (a or {}).get("kind") in ("claude", "ollama") else []
             if again:
                 results += [(i, "enter_again", to) for i in again]
                 continue  # 刚补了回车，新消息下一轮再投
+            # 三次补按仍失败的条目会留在输入框里（input_left）：空出来后清标记继续投后面的；
+            # 还留在里面时挡住后面的消息，不贴进去混在一起
+            left_failed = [e for e in entries if e.get("status") == "failed" and e.get("input_left")]
+            if left_failed:
+                lscr = _capture_input(to, 0)
+                ltext = _screen_input_text(lscr)
+                lstill = []
+                if ltext is None or _screen_input_is_empty(lscr):
+                    lstill = []
+                else:
+                    lstill = [x for x in left_failed
+                              if _screen_input_matches_entry(lscr, x, allow_placeholder=bool(x.get("placeholder_ok")))]
+                if not lstill:
+                    with inbox_locked():
+                        les = inbox_read(to)
+                        lhit = False
+                        for x in les:
+                            if x.get("status") == "failed" and x.get("input_left"):
+                                x.pop("input_left", None); lhit = True
+                        if lhit:
+                            inbox_write(to, les)
+                    entries = inbox_read(to)
+                    queued = [e for e in entries if e.get("status") == "queued"
+                      or (e.get("status") == "sending" and e.get("batch_id") and e.get("batch_members"))]
+                    left_failed = []
+                elif queued:
+                    lhint = _t("有一条消息留在输入框里没发出，请看一下是发送还是删掉")
+                    lchanged = False
+                    for e in queued:
+                        if e.get("last_error") != lhint:
+                            e["last_error"] = lhint; e["last_error_ts"] = NOW(); lchanged = True
+                    if lchanged:
+                        _inbox_merge_queued(to, queued)
+                    results += [(e["id"], "input_left", to) for e in queued]
+                    continue
+                else:
+                    continue
             if not queued:
+                continue
+            queued, dropped_reminders = _filter_system_reminders(to, queued, time.time(), agents)
+            if dropped_reminders:
+                entries = inbox_read(to)
+            if not queued:
+                continue
+            # 翻看历史：不粘贴、不按键、不计次数；满 10 分钟无动作且客户端也没按键才自动退出
+            copy_blocked, copy_pane, _cinfo = _copy_mode_gate(to, time.time())
+            if not copy_blocked and any(e.get("copy_mode") for e in queued):
+                copy_msg = _t("会话正在翻看历史，回到底部后自动发出")
+                with inbox_locked():
+                    les = inbox_read(to)
+                    lhit = False
+                    for x in les:
+                        if x.get("status") == "queued" and x.get("copy_mode"):
+                            x.pop("copy_mode", None)
+                            if x.get("last_error") == copy_msg:
+                                if x.get("pasted_wait_enter"):
+                                    x["last_error"] = _t("已粘贴、等回车")
+                                else:
+                                    x.pop("last_error", None)
+                                    x.pop("last_error_ts", None)
+                            lhit = True
+                    if lhit:
+                        inbox_write(to, les)
+                for e in queued:
+                    if e.get("copy_mode"):
+                        e.pop("copy_mode", None)
+                        if e.get("last_error") == copy_msg:
+                            if e.get("pasted_wait_enter"):
+                                e["last_error"] = _t("已粘贴、等回车")
+                            else:
+                                e.pop("last_error", None)
+                                e.pop("last_error_ts", None)
+            if copy_blocked:
+                changed = False
+                copy_msg = _t("会话正在翻看历史，回到底部后自动发出")
+                for e in queued:
+                    if e.get("last_error") != copy_msg:
+                        e["last_error"] = copy_msg; e["last_error_ts"] = NOW(); changed = True
+                    e["copy_mode"] = True
+                if changed:
+                    _inbox_merge_queued(to, queued)
+                results += [(e["id"], "copy_mode", to) for e in queued]
                 continue
             # 满意度问卷会卡住输入：先自动跳过，下一轮再投；权限/信任框绝不动
             screen_now = _capture(to, 0)
+            agent_kind = (a or {}).get("kind")
             at_menu = hubstate.key_menu(screen_now)
-            kind = survey_kind(hubstate.blank_composer(screen_now))
-            if kind:
+            skind = survey_kind(hubstate.blank_composer(screen_now))
+            if skind:
                 if survey_once(to, screen_now):
-                    skip_survey(to, kind)
+                    skip_survey(to, skind)
                 continue
             changed = False
             sent_this_round = False  # 单轮每个目标最多投 1 条，下一条等下一轮（≥2s）让 hook 状态落地
-            for e in queued:
-                if _inbox_entry_status(to, e["id"]) != "queued":
+            boss_here = reg().get("boss")
+            work_queue = queued
+            merge_queue = queued
+            active_batch = _active_batch(entries)
+            if active_batch:
+                bid = active_batch.get("batch_id")
+                mset = set(str(i) for i in (active_batch.get("members") or []))
+                has_delivered = any(
+                    x.get("batch_id") == bid and str(x.get("id") or "") in mset
+                    and x.get("status") == "delivered" for x in entries)
+                if has_delivered:
+                    # 旧数据/中途重启：批次里已有成员送达，整批收尾，绝不重贴含已送达成员的正文
+                    live_ids = [str(x.get("id") or "") for x in (active_batch.get("live") or [])]
+                    if live_ids:
+                        _inbox_batch_members_delivered(to, live_ids)
+                        results.extend((mid, "delivered", to) for mid in live_ids)
+                    continue
+                carrier = _make_persisted_batch_carrier(active_batch)
+                if carrier is None:
+                    continue
+                gids = set(str(i) for i in (active_batch.get("members") or []))
+                rest = [e for e in queued if str(e["id"]) not in gids]
+                work_queue = [carrier] + rest
+                merge_queue = [carrier] + rest
+            elif boss_here and to == boss_here:
+                batch_group = [e for e in queued if _is_batchable_system(e)]
+                if len(batch_group) >= 2:
+                    carrier = _make_batch_entry(batch_group)
+                    gids = {g["id"] for g in batch_group}
+                    rest = [e for e in queued if e["id"] not in gids]
+                    work_queue = [carrier] + rest
+                    merge_queue = [carrier] + rest
+            for e in work_queue:
+                is_batch = bool(e.get("_batch_entries"))
+                cur_st = _inbox_entry_status(to, e["id"])
+                if cur_st != "queued" and not (is_batch and cur_st == "sending"):
                     continue  # 本轮快照之后被取消/处理过
                 st = "menu" if at_menu else detect_status(to, a, pids)[0]
                 if st == "bg":
@@ -1822,56 +3186,181 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                                       or _quota_lets_message_through(to, a)):
                     st = "idle"  # 用户消息、到点续跑、屏幕上只剩旧报错时，不受额度判断拦截
                 tail_screen = _capture_input(to, 500)
+                if is_batch and e.get("sent_ts"):
+                    member_ids = [str(m.get("id") or "") for m in (e.get("_batch_entries") or [])]
+                    found_ids, remain_ids = _inbox_batch_scan_deliver(to, member_ids, tail_screen, e)
+                    if found_ids:
+                        for mid in found_ids:
+                            results.append((mid, "delivered", to))
+                        break
                 input_has = _screen_input_matches_entry(tail_screen, e)
                 outside = _marker_outside_input(tail_screen, e)
-                found = (_marker(e) in _strip_ansi(tail_screen) if outside is None else outside) and not input_has  # 输入框里不算送达
-                if (e.get("enter_cleared") and not input_has
-                        and not _screen_has_blocking_dialog(tail_screen)):
-                    found = True
-                # enter_stuck 重试超限或终端明确报 Unrecognized command：标 failed、清标记，放行后续队列
-                unrec = "" if found else _entry_unrecognized(e, tail_screen, screen_now)
-                stuck_limit = ((e.get("input_pending") or e.get("enter_stuck")) and not found
-                               and (int(e.get("enter_retries") or 0) >= 3
-                                    or int(e.get("tries") or 0) >= max_tries))
-                if unrec or stuck_limit:
-                    if unrec:
-                        err = _t("终端报错：{}", unrec)
-                    else:
-                        err = _t("回车重试 {} 次仍未送达，已标为失败",
-                                 max(int(e.get("enter_retries") or 0), int(e.get("tries") or 0)))
-                    _inbox_fail_entry(to, e["id"], err)
-                    e["status"] = "failed"; e["last_error"] = err; e["last_error_ts"] = NOW()
-                    for k in ("input_pending", "enter_stuck", "enter_retries", "enter_cleared"):
-                        e.pop(k, None)
+                if is_batch:
+                    found = False
+                else:
+                    found = (_marker(e) in _strip_ansi(tail_screen) if outside is None else outside) and not input_has  # 输入框里不算送达
+                    if (e.get("enter_cleared") and not input_has
+                            and not _screen_has_blocking_dialog(tail_screen)):
+                        found = True
+                # 终端明确报 Unrecognized command：标 failed、清标记，放行后续队列
+                unrec = "" if (found or is_batch) else _entry_unrecognized(e, tail_screen, screen_now)
+                if unrec:
+                    err = _t("终端报错：{}", unrec)
+                    res_kind = _mark_failed_or_evidence(to, e, err)
                     _clear_inflight(to, e["id"])
                     changed = True
-                    results.append((e["id"], "failed", to))
-                    log(f"投递卡死标失败 {e['id']} -> {to}: {err}")
+                    results.append((e["id"], res_kind, to))
+                    if res_kind == "failed":
+                        log(f"投递卡死标失败 {e['id']} -> {to}: {err}")
+                    else:
+                        log(f"投递标失败前发现送达证据，改记已送达 {e['id']} -> {to}")
                     continue
-                # 1.1.17 崩溃/超时恢复后：消息仍在输入框且条件安全时才补按一次回车，不重粘
-                if (st != "menu" and e.get("sent_ts") and not found and input_has and not e.get("enter_retries")
-                        and not e.get("input_pending") and not e.get("enter_stuck")):
-                    if not _screen_has_blocking_dialog(tail_screen):
-                        r_retry = tmux("send-keys", "-t", f"{SESSION}:{to}", "Enter")
+                # 补按回车：每次重新抓屏核对；不在翻看、无确认框/菜单/登录/首屏、输入框正好只有本条消息；
+                # 间隔至少 5 秒，连同第一次最多 3 次；输入框混有用户文字不按也不计次数
+                if not found and e.get("sent_ts") and (input_has or e.get("input_pending") or e.get("enter_stuck")):
+                    now_retry = time.time()
+                    cblocked, ctarget, _ci = _copy_mode_gate(to, now_retry)
+                    if cblocked:
+                        e["last_error"] = _t("会话正在翻看历史，回到底部后自动发出")
+                        e["last_error_ts"] = NOW(); e["copy_mode"] = True
+                        changed = True
+                        results.append((e["id"], "copy_mode", to))
+                        continue
+                    rs = _capture_input(to, 500)  # 每次补按前都重新抓屏，不沿用上一次
+                    if is_batch:
+                        bfids, _bremain = _inbox_batch_scan_deliver(
+                            to, [m.get("id") for m in (e.get("_batch_entries") or [])], rs, e)
+                        if bfids:
+                            for mid in bfids:
+                                results.append((mid, "delivered", to))
+                            changed = True
+                            break
+                    rout = _marker_outside_input(rs, e)
+                    rmatch = _screen_input_matches_entry(rs, e, allow_placeholder=bool(e.get("placeholder_ok")))
+                    rfound = (_marker(e) in _strip_ansi(rs) if rout is None else rout) and not rmatch
+                    if rfound:
+                        found = True
+                    else:
+                        ronb = _screen_onboard(rs, agent_kind)
+                        rlogin = hubstate.needs_login(rs, agent_kind)
+                        rmenu = hubstate.key_menu(rs)
+                        rdialog = _screen_has_blocking_dialog(rs)
+                        if ronb or rlogin or rmenu or rdialog:
+                            e["input_pending"] = True; e["enter_stuck"] = True; e["pasted_wait_enter"] = True
+                            if rmenu:
+                                e["last_error"] = _t("会话停在菜单上，消息排着")
+                            elif ronb:
+                                e["last_error"] = _t("会话正在首次使用设置，暂不投递")
+                            elif rlogin:
+                                e["last_error"] = _t("会话需要登录，暂不投递")
+                            else:
+                                e["last_error"] = _t("出现确认框，未补按回车")
+                            e["last_error_ts"] = NOW(); changed = True
+                            continue
+                    if not rfound and rmatch:
+                        last_enter = float(e.get("last_enter_ts") or e.get("sent_ts") or 0)
+                        if now_retry - last_enter < ENTER_RETRY_INTERVAL:
+                            if not (e.get("input_pending") and e.get("enter_stuck") and e.get("pasted_wait_enter")):
+                                e["input_pending"] = True; e["enter_stuck"] = True; e["pasted_wait_enter"] = True
+                                changed = True
+                            continue
+                        if 1 + int(e.get("enter_retries") or 0) >= ENTER_MAX_ATTEMPTS:
+                            err = _t("回车 3 次都没能提交，已标为失败，消息还留在输入框里")
+                            res_kind = _mark_failed_or_evidence(
+                                to, e, err,
+                                extra={"input_left": True, "placeholder_ok": bool(e.get("placeholder_ok"))})
+                            _clear_inflight(to, e["id"]); changed = True
+                            if res_kind == "failed":
+                                _hint_leftover_queued(work_queue, e["id"])
+                                log(f"补按回车满 3 次仍未提交，标失败且消息留在输入框 {e['id']} -> {to}")
+                            else:
+                                log(f"补按回车标失败前发现送达证据，改记已送达 {e['id']} -> {to}")
+                            results.append((e["id"], res_kind, to))
+                            break
+                        target = ctarget or f"{SESSION}:{to}"
+                        r_retry = tmux("send-keys", "-t", target, "Enter")
                         e["enter_retries"] = int(e.get("enter_retries") or 0) + 1
+                        e["last_enter_ts"] = now_retry
                         changed = True
                         if not _tmux_ok(r_retry):
-                            e["input_pending"] = True; e["enter_stuck"] = True
+                            e["input_pending"] = True; e["enter_stuck"] = True; e["pasted_wait_enter"] = True
                             e["last_error"] = _t("补按回车失败: ") + _tmux_err(r_retry)
                             e["last_error_ts"] = NOW()
-                        else:
-                            if ENTER_SETTLE_SEC > 0:
-                                time.sleep(ENTER_SETTLE_SEC)
-                            tail2 = _capture_input(to, 500)
-                            if _screen_has_blocking_dialog(tail2) or _screen_input_matches_entry(tail2, e):
-                                e["input_pending"] = True; e["enter_stuck"] = True
-                                e["last_error"] = (_t("补按回车后出现确认框")
-                                                   if _screen_has_blocking_dialog(tail2)
-                                                   else _t("补按回车后消息仍在输入框"))
-                                e["last_error_ts"] = NOW()
-                            else:
-                                e["enter_cleared"] = True
-                                found = True
+                            results.append((e["id"], "enter_stuck", to))
+                            break
+                        if ENTER_SETTLE_SEC > 0:
+                            time.sleep(ENTER_SETTLE_SEC)
+                        after = _capture_input(to, 500)
+                        aout = _marker_outside_input(after, e)
+                        amatch = _screen_input_matches_entry(after, e, allow_placeholder=bool(e.get("placeholder_ok")))
+                        afound = (_marker(e) in _strip_ansi(after) if aout is None else aout) and not amatch
+                        atext = _screen_input_text(after)
+                        aempty = atext is not None and _screen_input_is_empty(after)
+                        if afound or (not amatch and (atext is None or aempty)):
+                            if is_batch:
+                                clear_b = ("input_pending", "enter_stuck", "pasted_wait_enter",
+                                           "copy_mode", "enter_cleared", "last_error", "last_error_ts")
+                                _inbox_update_entry(to, e["id"],
+                                                    {"enter_retries": int(e.get("enter_retries") or 0),
+                                                     "last_enter_ts": e.get("last_enter_ts")},
+                                                    clear=clear_b)
+                                for k in clear_b:
+                                    e.pop(k, None)
+                                fids, _remain = _inbox_batch_scan_deliver(
+                                    to, [m.get("id") for m in (e.get("_batch_entries") or [])], after, e)
+                                for mid in fids:
+                                    results.append((mid, "delivered", to))
+                                changed = True
+                                log(f"合并提醒补按回车后核对 {to}")
+                                break
+                            e["status"] = "delivered"; e["delivered_ts"] = NOW(); e["read"] = True
+                            for k in ("input_pending", "enter_stuck", "pasted_wait_enter", "copy_mode"):
+                                e.pop(k, None)
+                            _inbox_update_entry(to, e["id"],
+                                                {"status": "delivered", "delivered_ts": e["delivered_ts"],
+                                                 "read": True, "enter_retries": int(e.get("enter_retries") or 0),
+                                                 "last_enter_ts": e.get("last_enter_ts")},
+                                                clear=("input_pending", "enter_stuck", "pasted_wait_enter",
+                                                       "copy_mode", "enter_cleared"))
+                            changed = True
+                            results.append((e["id"], "delivered", to))
+                            log(f"补按回车后已投递 {e['from']} -> {to} {_marker(e)}")
+                            break
+                        if amatch:
+                            if 1 + int(e.get("enter_retries") or 0) >= ENTER_MAX_ATTEMPTS:
+                                err = _t("回车 3 次都没能提交，已标为失败，消息还留在输入框里")
+                                res_kind = _mark_failed_or_evidence(
+                                    to, e, err,
+                                    extra={"input_left": True, "placeholder_ok": bool(e.get("placeholder_ok"))})
+                                _clear_inflight(to, e["id"]); changed = True
+                                if res_kind == "failed":
+                                    _hint_leftover_queued(work_queue, e["id"])
+                                    log(f"补按回车满 3 次仍未提交，标失败且消息留在输入框 {e['id']} -> {to}")
+                                else:
+                                    log(f"补按回车标失败前发现送达证据，改记已送达 {e['id']} -> {to}")
+                                results.append((e["id"], res_kind, to))
+                                break
+                            e["input_pending"] = True; e["enter_stuck"] = True; e["pasted_wait_enter"] = True
+                            e.pop("copy_mode", None)
+                            e["last_error"] = _t("已粘贴、等回车"); e["last_error_ts"] = NOW()
+                            results.append((e["id"], "enter_stuck", to))
+                            break
+                        e["input_pending"] = True; e["enter_stuck"] = True; e["pasted_wait_enter"] = True
+                        e["last_error"] = _t("输入框里有别的内容"); e["last_error_ts"] = NOW()
+                        results.append((e["id"], "enter_stuck", to))
+                        break
+                    elif not rfound:
+                        rtext = _screen_input_text(rs)
+                        if rtext is not None and not _screen_input_is_empty(rs):
+                            e["input_pending"] = True; e["enter_stuck"] = True; e["pasted_wait_enter"] = True
+                            e["last_error"] = _t("输入框里有别的内容"); e["last_error_ts"] = NOW()
+                            changed = True
+                        elif (e.get("input_pending") or e.get("enter_stuck")) and 1 + int(e.get("enter_retries") or 0) >= ENTER_MAX_ATTEMPTS:
+                            err = _t("回车重试 {} 次仍未送达，已标为失败", 1 + int(e.get("enter_retries") or 0))
+                            res_kind = _mark_failed_or_evidence(to, e, err)
+                            _clear_inflight(to, e["id"]); changed = True
+                            results.append((e["id"], res_kind, to))
+                            continue
                 # 卡在输入框的标记：用户清空输入框、看不到短码且超过确认时间 → 清标记按原次数重投
                 if ((e.get("input_pending") or e.get("enter_stuck")) and not found and not input_has
                         and _screen_input_is_empty(tail_screen)):
@@ -1881,7 +3370,8 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                     except (TypeError, ValueError):
                         since = float(e.get("sent_ts") or 0)
                     if time.time() - since >= confirm_sec:
-                        clear_keys = ("input_pending", "enter_stuck", "enter_retries", "enter_cleared")
+                        clear_keys = ("input_pending", "enter_stuck", "enter_retries", "enter_cleared",
+                                      "pasted_wait_enter", "copy_mode", "placeholder_ok", "last_enter_ts")
                         for k in clear_keys:
                             e.pop(k, None)
                         _inbox_clear_fields(to, e["id"], clear_keys)
@@ -1895,11 +3385,22 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                         e["last_error"] = _t("贴进输入框 {} 次都没能提交，已停止重试", e['unsent_pastes'])
                         e["last_error_ts"] = NOW()
                 if act == "delivered":
-                    e["status"] = "delivered"; e["delivered_ts"] = NOW(); e["read"] = True; changed = True
+                    if is_batch:
+                        fids, _remain = _inbox_batch_scan_deliver(
+                            to, [m.get("id") for m in (e.get("_batch_entries") or [])],
+                            _capture_input(to, 500), e)
+                        for mid in fids:
+                            results.append((mid, "delivered", to))
+                        changed = True
+                        break
+                    ts = NOW()
+                    e["status"] = "delivered"; e["delivered_ts"] = ts; e["read"] = True; changed = True
                     results.append((e["id"], "delivered", to))
                 elif act == "failed":
-                    e["status"] = "failed"; changed = True
-                    results.append((e["id"], "failed", to))
+                    err = e.get("last_error") or _t("3 次未确认送达")
+                    res_kind = _mark_failed_or_evidence(to, e, err)
+                    changed = True
+                    results.append((e["id"], res_kind, to))
                 elif act == "send":
                     if sent_this_round:
                         break  # 本轮已投过一条，其余等下一轮
@@ -1916,8 +3417,21 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                     # 刚启动/重启的会话要等输入框真正就绪；认不出提示符就等启动最少秒数
                     if not _launch_ready_for_input(to, a):
                         continue
+                    cblocked2, ctarget2, _ci2 = _copy_mode_gate(to, time.time())
+                    if cblocked2:
+                        e["last_error"] = _t("会话正在翻看历史，回到底部后自动发出")
+                        e["last_error_ts"] = NOW(); e["copy_mode"] = True
+                        changed = True
+                        results.append((e["id"], "copy_mode", to))
+                        continue
                     # 输入框里有内容（卡住的消息/用户自己的字）时，这一轮不再粘任何消息
                     pre_screen = _capture_input(to, 0)
+                    if _screen_onboard(pre_screen, agent_kind):
+                        e["last_error"] = _t("会话正在首次使用设置，暂不投递")
+                        e["last_error_ts"] = NOW()
+                        changed = True
+                        results.append((e["id"], "input_busy", to))
+                        continue
                     if hubstate.key_menu(_strip_ansi(pre_screen)):  # 菜单的光标行不是输入框，更不能往里贴
                         e["last_error"] = _t("会话停在菜单上，消息排着")
                         e["last_error_ts"] = NOW()
@@ -1930,7 +3444,8 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                         changed = True
                         results.append((e["id"], "input_busy", to))
                         continue
-                    pre_matches = _screen_input_matches_entry(pre_screen, e, allow_placeholder=False)
+                    pre_allow = bool(e.get("pasted_wait_enter") or e.get("placeholder_ok"))
+                    pre_matches = _screen_input_matches_entry(pre_screen, e, allow_placeholder=pre_allow)
                     if _screen_input_has_content(pre_screen) and not pre_matches:
                         box = _norm_box_text(_screen_input_text(pre_screen) or "")
                         if PASTE_PLACEHOLDER_RE.fullmatch(box):
@@ -1951,6 +3466,24 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                     # 用户 5 秒内刚敲过键盘：本轮跳过粘贴，留在队列等下一轮（不计失败/重试次数）
                     if hubpty.user_typing_recently(HOME / "state", to, within_sec=5.0):
                         break
+                    if is_batch:
+                        bfids, _bremain = _inbox_batch_scan_deliver(
+                            to, [m.get("id") for m in (e.get("_batch_entries") or [])],
+                            pre_screen, e)
+                        if bfids:
+                            for mid in bfids:
+                                results.append((mid, "delivered", to))
+                            changed = True
+                            break
+                    if is_batch and not e.get("_batch_persisted"):
+                        bid = _persist_batch(to, e.get("_batch_entries") or [], e.get("_batch_text"))
+                        if not bid:
+                            continue
+                        e["batch_id"] = bid
+                        e["batch_members"] = [str(m.get("id") or "")
+                                              for m in (e.get("_batch_entries") or [])]
+                        e["batch_text"] = e.get("_batch_text") or ""
+                        e["_batch_persisted"] = True
                     # 投递前在 inbox 锁内原子预留 queued -> sending；cancel 无法再作废它
                     _mark_inflight(to, e["id"])
                     inflight.append((to, e["id"]))
@@ -1960,8 +3493,41 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                     paste_err = ""
                     post_state = None
                     if pre_matches:
-                        # 崩溃/中止在粘贴后、首次回车前：输入框里已是本条消息，只补按回车不重粘
-                        r_enter = tmux("send-keys", "-t", f"{SESSION}:{to}", "Enter")
+                        # 崩溃/中止/翻看恢复：输入框里已是本条消息，只按回车不重粘；按前重新读窗格和屏幕
+                        g2, p2, _i2 = _copy_mode_gate(to, time.time(), target=ctarget2)
+                        if g2:
+                            fields = {"input_pending": True, "enter_stuck": True, "pasted_wait_enter": True,
+                                      "copy_mode": True, "last_error": _t("已粘贴、等回车"), "last_error_ts": NOW()}
+                            e.update(fields)
+                            _inbox_finish_sending(to, e["id"], "queued", fields)
+                            _clear_inflight(to, e["id"]); changed = True
+                            results.append((e["id"], "enter_stuck", to))
+                            break
+                        tgt_enter = p2 or ctarget2 or f"{SESSION}:{to}"
+                        fresh_enter = _capture_input(to, 0)
+                        bad_fields = None
+                        if _screen_onboard(fresh_enter, agent_kind):
+                            bad_fields = {"input_pending": True, "enter_stuck": True, "pasted_wait_enter": True,
+                                          "last_error": _t("会话正在首次使用设置，暂不投递"), "last_error_ts": NOW()}
+                        elif hubstate.key_menu(fresh_enter):
+                            bad_fields = {"input_pending": True, "enter_stuck": True, "pasted_wait_enter": True,
+                                          "last_error": _t("会话停在菜单上，消息排着"), "last_error_ts": NOW()}
+                        elif _screen_has_blocking_dialog(fresh_enter):
+                            bad_fields = {"input_pending": True, "enter_stuck": True, "pasted_wait_enter": True,
+                                          "last_error": _t("出现确认框，未补按回车"), "last_error_ts": NOW()}
+                        elif not _screen_input_matches_entry(fresh_enter, e, allow_placeholder=pre_allow):
+                            if _screen_input_has_content(fresh_enter):
+                                bad_fields = {"input_pending": True, "enter_stuck": True, "pasted_wait_enter": True,
+                                              "last_error": _t("输入框里有别的内容"), "last_error_ts": NOW()}
+                            else:
+                                bad_fields = {"last_error": _t("输入框里有别的内容"), "last_error_ts": NOW()}
+                        if bad_fields:
+                            e.update(bad_fields)
+                            _inbox_finish_sending(to, e["id"], "queued", bad_fields)
+                            _clear_inflight(to, e["id"]); changed = True
+                            results.append((e["id"], "input_busy", to))
+                            break
+                        r_enter = tmux("send-keys", "-t", tgt_enter, "Enter")
                         if not _tmux_ok(r_enter):
                             ok = False
                             paste_err = _t("补按回车失败: ") + _tmux_err(r_enter)
@@ -1974,9 +3540,23 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                             else:
                                 e["sent_ts"] = time.time()
                                 e["tries"] = int(e.get("tries", 0) or 0) + 1
-                            post_state = _post_enter_check(to, e, allow_placeholder=False)
+                            e["placeholder_ok"] = pre_allow
+                            e.pop("pasted_wait_enter", None)
+                            e.pop("copy_mode", None)
+                            e["_pre_screen"] = fresh_enter
+                            try:
+                                post_state = _post_enter_check(to, e, allow_placeholder=pre_allow)
+                            finally:
+                                e.pop("_pre_screen", None)
                     else:
+                        _LAST_PASTE_STATE = ""
                         e["_allow_placeholder"] = allow_placeholder
+                        e["placeholder_ok"] = bool(allow_placeholder)
+                        e["_kind"] = agent_kind
+                        if ctarget2:
+                            e["_pane_id"] = ctarget2
+                        else:
+                            e.pop("_pane_id", None)
                         try:
                             ok = _paste(to, e)
                             if ok is False:
@@ -1984,8 +3564,43 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                         except Exception as exc:
                             ok = False
                             paste_err = f"{type(exc).__name__}: {exc}"[:200]
+                        finally:
+                            e.pop("_kind", None)
+                            e.pop("_pane_id", None)
+                        pstate = _LAST_PASTE_STATE
+                        if ok is False and pstate == "pasted_wait":
+                            fields = {k: e[k] for k in
+                                      ("input_pending", "enter_stuck", "pasted_wait_enter", "copy_mode",
+                                       "last_error", "last_error_ts", "placeholder_ok") if k in e}
+                            _inbox_finish_sending(to, e["id"], "queued", fields)
+                            _clear_inflight(to, e["id"]); changed = True
+                            results.append((e["id"], "enter_stuck", to))
+                            break
+                        if ok is False and pstate == "copy":
+                            e["last_error"] = paste_err or _t("会话正在翻看历史，回到底部后自动发出")
+                            e["last_error_ts"] = NOW(); e["copy_mode"] = True
+                            fields = {k: e[k] for k in
+                                      ("last_error", "last_error_ts", "copy_mode", "placeholder_ok") if k in e}
+                            _inbox_finish_sending(to, e["id"], "queued", fields)
+                            _clear_inflight(to, e["id"]); changed = True
+                            results.append((e["id"], "copy_mode", to))
+                            break
+                        if ok is False and pstate == "onboard":
+                            e["input_pending"] = True; e["enter_stuck"] = True; e["pasted_wait_enter"] = True
+                            e["last_error"] = _t("会话正在首次使用设置，暂不投递"); e["last_error_ts"] = NOW()
+                            fields = {k: e[k] for k in
+                                      ("input_pending", "enter_stuck", "pasted_wait_enter",
+                                       "last_error", "last_error_ts", "placeholder_ok") if k in e}
+                            _inbox_finish_sending(to, e["id"], "queued", fields)
+                            _clear_inflight(to, e["id"]); changed = True
+                            results.append((e["id"], "input_busy", to))
+                            break
                         if ok is not False:
-                            post_state = _post_enter_check(to, e, allow_placeholder=allow_placeholder)
+                            e["_pre_screen"] = pre_screen
+                            try:
+                                post_state = _post_enter_check(to, e, allow_placeholder=allow_placeholder)
+                            finally:
+                                e.pop("_pre_screen", None)
                     if ok is False:
                         err = paste_err or "paste failed"
                         e["last_error"] = err[:200]
@@ -2019,27 +3634,37 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                         e["last_error_ts"] = NOW()
                     extra_fields = {k: e[k] for k in
                                     ("enter_retries", "enter_cleared", "input_pending", "enter_stuck",
-                                     "last_error", "last_error_ts")
+                                     "last_error", "last_error_ts", "pasted_wait_enter", "copy_mode",
+                                     "placeholder_ok", "last_enter_ts")
                                     if k in e}
                     if post_state == "unrecognized":
                         err = e.get("last_error") or _t("终端报错：Unrecognized command")
-                        _inbox_fail_entry(to, e["id"], err)
-                        e["status"] = "failed"; e["last_error"] = err; e["last_error_ts"] = NOW()
-                        for k in ("input_pending", "enter_stuck", "enter_retries", "enter_cleared"):
-                            e.pop(k, None)
+                        res_kind = _mark_failed_or_evidence(to, e, err)
                         _clear_inflight(to, e["id"])
                         log(f"投递遇到 Unrecognized command 标失败 {e['from']} -> {to} {_marker(e)}")
-                        results.append((e["id"], "failed", to))
+                        results.append((e["id"], res_kind, to))
                     elif post_state == "retry_cleared":
-                        e["status"] = "delivered"
-                        e["delivered_ts"] = NOW()
-                        e["read"] = True
-                        _inbox_finish_sending(to, e["id"], "delivered", dict(
-                            {"delivered_ts": e["delivered_ts"], "read": True,
-                             "tries": e["tries"], "sent_ts": e["sent_ts"]}, **extra_fields))
-                        _clear_inflight(to, e["id"])
-                        log(f"补按回车后已投递 {e['from']} -> {to} {_marker(e)}")
-                        results.append((e["id"], "delivered", to))
+                        if is_batch:
+                            clear_b = ("input_pending", "enter_stuck", "pasted_wait_enter",
+                                       "copy_mode", "enter_cleared", "last_error", "last_error_ts")
+                            _inbox_finish_sending(to, e["id"], "queued", dict(
+                                {"tries": e["tries"], "sent_ts": e["sent_ts"]}, **{
+                                    k: v for k, v in extra_fields.items() if k not in clear_b}))
+                            _inbox_clear_fields(to, e["id"], clear_b)
+                            for k in clear_b:
+                                e.pop(k, None)
+                            _clear_inflight(to, e["id"])
+                            results.append((e["id"], "sent", to))
+                        else:
+                            e["status"] = "delivered"
+                            e["delivered_ts"] = NOW()
+                            e["read"] = True
+                            _inbox_finish_sending(to, e["id"], "delivered", dict(
+                                {"delivered_ts": e["delivered_ts"], "read": True,
+                                 "tries": e["tries"], "sent_ts": e["sent_ts"]}, **extra_fields))
+                            _clear_inflight(to, e["id"])
+                            log(f"补按回车后已投递 {e['from']} -> {to} {_marker(e)}")
+                            results.append((e["id"], "delivered", to))
                     elif is_slash and post_state in ("ok", "cleared", "dialog"):
                         e["status"] = "delivered"
                         e["delivered_ts"] = NOW()
@@ -2050,26 +3675,24 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
                         _clear_inflight(to, e["id"])
                         log(f"斜杠命令已投递 {e['from']} -> {to} {_marker(e)}")
                         results.append((e["id"], "delivered", to))
+                    elif is_batch and post_state in ("ok", "cleared"):
+                        _inbox_finish_sending(to, e["id"], "queued", dict(
+                            {"tries": e["tries"], "sent_ts": e["sent_ts"]},
+                            **extra_fields))
+                        _clear_inflight(to, e["id"])
+                        results.append((e["id"], "sent", to))
                     else:
                         _inbox_finish_sending(to, e["id"], "queued", dict(
                             {"tries": e["tries"], "sent_ts": e["sent_ts"]},
                             **extra_fields))
                         _clear_inflight(to, e["id"])
                         results.append((e["id"], "enter_stuck" if e.get("input_pending") else "sent", to))
+                    stale_clear = tuple(k for k in ("pasted_wait_enter", "copy_mode") if not e.get(k))
+                    if stale_clear:
+                        _inbox_clear_fields(to, e["id"], stale_clear)
                     break
             if changed:
-                with inbox_locked():
-                    es = inbox_read(to)
-                    byid = {x["id"]: x for x in es}
-                    for e in queued:
-                        cur = byid.get(e["id"])
-                        if not cur or cur.get("status") != "queued":
-                            continue  # 不得用旧快照覆盖 cancelled/已处理状态
-                        cur.update({k: e[k] for k in
-                                    ("status", "tries", "sent_ts", "delivered_ts", "read",
-                                     "last_error", "last_error_ts", "enter_retries",
-                                     "enter_cleared", "input_pending", "enter_stuck") if k in e})
-                    inbox_write(to, es)
+                _inbox_merge_queued(to, merge_queue)
     finally:
         for to0, eid0 in inflight:
             _clear_inflight(to0, eid0)
@@ -2077,15 +3700,14 @@ def deliver_pass(confirm_sec=None, max_tries=3, notify=True):
         lockf.close()
     if notify:
         boss = reg().get("boss")
+        seen_failed = set()
         for mid, kind, to in results:
-            if kind == "failed":
+            if kind == "failed" and (mid, to) not in seen_failed:
+                seen_failed.add((mid, to))
                 log(f"投递失败 {mid} -> {to}")
                 failed_entry = next((x for x in inbox_read(to) if x.get("id") == mid), None)
                 why = ((failed_entry or {}).get("last_error") or _t("3 次未确认送达"))
-                if boss and to != boss:
-                    inbox_append(boss, _t("投递器"), _t("给 {} 的消息 {} 投递失败（{}）", to, mid, why))
-                else:  # 总管自己收不到，只能告诉用户
-                    notify_now(f"deliver-failed:{mid}", PROJECT, _t("给 {} 的消息投递失败（{}），请到终端看它的输入框", to, why))
+                _record_delivery_failure(boss, to, mid, why)
     return results
 
 
@@ -2194,6 +3816,8 @@ def _handle_rate_limit_menu(name, a, cfg, now, text=None):
         notify_now(_notify_eid("menu-abort", PROJECT, name, info, now), PROJECT, msg)
         return "menu_abort"
 
+    if _pane_in_mode(f"{SESSION}:{name}"):
+        return "menu_blocked"  # 正在翻看历史，按键会被截走，这轮不按
     if menu["cursor"] == 1:
         tmux("send-keys", "-t", f"{SESSION}:{name}", "Down")
         time.sleep(0.15)
@@ -2598,6 +4222,8 @@ def _raw_watch_install_hook():
 
 
 def ensure_session():
+    if not _tmux_available():
+        raise SystemExit(_t("找不到 tmux：请安装 tmux（macOS 可运行 brew install tmux），或重新安装 THub 使用内置 tmux。"))
     _tmux_defaults()
     if tmux("has-session", "-t", SESSION).returncode != 0:
         tmux("new-session", "-d", "-s", SESSION, "-x", "120", "-y", "40", "-n", "_saver", "-c", str(HOME),
@@ -3527,6 +5153,11 @@ def _backup_if_due():
     now = time.time()
     if now - last < interval:
         return
+    git_bin = _git_bin()
+    if not git_bin:
+        # 没有 git 时备份就是未开启（不是“备份失败”），别在顶栏挂红字；设置页另行说明
+        _clear_backup_failure()
+        return
     if not (HOME / ".git").exists():
         HOME.mkdir(parents=True, exist_ok=True)
         (HOME / ".gitignore").write_text("state/env-*.sh\n.lock\n*.tmp\n.last_backup\n")
@@ -3550,11 +5181,11 @@ def _backup_if_due():
         return
     bare = root / f"{PROJECT}.git"
     if not bare.exists():
-        subprocess.run(["git", "init", "-q", "--bare", str(bare)], capture_output=True, text=True)
+        subprocess.run([git_bin, "init", "-q", "--bare", str(bare)], capture_output=True, text=True)
     g("remote", "remove", "backup")
     g("remote", "add", "backup", str(bare))
     local = g("rev-parse", "HEAD").stdout.strip()
-    rem = subprocess.run(["git", "--git-dir", str(bare), "rev-parse", "HEAD"],
+    rem = subprocess.run([git_bin, "--git-dir", str(bare), "rev-parse", "HEAD"],
                          capture_output=True, text=True)
     rhead = rem.stdout.strip() if rem.returncode == 0 else ""
     if local and local != rhead:
@@ -3577,7 +5208,10 @@ def _backup_if_due():
 
 
 def _git(cwd, *a):
-    return subprocess.run(["git", "-C", str(cwd), "-c", "user.name=agenthub", "-c", "user.email=agenthub@local",
+    git_bin = _git_bin()
+    if not git_bin:
+        raise RuntimeError(str(_git_missing_message()))
+    return subprocess.run([git_bin, "-C", str(cwd), "-c", "user.name=agenthub", "-c", "user.email=agenthub@local",
                            "-c", "core.fsmonitor=", *a], capture_output=True, text=True, env=GIT_ENV)
 
 
@@ -3755,8 +5389,37 @@ def _http_ok(url, timeout=2):
         return False
 
 
+CLAUDE_INSTALL_CMD = "curl -fsSL https://claude.ai/install.sh | bash"
+
+
+def _claude_logged_in(home):
+    """保守判断 Claude 是否已登录：只认明确的凭据文件/oauthAccount，不单看 .claude.json 存在；
+    只返回布尔值，绝不打印或返回凭据内容。"""
+    cred = home / ".claude" / ".credentials.json"
+    try:
+        if cred.is_file() and cred.stat().st_size > 0:
+            return True
+    except OSError:
+        pass
+    cfg = home / ".claude.json"
+    try:
+        st = cfg.stat()
+        if st.st_size > 1024 * 1024:
+            return False
+        data = json.loads(cfg.read_text(encoding="utf-8"))
+        oa = data.get("oauthAccount") if isinstance(data, dict) else None
+        if isinstance(oa, dict) and any(v not in (None, "", False) for v in oa.values()):
+            return True
+        if isinstance(oa, str) and oa.strip():
+            return True
+    except (OSError, ValueError, UnicodeDecodeError):
+        pass
+    return False
+
+
 def detect_connections(which=None, http_ok=None, key_get=None, home=None):
-    """快速接入检测：已登录 CLI / ollama 可达 / 已配 key 的 API 厂商。"""
+    """快速接入检测：已登录 CLI / ollama 可达 / 已配 key 的 API 厂商。
+    每项带 needs_cli / cli_installed / install_cmd；available 必须同时有凭据且 CLI 已安装。"""
     which = which or shutil.which
     http_ok = http_ok or _http_ok
     key_get = key_get or keychain_get
@@ -3764,23 +5427,29 @@ def detect_connections(which=None, http_ok=None, key_get=None, home=None):
     provs = load_providers()
     items = []
     claude_installed = bool(which("claude"))
-    claude_login = (home / ".claude" / ".credentials.json").exists() or (home / ".claude.json").exists()
+    claude_login = _claude_logged_in(home)
     items.append({"id": "claude", "name": provs.get("claude", {}).get("name", "Claude"), "kind": "account",
                   "installed": claude_installed, "logged_in": claude_login, "has_key": False,
+                  "needs_cli": "claude", "cli_installed": claude_installed,
+                  "install_cmd": CLAUDE_INSTALL_CMD,
                   "available": claude_installed and claude_login, "login": "claude", "signup_url": None,
-                  "note": _t("已登录，可直接用") if claude_login else
+                  "note": _t("已登录，可直接用") if (claude_login and claude_installed) else
                           (_t("已安装，点登录") if claude_installed else _t("未安装 Claude Code"))})
     obase = ((provs.get("ollama") or {}).get("base_url") or "http://localhost:11434").rstrip("/")
     ollama_ok = bool(http_ok(obase + "/api/tags", timeout=2))
     items.append({"id": "ollama", "name": provs.get("ollama", {}).get("name", "Ollama"), "kind": "account",
                   "installed": bool(which("ollama")), "logged_in": ollama_ok, "has_key": False,
-                  "available": ollama_ok,
+                  "needs_cli": "claude", "cli_installed": claude_installed,
+                  "install_cmd": CLAUDE_INSTALL_CMD,
+                  "available": ollama_ok and claude_installed,
                   "login": "ollama signin", "signup_url": "https://ollama.com/",
-                  "note": _t("本地服务可用") if ollama_ok else _t("没检测到本地 ollama（可先 ollama serve）")})
+                  "note": _t("需要先安装 Claude Code") if not claude_installed else
+                          (_t("本地服务可用") if ollama_ok else _t("没检测到本地 ollama（可先 ollama serve）"))})
     agy_installed = bool(which("agy"))
     agy_login = (home / ".gemini" / "google_accounts.json").exists()
     items.append({"id": "agy", "name": provs.get("agy", {}).get("name", "agy"), "kind": "account",
                   "installed": agy_installed, "logged_in": agy_login, "has_key": False,
+                  "needs_cli": "agy", "cli_installed": agy_installed, "install_cmd": "",
                   "available": agy_installed and agy_login, "login": "agy", "signup_url": None,
                   "note": _t("已登录，可直接用") if agy_login else
                           (_t("已安装，点登录") if agy_installed else _t("未安装 agy"))})
@@ -3788,10 +5457,24 @@ def detect_connections(which=None, http_ok=None, key_get=None, home=None):
         if not p.get("needs_key"):
             continue
         has = bool(key_get(pid))
+        kind = str(p.get("kind") or "")
+        if kind == "agy":
+            needs_cli = "agy"
+        elif kind == "codex":
+            needs_cli = "codex"
+        else:
+            needs_cli = "claude"
+        cli_installed = bool(which(needs_cli)) if needs_cli else True
+        install_cmd = CLAUDE_INSTALL_CMD if needs_cli == "claude" else ""
         items.append({"id": pid, "name": p["name"], "kind": "api", "installed": True,
-                      "logged_in": has, "has_key": has, "available": has, "signup_url": p.get("signup_url"),
+                      "logged_in": has, "has_key": has,
+                      "needs_cli": needs_cli, "cli_installed": cli_installed,
+                      "install_cmd": install_cmd,
+                      "available": has and cli_installed, "signup_url": p.get("signup_url"),
                       "default_model": p.get("default_model"),
-                      "note": _t("已配置 key") if has else _t("粘贴 API Key 接入")})
+                      "note": (_t("需要先安装 Claude Code") if (needs_cli == "claude" and not cli_installed)
+                               else (_t("需要先安装 agy") if (needs_cli == "agy" and not cli_installed)
+                                     else (_t("已配置 key") if has else _t("粘贴 API Key 接入"))))})
     # agy 不支持安全配置助手（无法注入 PreToolUse 白名单），不作为推荐默认
     usable = [i for i in items if i["available"] and i["id"] != "agy"]
     rec = next((i["id"] for i in usable if i["kind"] == "account"), None) or \
@@ -3803,21 +5486,36 @@ def cmd_detect(_):
     print(hubi18n.dumps(detect_connections()))
 
 
-LOGIN_CMDS = {"claude": "claude", "ollama": "ollama signin", "agy": "agy"}
+LOGIN_CMDS = {"claude": "claude auth login", "ollama": "ollama signin", "agy": "agy"}
+def _claude_auth_login_supported():
+    """探测 claude auth login --help 是否正常返回；不按版本号猜，探测不确定时也不误报“版本太旧”。"""
+    exe = shutil.which("claude")
+    if not exe:
+        return True
+    try:
+        r = subprocess.run([exe, "auth", "login", "--help"], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=8)
+    except Exception:
+        return True
+    return r.returncode == 0
 
 
 def cmd_login(args):
     if not args or args[0] not in LOGIN_CMDS:
         raise SystemExit(_t("用法: hub login claude|ollama|agy"))
     pid = args[0]
+    if pid == "claude" and not _claude_auth_login_supported():
+        raise SystemExit(_t("当前 Claude Code 版本太旧，不支持 claude auth login。请先在终端运行 claude update 升级（或重新安装 Claude Code），然后在终端运行 claude 后输入 /login 完成登录。"))
     ensure_session()
     win = f"_login-{pid}"
     tmux("kill-window", "-t", f"{SESSION}:{win}")
     td = q(hubconfig.tmp_dir())
+    # remain-on-exit 必须和开窗同一次 tmux 调用，否则登录程序秒退时窗口会先消失
     tmux("new-window", "-d", "-t", SESSION, "-n", win, "-c", str(HOME),
          _t("export PATH={}:\"$PATH\"; export TMPDIR={}; "
-         "{}; echo '[登录流程结束，可关闭本窗口]'; exec ${{SHELL:-/bin/sh}}",
-           q(str(CODEDIR)), td, LOGIN_CMDS[pid]))
+         "{}; echo '[登录流程结束，可关闭本窗口]'",
+           q(str(CODEDIR)), td, LOGIN_CMDS[pid]),
+         ";", "set-option", "-w", "-t", f"{SESSION}:{win}", "remain-on-exit", "on")
     print(_t("已启动 {} 登录流程（面板窗口 {}）：在弹出的浏览器里登录，完成后点“重新检测”。", pid, win))
 
 
@@ -4966,7 +6664,13 @@ def _safe_tmux():
     for d in [d for d in here if d in std] + std:  # 装了两份时先用 PATH 里排前面的，免得和正在跑的版本不一致
         if os.access(os.path.join(d, "tmux"), os.X_OK):
             return os.path.join(d, "tmux")
-    return shutil.which("tmux") or "tmux"
+    found = shutil.which("tmux")
+    if found:
+        return found
+    bundled = CODEDIR / "bin" / "tmux"
+    if bundled.is_file() and os.access(str(bundled), os.X_OK):
+        return str(bundled)
+    return "tmux"
 
 
 def _safe_path():
@@ -5262,22 +6966,28 @@ def _outbox_sender_ok(name):
     return isinstance(a, dict) and a.get("kind") == "codex"
 
 
-def deliver_or_outbox(project, to, msg, typed=False, sender=None):
+def deliver_or_outbox(project, to, msg, typed=False, sender=None, extra=None):
     """正常直接投递；codex 沙箱里没有写权限时存进本项目待发箱，由投递器代发。"""
     sender = sender or current_sender()  # 切到对方项目之前先定好发件人
     me = os.environ.get("HUB_AGENT") or ""
     codex = bool(me) and _outbox_sender_ok(me)
     mid = uuid.uuid4().hex[:12]
+    meta = dict(extra or {})
     try:
         with (use_project(project) if MULTI and project and project != PROJECT else nullcontext()):
             # 带上编号：万一写进收件箱之后才报没权限，代发时能认出来，不会发两遍
-            extra = {"source": "panel"} if typed and _panel_call() else {}  # 只有用户亲手发的话能当斜杠命令直送
-            return deliver(to, msg, sender=sender, extra=dict(extra, outbox_id=mid) if codex else extra)
+            if typed and _panel_call():
+                meta["source"] = "panel"  # 只有用户亲手发的话能当斜杠命令直送
+            if codex:
+                meta["outbox_id"] = mid
+            return deliver(to, msg, sender=sender, extra=meta)
     except PermissionError:
         if not codex:
             raise
     e = {"id": mid, "at": time.time(), "ts": NOW(), "from": me,
          "project": project or PROJECT or "", "to": to, "text": msg}
+    if extra:
+        e.update(extra)
     if not _outbox_valid(e):
         raise SystemExit(_t("消息没发出去：内容为空或超过 64KB。长内容请写进文件，只发文件路径"))
     line = json.dumps(e, ensure_ascii=False) + "\n"
@@ -5308,7 +7018,11 @@ def _outbox_send_one(e, here):
         if _outbox_already(e["to"], e["id"]):
             return ""
         try:
-            deliver(e["to"], e["text"], sender=sender, extra={"outbox_id": e["id"]})
+            meta = {"outbox_id": e["id"]}
+            for k in ("sys_kind", "sys_role", "sys_ref"):
+                if k in e:
+                    meta[k] = e[k]
+            deliver(e["to"], e["text"], sender=sender, extra=meta)
         except SystemExit as ex:
             return str(ex)
     return ""
@@ -5627,8 +7341,11 @@ GIT_ENV = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
 
 
 def _git_safe(cwd, *args):
-    """git 调用加固：禁用 fsmonitor / 外部 diff 驱动；diff 另由调用方加 --no-textconv --no-ext-diff。"""
-    return subprocess.run(["git", "-C", str(cwd), "-c", "core.fsmonitor=", "-c", "diff.external=", *args],
+    """git 调用加固：禁用 fsmonitor / 外部 diff 驱动；没有可用 git（含 /usr/bin/git 占位）时不调用。"""
+    git_bin = _git_bin()
+    if not git_bin:
+        return subprocess.CompletedProcess([], 127, "", str(_git_missing_message()))
+    return subprocess.run([git_bin, "-C", str(cwd), "-c", "core.fsmonitor=", "-c", "diff.external=", *args],
                           capture_output=True, text=True, env=GIT_ENV)
 
 
@@ -5644,7 +7361,10 @@ def _registered_cwds():
 
 
 def _git_head(cwd):
-    r = _git_safe(cwd, "rev-parse", "HEAD")
+    try:
+        r = _git_safe(cwd, "rev-parse", "HEAD")
+    except Exception:
+        return None
     return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
 
 
@@ -5831,11 +7551,14 @@ def _git_checked(cwd, *args):
 
 def _git_bounded(cwd, max_bytes, *args):
     """运行 git 并对输出做字节上限早停；超过上限就终止子进程，返回 (text, truncated)。"""
+    git_bin = _git_bin()
+    if not git_bin:
+        raise RuntimeError(str(_git_missing_message()))
     try:
         limit = max(1, int(max_bytes))
     except (TypeError, ValueError):
         limit = SNAPSHOT_MAX_CHARS
-    cmd = ["git", "-C", str(cwd), "-c", "core.fsmonitor=", "-c", "diff.external=", *args]
+    cmd = [git_bin, "-C", str(cwd), "-c", "core.fsmonitor=", "-c", "diff.external=", *args]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=GIT_ENV)
     chunks, total, truncated = [], 0, False
     try:
@@ -6121,6 +7844,9 @@ def _live_task_diff(t):
     cwd, head = t.get("start_cwd"), t.get("start_head")
     info = {"cwd": cwd, "start_head": head, "done_head": t.get("done_head"),
             "summary": "", "diff": "", "files": [], "untracked": []}
+    if not _git_bin():
+        info["error"] = str(_git_missing_message())
+        return info, ""
     if not cwd or not os.path.isdir(cwd):
         info["error"] = _t("找不到任务开始时的目录（会话可能已删除）")
         return info, ""
@@ -6932,8 +8658,9 @@ def watchdog_tick(now=None):
 
 
 def _watchdog_tick(now=None):
-    """看门狗一轮：ask 立即提醒一次；boss 空闲时按间隔提醒待验收/受阻/空闲无活/进行中超时；
-    boss 退出自动 up（连续 3 次失败停止）；hq 检查各项目总管是否长时间未汇报。"""
+    """看门狗一轮：ask/受阻立即提醒；待验收按任务+轮次只补催一次；未读每批一次；
+    进行中超时只催负责人一次；不再发空闲无活提醒；boss 退出自动 up（连续 3 次失败停止）；
+    hq 检查各项目总管是否长时间未汇报。"""
     if os.environ.get("HUB_WATCHDOG", "1") == "0":
         return []
     cfg = hubconfig.load()
@@ -6966,10 +8693,9 @@ def _watchdog_tick(now=None):
     for n in sorted(ask_fp):
         old = prev.get(n) or {}
         if old.get("fp") != ask_fp[n]:
-            deliver(boss, _t("[看门狗] {} 卡在确认框。先 hub ask-info {} 看规则建议；"
-                          "规则拒绝就不要批准。若建议人工处理（ask_user），请人工判定，"
-                          "不要用 --force 让自动化代确认。",
-                            n, n), sender=_t("看门狗"))
+            msg = _clip_reminder(_t("[看门狗] {} 卡在确认框，先 hub ask-info {}", n, n), 80)
+            _deliver_sys(boss, msg, _t("看门狗"), "watchdog", "ask",
+                         sys_ref=n, sys_fp=ask_fp[n])
             actions.append(("ask", n))
     wd["ask"] = {}
     for n, fp in ask_fp.items():
@@ -7009,61 +8735,103 @@ def _watchdog_tick(now=None):
             rec["fails"] = 0
     elif boss_stopped:
         wd.setdefault("recover", {"fails": 0, "stopped": False, "last": 0})["fails"] = 0
-    # 3) boss 空闲时的周期性提醒
+    # 3) 定期提醒：只写事实，待验收按任务+轮次只催一次，未读每批一次，进行中超时只催负责人一次
     interval = max(1, int(cfg.get("watchdog_interval_min") or 10)) * 60
     periodic = wd.setdefault("periodic", {})
 
     def due(key):
         return now - float(periodic.get(key) or 0) >= interval
 
-    def _watchdog_idle(n, state_name):
-        """看门狗只把真的空闲 AI 会话算作空闲：排除纯终端 shell 和还有后台任务的会话。"""
-        if state_name != "idle":
-            return False
-        if (r["agents"].get(n) or {}).get("kind") == "shell":
-            return False
+    tasks = load(TASKS, {"items": []})["items"]
+    stale_min = int(cfg.get("watchdog_task_stale_min") or 30)
+    since = float(r.get("boss_since") or now - ACCEPT_FALLBACK_SEC)
+    accept_todo = []
+    for t in tasks:
+        if not _needs_accept(t, boss, since):
+            continue
+        rnd = _task_round(t)
         try:
-            if hubstate.background_task_count(_capture(n, 0)) > 0:
-                return False
+            reminded = int(t.get("accept_reminded_round") or 0)
+        except (TypeError, ValueError):
+            reminded = 0
+        if reminded != rnd:
+            accept_todo.append((t, rnd))
+    if accept_todo and due("accept"):
+        ids = [t["id"] for t, _rnd in accept_todo]
+        msg = _clip_reminder(_t("[看门狗] 待验收：{}", _join("、", (f"#{i}" for i in ids))), 80)
+        _deliver_sys(boss, msg, _t("看门狗"), "watchdog", "accept",
+                     sys_refs=[str(i) for i in ids])
+        periodic["accept"] = now
+        actions.append(("remind", 1))
+        try:
+            with locked():
+                d = load(TASKS, {"items": []})
+                byid = {t.get("id"): t for t in d.get("items") or []}
+                changed = False
+                for t, rnd in accept_todo:
+                    cur = byid.get(t.get("id"))
+                    if cur is not None and int(cur.get("accept_reminded_round") or 0) != rnd:
+                        cur["accept_reminded_round"] = rnd
+                        changed = True
+                if changed:
+                    save(TASKS, d)
         except Exception:
             pass
-        return True
-
-    if _watchdog_idle(boss, st.get(boss)):
-        tasks = load(TASKS, {"items": []})["items"]
-        stale_min = int(cfg.get("watchdog_task_stale_min") or 30)
-        since = float(r.get("boss_since") or now - ACCEPT_FALLBACK_SEC)
-        accept = [t for t in tasks if _needs_accept(t, boss, since)]
-        blocked = [t for t in tasks if t.get("status") == "受阻"]
-        stale = [t for t in tasks if _stale(t, stale_min, now)]
-        busy_owners = {t.get("owner") for t in tasks if t.get("status") in ("已分配", "进行中", "受阻")}
-        idle_workers = [n for n in r["agents"] if n != boss and _watchdog_idle(n, st.get(n)) and n not in busy_owners]
-        msgs = []
-        if accept and due("accept"):
-            msgs.append(_t("待验收：") + _join("、", (f"#{t['id']}" for t in accept))); periodic["accept"] = now
-        if blocked and due("blocked"):
-            msgs.append(_t("受阻：") + _join("、", (f"#{t['id']}" for t in blocked))); periodic["blocked"] = now
-        if stale and due("stale"):
-            msgs.append(_t("进行中超过 {} 分钟无备注：", stale_min) + _join("、", (f"#{t['id']}" for t in stale)))
-            periodic["stale"] = now
-            for t in stale:
-                owner = t.get("owner")
-                if owner and owner != boss and owner in r["agents"]:
-                    deliver(owner, _t("[看门狗] 任务 #{} 进行中超过 {} 分钟没有备注，"
-                                   "请汇报进度（hub task note {} \"进展\"）。",
-                                     t['id'], stale_min, t['id']), sender=_t("看门狗"))
-        if idle_workers and _project_unfinished(tasks, boss, _current_project_key()) and due("idle"):
-            msgs.append(_t("空闲无活：") + _join("、", idle_workers)); periodic["idle"] = now
-        unread = [e for e in inbox_read(boss)
-                  if e.get("status") == "delivered" and not e.get("read")
-                  and not str(e.get("from", "")).endswith("看门狗")
-                  and now - _parse_ts(e.get("ts")) > 120]
-        if unread and due("unread"):
-            msgs.append(_t("有 {} 条未读通知（hub inbox）", len(unread))); periodic["unread"] = now
-        if msgs:
-            deliver(boss, _t("[看门狗] ") + _join("；", msgs) +
-                    _t("。请验收/解阻/派活；验收用 hub task review <id> --verdict accept|rework --reason …。"), sender=_t("看门狗"))
-            actions.append(("remind", len(msgs)))
+    blocked = [t for t in tasks if t.get("status") == "受阻"]
+    if blocked and due("blocked"):
+        ids = [t["id"] for t in blocked]
+        msg = _clip_reminder(_t("[看门狗] 受阻：{}", _join("、", (f"#{i}" for i in ids))), 80)
+        _deliver_sys(boss, msg, _t("看门狗"), "watchdog", "blocked",
+                     sys_refs=[str(i) for i in ids])
+        periodic["blocked"] = now
+        actions.append(("remind", 1))
+    stale = [t for t in tasks if _stale(t, stale_min, now)]
+    stale_new = []
+    for t in stale:
+        owner = t.get("owner")
+        if not owner or owner == boss or owner not in r["agents"]:
+            continue
+        key = _task_note_key(t)
+        if str(t.get("stale_reminded_key") or "") == key:
+            continue
+        stale_new.append((t, owner, key))
+    for t, owner, key in stale_new:
+        msg = _clip_reminder(_t("[看门狗] 任务 #{} 进行中超过 {} 分钟无备注", t["id"], stale_min), 80)
+        _deliver_sys(owner, msg, _t("看门狗"), "watchdog", "stale",
+                     sys_ref=str(t["id"]), sys_note_key=key)
+        actions.append(("remind", 1))
+    stale_mark = {str(t.get("id")): key for t, _owner, key in stale_new}
+    try:
+        with locked():
+            d = load(TASKS, {"items": []})
+            changed = False
+            for t in d.get("items") or []:
+                tid = str(t.get("id"))
+                if tid in stale_mark:
+                    if t.get("stale_reminded_key") != stale_mark[tid]:
+                        t["stale_reminded_key"] = stale_mark[tid]
+                        changed = True
+                elif t.get("stale_reminded_key") and not _stale(t, stale_min, now):
+                    t.pop("stale_reminded_key", None)
+                    changed = True
+            if changed:
+                save(TASKS, d)
+    except Exception:
+        pass
+    boss_entries = inbox_read(boss)
+    unread = [e for e in boss_entries
+              if e.get("status") == "delivered" and not e.get("read")
+              and _sender_role(e) not in ("watchdog", "deliverer")
+              and not str(e.get("from", "")).endswith("看门狗")
+              and now - _parse_ts(e.get("ts")) > 120]
+    seen_unread = {str(x) for x in (wd.get("unread_seen") or [])}
+    new_unread = [e for e in unread if str(e.get("id")) not in seen_unread]
+    if new_unread:
+        ids = [str(e.get("id")) for e in unread if e.get("id")]
+        msg = _clip_reminder(_t("[看门狗] 有 {} 条未读通知", len(unread)), 80)
+        _deliver_sys(boss, msg, _t("看门狗"), "watchdog", "unread", sys_refs=ids)
+        wd["unread_seen"] = list(dict.fromkeys(list(seen_unread) + ids))[-500:]
+        actions.append(("remind", 1))
     # 4) hq：各项目总管长时间未汇报 → 提醒大总管
     if MULTI and PROJECT == "hq":
         silence = max(1, int(cfg.get("report_silence_min") or 60)) * 60
@@ -7094,8 +8862,11 @@ def _watchdog_tick(now=None):
                 names.append(pname)
                 actions.append(("silent", pname))
         if names:
-            deliver(boss, _t("[看门狗] 项目{}的总管已超过 {} 分钟没有汇报，请确认进度。",
-                             hubi18n.Text("".join(f"「{n}」" for n in names), ", ".join(names)), silence // 60), sender=_t("看门狗"))
+            msg = _clip_reminder(_t("[看门狗] 项目{}的总管已超过 {} 分钟没有汇报",
+                                    hubi18n.Text("".join(f"「{n}」" for n in names), ", ".join(names)),
+                                    silence // 60), 80)
+            _deliver_sys(boss, msg, _t("看门狗"), "watchdog", "silent",
+                         sys_refs=list(names))
     _wd_save(wd)
     return actions
 
@@ -7137,7 +8908,11 @@ def cmd_approve(args):
     force = bool(opts.get("force"))
     if force and os.environ.get("HUB_AGENT", "") in ("看门狗", "setup-helper"):
         raise SystemExit(_t("自动化会话（看门狗/配置助手）不能使用 --force 代为确认"))
+    if _pane_in_mode(f"{SESSION}:{name}"):
+        raise SystemExit(_t("会话正在翻看历史，请先回到底部"))
     shot = _capture(name, 0)  # 只抓一次：规则判断的和随后要批的必须是同一个框
+    if hubstate.onboard_screen(shot, agent.get("kind")):
+        raise SystemExit(_t("首次使用设置画面，不代为确认，请在面板上点“继续”"))
     if hubstate.question_dialog(shot):
         raise SystemExit(hubstate.ASK_QUESTION_TIP)
     seen = hubstate.dialog_text(shot)
@@ -7172,10 +8947,15 @@ def cmd_deny(args):
     if _approve_disabled():
         raise SystemExit(_t("代为确认已在设置里关闭（config approve_on_behalf=false）"))
     name, reason = words[0], " ".join(words[1:])
-    if ((reg().get("agents") or {}).get(name) or {}).get("kind") == "shell":
+    agent = (reg().get("agents") or {}).get(name) or {}
+    if agent.get("kind") == "shell":
         raise SystemExit(_t("shell 会话是纯终端，不代为拒绝"))
     if _cli_exited(name):
         raise SystemExit(_t("会话 {} 已退出，屏幕上的确认框是残留，没有代为拒绝", name))
+    if _pane_in_mode(f"{SESSION}:{name}"):
+        raise SystemExit(_t("会话正在翻看历史，请先回到底部"))
+    if hubstate.onboard_screen(_capture(name, 0), agent.get("kind")):
+        raise SystemExit(_t("首次使用设置画面，不代为确认，请在面板上点“继续”"))
     tmux("send-keys", "-t", f"{SESSION}:{name}", "Escape")
     log(f"{current_sender()} 代为拒绝 {name}：{reason}")
     print(_t("已拒绝 {}（{}）", name, reason or _t('未写原因')))
@@ -7251,6 +9031,9 @@ def approve_suggestion(name, text=None, screen=None):
     if a.get("kind") == "shell":
         return {"name": name, "action": "none", "reason": _t("shell 会话是纯终端，不代为确认"), "text": ""}
     raw_screen = screen if screen is not None else (_capture(name, 0) if text is None else text)
+    if hubstate.onboard_screen(raw_screen, a.get("kind")):
+        return {"name": name, "action": "none",
+                "reason": _t("首次使用设置画面，不代为确认，请在面板上点“继续”"), "text": ""}
     if hubstate.question_dialog(raw_screen):
         return {"name": name, "action": "ask_user", "reason": hubstate.ASK_QUESTION_TIP,
                 "text": raw_screen[-800:]}
@@ -7385,6 +9168,7 @@ def cmd_task(args):
         d = load(TASKS, {"next": 1, "items": []})
         find = lambda i: next((t for t in d["items"] if t["id"] == int(i.lstrip("#"))), None) or sys.exit(_t("没有任务 {}", i))
         note = None
+        note_meta = None
         if sub == "add":
             # 位置解析：把 --key 及其值当作选项，其余词按原顺序拼成标题（不再按“值相等”误删标题里的词）
             opts, title_words = parse_opts(rest, with_rest=True); title = " ".join(title_words)
@@ -7488,6 +9272,10 @@ def cmd_task(args):
                    "verdict": verdict, "ts": NOW(), "reason": reason}
             t.setdefault("reviews", []).append(rec)
             print(_t("任务 #{} 第 {} 轮验收已记录：{} {}", t["id"], rnd, verdict, me))
+            if verdict == "rework" and owner and owner in reg()["agents"]:
+                body = _task_summary(reason, 400, t["id"])
+                note = (owner, _t("任务 #{} 退回（{}）：{}", t["id"], me, body))
+                note_meta = {"sys_role": "task", "sys_kind": "task_rework", "sys_ref": str(t["id"])}
         elif sub in ("done", "note", "block"):
             t = find(rest[0]); text = " ".join(rest[1:])
             _freeze_legacy_acceptance(t)
@@ -7527,7 +9315,12 @@ def cmd_task(args):
             if sub != "note":
                 t["status"] = _t("完成") if sub == "done" else _t("受阻")
                 if me != reg()["boss"]:
-                    note = (reg()["boss"], _t("任务 #{} {}（{}）：{}", t['id'], t['status'], me, text))
+                    limit = 200 if sub == "done" else 400
+                    body = _task_summary(text, limit, t["id"])
+                    note = (reg()["boss"], _t("任务 #{} {}（{}）：{}", t['id'], t['status'], me, body))
+                    note_meta = {"sys_role": "task",
+                                 "sys_kind": "task_done" if sub == "done" else "task_blocked",
+                                 "sys_ref": str(t["id"])}
         else:
             raise SystemExit("hub task add|assign|handoff|claim|done|review|block|note|show|output|diff|ls")
         save(TASKS, d)
@@ -7539,17 +9332,27 @@ def cmd_task(args):
     if note and note[0]:
         # 面板上点指派、转交、改状态时，通知里的标题来自任务板，可能是会话写的：以“系统”名义发，不能算用户说的话。
         # 新建任务的标题就是用户这次填的，仍算用户。
-        deliver_or_outbox(PROJECT, *note, sender="系统" if sub != "add" and _panel_call() else None)
+        sender = "系统" if sub != "add" and _panel_call() else None
+        if note_meta:
+            _deliver_task_notice(PROJECT, note[0], note[1], sender, note_meta["sys_kind"],
+                                 ref=note_meta.get("sys_ref"))
+        else:
+            deliver_or_outbox(PROJECT, *note, sender=sender)
 
 
 # ---------- git 备份 ----------
 def git(*a):
-    return subprocess.run(["git", "-C", str(HOME), "-c", "core.fsmonitor=", "-c", "diff.external=", *a],
+    git_bin = _git_bin()
+    if not git_bin:
+        raise RuntimeError(str(_git_missing_message()))
+    return subprocess.run([git_bin, "-C", str(HOME), "-c", "core.fsmonitor=", "-c", "diff.external=", *a],
                           capture_output=True, text=True, env=GIT_ENV)
 
 
 def cmd_sync(_):
     """有改动就提交；移动硬盘插着就推上去，没插就跳过，下次再推。"""
+    if not _git_bin():
+        raise SystemExit(str(_git_missing_message()))
     git("add", "-A")
     if git("diff", "--cached", "--quiet").returncode:
         git("commit", "-q", "-m", _t("自动保存 {}", NOW()))
@@ -7571,8 +9374,10 @@ def cmd_backup_to(args):
     bare = root / "agenthub.git"
     if not bare.exists():
         bare = root / "tmuxhub.git"  # 以前备份过的接着用旧名字的仓库
+    if not _git_bin():
+        raise SystemExit(str(_git_missing_message()))
     if not bare.exists():
-        subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+        subprocess.run([_git_bin(), "init", "-q", "--bare", str(bare)], check=True)
     git("remote", "remove", "usb")
     git("remote", "add", "usb", str(bare))
     cmd_sync([])
@@ -7687,7 +9492,7 @@ def cmd_attach(args):
     if tmux("has-session", "-t", SESSION).returncode != 0:
         raise SystemExit(_t("调度台没在运行，先 hub up"))
     if "--tabs" not in args:
-        os.execvp("tmux", [*TMUX, "attach", "-t", SESSION])
+        os.execvp(TMUX[0], [*TMUX, "attach", "-t", SESSION])
     if not hubplat.is_mac():
         print(attach_tabs_hint(SESSION))
         return
@@ -7696,7 +9501,7 @@ def cmd_attach(args):
         return
     # iTerm2 的 tmux 集成：每个会话显示成一个原生标签页
     import shutil
-    cmd = [shutil.which("tmux") or "tmux", *TMUX[1:], "-CC", "attach", "-t", SESSION]
+    cmd = [TMUX[0], *TMUX[1:], "-CC", "attach", "-t", SESSION]
     if os.environ.get("TERM_PROGRAM") == "iTerm.app" and not os.environ.get("TMUX"):
         os.execvp(cmd[0], cmd)
     # 不在 iTerm2 里（比如在 Zed 或系统终端里敲的），就让 iTerm2 打开一个小脚本去接（不需要自动化授权）
@@ -8303,7 +10108,10 @@ def doctor_findings():
     if not same:
         problems.append(_t("PATH 上的 hub 不是本产品：{}（应为 {}）", w or _t('未找到'), HUB_BIN))
     for c in ("tmux", "claude", "python3", "git"):
-        if not shutil.which(c):
+        if c == "python3":
+            if not _python_available():
+                problems.append(_t("缺少命令：{}", c))
+        elif not shutil.which(c):
             problems.append(_t("缺少命令：{}", c))
     if not hubplat.notify_available():
         problems.append(_t("系统通知发不出去：没有 notify-send（Ubuntu 可安装 libnotify-bin）")

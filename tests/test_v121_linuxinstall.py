@@ -144,8 +144,14 @@ class LinuxInstallTest(unittest.TestCase):
     def log_called(self):
         return self.loginctl_log.read_text() if self.loginctl_log.exists() else ""
 
-    def nohup_called(self):
-        return self.nohup_log.read_text() if self.nohup_log.exists() else ""
+    def nohup_called(self, expect=None):
+        """expect：假 nohup 在后台跑，忙时会晚一点才写日志，最多等 10 秒。"""
+        end = time.time() + 10
+        while True:
+            text = self.nohup_log.read_text() if self.nohup_log.exists() else ""
+            if expect is None or expect in text or time.time() > end:
+                return text
+            time.sleep(0.05)
 
     # ---- systemd unit ----
     def test_linux_systemd_three_units_environment_path_and_linger(self):
@@ -222,7 +228,7 @@ class LinuxInstallTest(unittest.TestCase):
         for n in ("tmuxhub-ui.service", "tmuxhub-deliverd.service", "tmuxhub.service"):
             self.assertIn(f"--user stop {n}", calls2)
             self.assertIn(f"--user disable {n}", calls2)
-        self.assertIn(f"{root2}/ui.py", self.nohup_called())
+        self.assertIn(f"{root2}/ui.py", self.nohup_called(f"{root2}/ui.py"))
         self.assertTrue((root2 / "run" / "tmuxhub-ui.pid").is_file())
 
     def test_systemctl_bus_unreachable_falls_back_to_nohup_never_says_registered(self):
@@ -234,8 +240,8 @@ class LinuxInstallTest(unittest.TestCase):
         self.assertNotIn("已注册", r.stdout)
         self.assertIn("未找到可用的 systemd --user", r.stdout)
         self.assertFalse(list(self.units.glob("*.service")))
-        self.assertIn(f"{root}/ui.py", self.nohup_called())
-        self.assertIn(f"{root}/hub deliverd --all", self.nohup_called())
+        self.assertIn(f"{root}/ui.py", self.nohup_called(f"{root}/ui.py"))
+        self.assertIn(f"{root}/hub deliverd --all", self.nohup_called(f"{root}/hub deliverd --all"))
         self.assertTrue((root / "run" / "tmuxhub-ui.pid").is_file())
         self.assertNotIn("没有开启 linger", r.stdout)
 
@@ -309,8 +315,8 @@ class LinuxInstallTest(unittest.TestCase):
         deadline = time.time() + 2
         while "nohup " not in self.nohup_called() and time.time() < deadline:
             time.sleep(0.05)
-        self.assertIn(f"{root}/ui.py", self.nohup_called())
-        self.assertIn(f"{root}/hub deliverd --all", self.nohup_called())
+        self.assertIn(f"{root}/ui.py", self.nohup_called(f"{root}/ui.py"))
+        self.assertIn(f"{root}/hub deliverd --all", self.nohup_called(f"{root}/hub deliverd --all"))
         for name in ("tmuxhub-ui.pid", "tmuxhub-deliverd.pid"):
             p = root / "run" / name
             self.assertTrue(p.is_file())
@@ -394,7 +400,7 @@ class LinuxInstallTest(unittest.TestCase):
         for n in ("tmuxhub-ui.service", "tmuxhub-deliverd.service", "tmuxhub.service"):
             self.assertIn(f"--user stop {n}", calls)
             self.assertIn(f"--user disable {n}", calls)
-        self.assertIn(f"{root}/ui.py", self.nohup_called())
+        self.assertIn(f"{root}/ui.py", self.nohup_called(f"{root}/ui.py"))
         self.assertTrue((root / "run" / "tmuxhub-ui.pid").is_file())
 
     def test_systemd_to_nohup_stop_failure_refuses_nohup_and_exits_nonzero(self):
@@ -432,7 +438,7 @@ class LinuxInstallTest(unittest.TestCase):
         self.assertIn("--user is-active tmuxhub-ui.service", calls)
         self.assertNotIn("--user stop", calls)
         self.assertFalse(any("停止旧 systemd 服务" in x for x in (r2.stdout + r2.stderr).splitlines()))
-        self.assertIn(f"{root}/ui.py", self.nohup_called())
+        self.assertIn(f"{root}/ui.py", self.nohup_called(f"{root}/ui.py"))
         self.assertTrue((root / "run" / "tmuxhub-ui.pid").is_file())
 
     def test_disable_failure_continues_nohup_and_reminds_command_at_end(self):
@@ -450,7 +456,7 @@ class LinuxInstallTest(unittest.TestCase):
         self.assertIn("提示：停用旧 systemd 服务 tmuxhub-ui 失败", out)
         self.assertIn("提醒：这些旧 systemd 服务没能停用开机启动", out)
         self.assertIn("请手动运行：systemctl --user disable tmuxhub-ui.service", out)
-        self.assertIn(f"{root}/ui.py", self.nohup_called())
+        self.assertIn(f"{root}/ui.py", self.nohup_called(f"{root}/ui.py"))
         self.assertTrue((root / "run" / "tmuxhub-ui.pid").is_file())
 
     def test_registration_waits_for_panel_and_deliverd_to_be_active(self):
@@ -480,7 +486,7 @@ class LinuxInstallTest(unittest.TestCase):
         self.assertNotIn("已注册 systemd --user", r.stdout)
         self.assertIn("is-active 检查未通过", r.stdout)
         self.assertIn("已改用 nohup 后台服务", r.stdout)
-        self.assertIn(f"{root}/ui.py", self.nohup_called())
+        self.assertIn(f"{root}/ui.py", self.nohup_called(f"{root}/ui.py"))
         self.assertTrue((root / "run" / "tmuxhub-ui.pid").is_file())
 
     def test_no_systemd_nohup_missing_exits_nonzero_without_panel_hint(self):
@@ -884,17 +890,19 @@ class CheckEnvAndShellTest(unittest.TestCase):
         cmd = h.launch_shell("worker", {})
         self.assertIn("exec ${SHELL:-/bin/sh}", cmd)
         self.assertNotIn("exec $SHELL", cmd)
-        captured = {}
+        calls = []
 
         def fake_tmux(*args):
-            captured["args"] = args
+            calls.append(args)
             return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
         h.tmux = fake_tmux
         h.ensure_session = lambda: None
         import contextlib, io
         with contextlib.redirect_stdout(io.StringIO()):
             h.cmd_login(["claude"])
-        self.assertIn("exec ${SHELL:-/bin/sh}", " ".join(captured["args"]))
+        joined = " ".join(" ".join(str(x) for x in c) for c in calls)
+        self.assertIn("remain-on-exit", joined)
+        self.assertNotIn("exec ${SHELL:-/bin/sh}", joined)
 
     def test_hub_up_service_mode_skips_ensure_deliverd(self):
         import contextlib, io

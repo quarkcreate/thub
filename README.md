@@ -29,13 +29,9 @@ You tell the **Lead** what you want. The Lead splits it into tasks, assigns them
 6. **Stays on your computer**: no tmuxhub account and none of our servers in between. It connects directly to the model providers you choose, and API keys are stored in the system keychain or keyring.
 7. **Free and open source** under the MIT license.
 
-## What's new in v1.5–v1.7
+## What's new
 
-- **Embedded real terminal (`xterm.js` + stdlib PTY + WebSocket)**: zero external iTerm2 windows needed, offline-bundled `xterm.js` + `fit`, `web-links`, `search` (`Cmd+F`), and `webgl` (with automatic fallback & low-memory toggle). Clickable file paths open, reveal, or copy a path directly from terminal output (Cmd-click on Mac / Ctrl-click elsewhere opens it straight away).
-- **Grouped tmux sessions & conflict takeover**: each tab attaches to its own isolated window; if a session is open elsewhere, the panel prompts you before taking over.
-- **Shortcuts**: `Cmd+K` command palette, `Cmd+F` terminal search, `Cmd+1..9` switch session tabs, `Cmd+\` split side-by-side view, `Shift+Enter` inserts newline.
-- **Quota & polish**: real-time Codex quota from local session `rate_limits`, official vendor brand icons, Orca-style compact bottom-left quota bar with two-level popovers, model reasoning effort selector (`low` / `medium` / `high`).
-- **Low-memory mode & lightweight desktop shell**: toggle WebGL off + smaller scrollback from **More ▾**, background polling pauses when hidden, and an optional ~13 MB **Tauri v2** macOS shell in [`desktop/`](desktop/README.md) that reuses the system WKWebView; it is only a thin window around the local panel and needs the background panel installed and started (`hub ui`, or the installed panel service).
+See [CHANGELOG.md](CHANGELOG.md) for what's new in v1.5–v1.7 and later releases (including the embedded terminal, shortcuts, quota display and the desktop app).
 
 ## Before you start
 
@@ -43,13 +39,32 @@ You need at least one model source: Claude Code (official sign-in), ollama, an A
 
 | System | What you need |
 |---|---|
-| Mac (macOS 13 or later) | [Homebrew](https://brew.sh); `tmux`, `python3` and `git` (the installer can install them for you); iTerm2 is optional |
+| Mac (DMG, macOS 13 or later) | Python and tmux are bundled with the app; Homebrew and developer tools are not required; model tools such as Claude Code must be installed separately |
+| Mac (command-line install) | [Homebrew](https://brew.sh); `tmux`, `python3` and `git` (the installer can install them for you); iTerm2 is optional |
 | Linux | `tmux` 3.0 or later, `python3` 3.10 or later, `git`, `curl`; to store API keys, also a system keyring and `secret-tool` |
 | Windows | Windows 11, or Windows 10 with updates from 2021 or later. Only WSL2 (Linux inside Windows) is supported; tmuxhub does not run directly on Windows |
 
 ## Install
 
-The command is the same on all three systems:
+### Mac (recommended: download the DMG)
+
+Download the macOS `.dmg` from [GitHub Releases](https://github.com/quarkcreate/thub/releases/latest) (macOS 13 or later).
+
+1. Open the downloaded `.dmg` and drag **THub** into Applications.
+2. Double-click THub in Applications. A window opens right away showing “Preparing THub”; the first launch sets up the local panel in the background and then goes straight to the interface.
+3. If macOS says THub cannot be opened because the developer cannot be verified, click Done, then open **System Settings → Privacy & Security**, scroll to Security, click **Open Anyway** next to THub and confirm. After that THub opens normally.
+4. Homebrew and developer tools are not required: Python and tmux are bundled with the app, and the first launch copies them into `~/tmuxhub/bin/`.
+5. If initialization fails, the window shows the end of the install log and a Retry button; clicking it initializes again, with no terminal command needed.
+
+You still need at least one model source: Claude Code (official sign-in), local ollama, an API key for DeepSeek, Kimi, Zhipu GLM or Qwen, or the agy or Codex command-line tool. Model tools such as Claude Code need to be installed and signed in separately; THub does not install them for you. DeepSeek, Kimi, Zhipu GLM and Qwen API keys also run through the Claude Code command-line tool, so install Claude Code as well as pasting a key; using third-party API keys does not require a Claude subscription. When it is missing, the guide and Quick connect show the install command with a copy button.
+
+On first entry the Get started guide opens: choose a name for the project (a default name is prefilled) and an available model. When no provider is ready yet, the first step is the primary Connect a model button; after you connect one, the guide returns automatically with that provider selected and your entries kept; if it does not return automatically, click Back to the guide in the list. When providers are available, a secondary Connect another model button is still available (a signed-in Claude or local ollama works right away; paste third-party API keys in Quick connect). Then click Create and start. When it finishes, THub opens the project page with the Lead selected and the cursor already in the input box, so you can say what you want done.
+
+THub installs the panel into `~/tmuxhub` and registers the background services; afterwards `hub web` from a terminal reaches the same panel even without opening the app.
+
+### Command-line install (Mac / Linux / WSL2)
+
+Use the command-line install if you prefer to manage the background services yourself, or if you are on Linux or WSL2. The command is the same on all three systems:
 
 ```bash
 /bin/sh -c "$(curl -fsSL https://raw.githubusercontent.com/quarkcreate/thub/main/bootstrap.sh)"
@@ -69,11 +84,7 @@ Common options: `--yes` (do not ask), `--no-iterm` (do not install iTerm2 on a M
 
 If you download the source yourself, put it in `~/tmuxhub-src`, not in `~/tmuxhub` (that is the install directory), then run `sh bootstrap.sh` there.
 
-### Mac
-
-Want the lightweight macOS desktop shell? Download the `.dmg` from [GitHub Releases](https://github.com/quarkcreate/thub/releases/latest), open it and drag **THub** into Applications. It is a ~13 MB Tauri v2 shell that reuses the system WKWebView (not Electron and not a bundled browser), not a standalone server: install the background panel with the one-command installer below and start it (`hub ui`, or the installed background panel service), then open THub. It reads the panel port from `~/tmuxhub/.ui_port` (also checks `~/agenthub/.ui_port`; falls back to 8766 if missing or invalid).
-
-Or install the background panel from the command line:
+On a Mac with the command-line install:
 
 1. Open Terminal. If Homebrew is not installed, the script prints its official install command; run it yourself, then try again.
 2. Run the install command above. Missing components are listed first and installed only after you agree.
@@ -117,12 +128,12 @@ Notes:
 
 ## First use
 
-1. Run `hub web`. It opens the panel with this computer's token. If you open the address directly, you are asked to go through `hub web`.
-2. The first time, the Get started guide opens. Enter a project name and a **working directory** (agents work only in this directory), choose the Lead's provider and model, and create it with one click. A signed-in Claude and local ollama can be selected right away; for other providers, click Go to Quick connect first and paste an API key.
-3. In the project, send the Lead a message saying what you want done.
+1. Open THub (the DMG version sets up the panel automatically on first launch). If you installed from the command line, run `hub web`. It opens the panel with this computer's token. If you open the address directly, you are asked to go through `hub web`.
+2. The first time, the Get started guide opens: give the project a name and choose a model to begin. A default project name and working directory are filled in automatically; when no provider is ready yet, the first step is the primary Connect a model button, and after connecting the guide returns automatically with that provider selected and your entries kept; when providers exist, a secondary Connect another model button remains. A signed-in Claude and local ollama can be selected right away; for other providers, paste an API key (this also needs the Claude Code command-line tool installed, but does not require a Claude subscription). If it does not return automatically, click Back to the guide in the list.
+3. After the project is created, THub opens the project page with the Lead selected and the cursor in the bottom input box. Just say what you want done (the placeholder gives an example, such as building a budgeting web app).
 4. When an agent needs your permission for something, the panel shows that it is waiting for you. **Read the command before you allow it.**
 
-To create more projects later, click + New project on the home page and fill in the form; team templates and creating the directory automatically are under More options. To add providers, open More at the top right → Quick connect.
+To create more projects later, click + New project on the home page and fill in the form; team templates and creating the directory automatically are under More options. To add providers, open More at the top right → Quick connect. If you pick a provider that is not connected yet in New agent, click Go to Quick connect there.
 
 ## Language
 
@@ -220,7 +231,7 @@ Some internal names, such as the keychain service `agenthub` and the provider di
 
 ## Troubleshooting
 
-- **The panel does not open**: run `hub doctor`. The port is recorded in `~/tmuxhub/.ui_port`; the panel installer/`hub ui` default is 8765, while the desktop shell reads the same `.ui_port` (checks `~/agenthub/.ui_port` too) and falls back to 8766 only when the file is missing or invalid.
+- **The panel does not open**: in the DMG app, click Retry in the window first; it initializes again. If that still fails, run `hub doctor`. The port is recorded in `~/tmuxhub/.ui_port`; the panel installer/`hub ui` default is 8765, while the desktop shell reads the same `.ui_port` (checks `~/agenthub/.ui_port` too) and falls back to 8766 only when the file is missing or invalid.
 - **Messages stay queued**: check first whether the recipient has been started. If the top of the panel says that messages are not being delivered, click that notice to recover. If the recipient is busy, the message waits until it is idle.
 - **A new directory asks whether you trust it**: this is a Claude Code safety prompt. Choose to trust the folder in the panel.
 - **An external drive cannot be read on a Mac**: go to System Settings → Privacy & Security → Full Disk Access and allow your terminal and python, or use a directory on the internal drive.
@@ -268,6 +279,23 @@ sh run_tests.sh
 ```
 
 The tests use a fake keyring, fake network requests and fake command-line tools, and need no network connection. Browser tests need Chrome and node, and are skipped without them.
+
+## Backup and restore drill
+
+Important configuration and history live in `~/tmuxhub/` (including `projects.json`, `config.json`, `projects/<project>/tasks.json` and `state/task_snapshots/`, not counting API keys in the keychain). Back up locally before upgrades:
+
+```bash
+tar -czf ~/tmuxhub-backup-$(date +%Y%m%d).tar.gz \
+  -C ~ tmuxhub/config.json tmuxhub/projects.json tmuxhub/projects
+```
+
+Restore drill (unpack to a temporary directory to check first; do not overwrite a running install):
+
+```bash
+mkdir -p /tmp/thub-restore-check
+tar -xzf ~/tmuxhub-backup-YYYYMMDD.tar.gz -C /tmp/thub-restore-check
+python3 -c 'import json,pathlib; print(len(json.loads(pathlib.Path("/tmp/thub-restore-check/tmuxhub/projects.json").read_text())))'
+```
 
 ## License
 

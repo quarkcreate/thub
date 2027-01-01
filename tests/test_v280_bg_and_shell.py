@@ -266,20 +266,19 @@ class WatchdogBgShellTest(unittest.TestCase):
         util.safe_rmtree(self.tmp)
 
     def test_idle_workers_exclude_bg_and_shell(self):
+        # #419：空闲无活不再发任何消息（只在面板显示状态）
         self.h._watchdog_tick(now=time.time())
         texts = "\n".join(m for to, m in self.sent if to == "boss")
-        self.assertIn("空闲无活", texts)
-        self.assertIn("worker", texts)
-        self.assertNotIn("sh", texts)
-        self.assertNotIn("bgw", texts)
+        self.assertNotIn("空闲无活", texts)
+        self.assertNotIn("worker", texts)
 
     def test_idle_status_with_screen_bg_count_is_excluded(self):
-        # detect_status 被替换/异常时，看门狗仍按屏幕底部后台状态行排除
+        # detect_status 被替换/异常时也不再发空闲提醒
         self.roles["bgw"] = "idle"
         self.h._watchdog_tick(now=time.time())
         texts = "\n".join(m for to, m in self.sent if to == "boss")
-        self.assertIn("worker", texts)
-        self.assertNotIn("bgw", texts)
+        self.assertNotIn("空闲无活", texts)
+        self.assertNotIn("worker", texts)
 
     def test_boss_with_bg_tasks_or_shell_kind_is_not_treated_as_idle(self):
         self.roles["boss"] = "idle"

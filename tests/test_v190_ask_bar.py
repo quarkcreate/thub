@@ -1,6 +1,7 @@
 """v1.9.0 终端确认框快捷操作条 #termAskBar：结构、显示条件、按键函数、后端 ask_sig 核验与 inline JS 语法。"""
 import json
 import os
+import re
 import subprocess
 import unittest
 from pathlib import Path
@@ -60,7 +61,7 @@ class TestV190AskBar(unittest.TestCase):
         self.assertIn('bar.style.display = "flex";', sync)
         # ptyReady 只在服务端 ready 消息后置 true；WS onopen 不算就绪
         self.assertIn("let ptyReady = false;", self.html)
-        self.assertEqual(self.html.count("ptyReady = true;"), 1)
+        self.assertEqual(len(re.findall(r"\bptyReady = true;", self.html)), 1)
         ready = self.html[self.html.index('if (m.type === "ready")'):self.html.index('} else if (m.type === "conflict")')]
         self.assertIn("ptyReady = true;", ready)
         ws = self.html[self.html.index("function ptyOpenWs("):self.html.index("async function ptyStart(")]

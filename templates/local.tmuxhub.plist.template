@@ -15,8 +15,8 @@
     <key>TMUXHUB_ROOT</key><string>__HUB_HOME__</string>
     <key>AGENTHUB_ROOT</key><string>__HUB_HOME__</string>
     <key>HUB_NO_AUTOUP</key><string>__NO_AUTOUP__</string>
-    <key>PATH</key><string>__LOCAL_BIN__:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
-    <key>LANG</key><string>zh_CN.UTF-8</string>
+    <key>PATH</key><string>__LOCAL_BIN__:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:__HUB_HOME__/bin</string>
+    <key>LANG</key><string>__SVC_LANG__</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>StandardOutPath</key><string>__HUB_HOME__/log/launchd.log</string>

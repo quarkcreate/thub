@@ -128,27 +128,70 @@ async function main() {
     const y2 = await evalJs(`[...document.querySelectorAll("#${id} .msg")].find(x => x.textContent === ${JSON.stringify(first)}).getBoundingClientRect().top`);
     check(Math.abs(y1 - y2) <= 2, label + "：来过新消息再加载更早，正在看的位置也不跳", JSON.stringify({y1, y2}));
     check(true, label + "：读到开头后按钮消失，全部 203 条");
-    await evalJs(back + "; true");
+    await evalJs(back);
     await waitJs(`document.querySelectorAll("#${id} .msg").length === 40`, label + "回到底部");
     await sleep(300);
     const d = await st(id);
     check(d.bottom < 2 && d.last.includes("第202条。"), label + "：回到底部后还原为最近 40 条并看到最新", JSON.stringify(d));
+  };
+  // 现行界面默认终端视图、已隐藏旧 chat 入口；这里直接驱动仍保留的对话渲染/加载更早函数验收其行为
+  const convShow = async (id, hq, limit) => {
+    const r = await evalJs(`(async () => {
+      const e = document.getElementById("${id}");
+      const hq = ${hq};
+      const name = hq ? hqBossName() : sel;
+      const list = hq ? (HQ_STATE && HQ_STATE.agents) : S.agents;
+      const a = (list || []).find(x => x.name === name);
+      const c = await renderConversation(name, a && a.cwd, ${limit || "convLimits[convKey(name)] || CONV_PAGE"});
+      if (!c.ok) return "ERR:" + (c.reason || "");
+      const tw = document.getElementById(hq ? "hqTermWrap" : "termWrap"); if (tw) tw.style.display = "none";
+      const raw = document.getElementById(hq ? "hqScreen" : "screen"); if (raw) raw.style.display = "none";
+      e.style.display = "block"; e.innerHTML = c.html; e.scrollTop = e.scrollHeight;
+      return "OK:" + document.querySelectorAll("#${id} .msg").length;
+    })()`);
+    if (!String(r).startsWith("OK:")) throw new Error("对话渲染失败：" + r);
   };
   try {
     await cmd("Page.enable");
     await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
     await cmd("Page.addScriptToEvaluateOnNewDocument", {source: "window.__browserErrors=[];addEventListener('error',e=>window.__browserErrors.push(String(e.message)));addEventListener('unhandledrejection',e=>window.__browserErrors.push(String(e.reason)));"});
     await cmd("Page.navigate", {url: `http://127.0.0.1:${server.address().port}/#token=testtoken`});
-    await flow("hqConv", "大总管", "toBottomHq()");
+    await waitJs(`typeof renderConversation === "function" && typeof HQ_STATE !== "undefined" && HQ_STATE && Array.isArray(HQ_STATE.agents) && HQ_STATE.agents.length > 0`, "首页状态就绪");
+    await evalJs(`window.drawHqScreen = async () => {}; window.drawScreen = async () => {}; window.__convReset = async (id, hq) => {
+      const name = hq ? hqBossName() : sel;
+      resetConvLimit(name);
+      const e = document.getElementById(id);
+      const list = hq ? (HQ_STATE && HQ_STATE.agents) : S.agents;
+      const a = (list || []).find(x => x.name === name);
+      const c = await renderConversation(name, a && a.cwd, CONV_PAGE);
+      if (!c.ok) return false;
+      e.style.display = "block"; e.innerHTML = c.html; e.scrollTop = e.scrollHeight;
+      return true;
+    }; true`);
+    total = 200;
+    await evalJs(`resetConvLimit(hqBossName()); true`);
+    await convShow("hqConv", true, 40);
+    await flow("hqConv", "大总管", `window.__convReset("hqConv", true)`);
     await evalJs(`location.hash = "#/p/p1"; true`);
-    await waitJs(`document.querySelector("#tabs .tab")`, "进入项目");
+    await waitJs(`document.querySelector("#tabs .tab") && typeof S !== "undefined" && S && Array.isArray(S.agents) && S.agents.some(x => x.name === "a")`, "进入项目");
     await evalJs(`pick("a"); true`);
-    await flow("screen", "会话页", "toBottom()");
+    await waitJs(`sel === "a"`, "选中会话 a");
+    total = 200;
+    await evalJs(`resetConvLimit("a"); true`);
+    await convShow("screen", false, 40);
+    await flow("screen", "会话页", `window.__convReset("screen", false)`);
     await evalJs(`document.getElementById("screen").scrollTop = 0; document.querySelector("#screen .convmore button").click(); true`);
     await waitJs(`document.querySelectorAll("#screen .msg").length === 140`, "再次加载");
+    // 切会话再切回：各自重新从最近 40 条开始（直接驱动渲染函数，因为旧 chat 视图已隐藏）
     await evalJs(`pick("b"); true`);
+    await waitJs(`sel === "b"`, "切到 b");
+    await evalJs(`resetConvLimit("b"); true`);
+    await convShow("screen", false, 40);
     await waitJs(`sel === "b" && document.querySelectorAll("#screen .msg").length === 40`, "切会话");
     await evalJs(`pick("a"); true`);
+    await waitJs(`sel === "a"`, "切回 a");
+    await evalJs(`resetConvLimit("a"); true`);
+    await convShow("screen", false, 40);
     await waitJs(`sel === "a" && document.querySelectorAll("#screen .msg").length === 40`, "切回还原 40 条");
     check(true, "切换会话后还原为最近 40 条");
     const errors = await evalJs(`window.__browserErrors`);

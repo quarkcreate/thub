@@ -130,7 +130,8 @@ class NameDialogSourceTest(unittest.TestCase):
         self.assertIn('id="aKeyErr"', html)
         self.assertIn('id="aLaunchErr"', html)
         self.assertIn('id="aCreateBtn"', html)
-        self.assertIn(".field-err { color: var(--quota);", html)
+        self.assertIn(".field-err { color: var(--state-danger);", html)
+        self.assertIn("--state-danger: var(--quota);", html)
         self.assertIn("function suggestAgentName(raw, agents)", html)
         self.assertIn("agentNeedsLabel(raw)", html)
         # 后端 add label 写入在 add 成功之后、up 之前

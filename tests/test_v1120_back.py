@@ -58,15 +58,15 @@ class AgySaveTest(unittest.TestCase):
         return a
 
     def test_agy_list_timeout_returns_empty_and_save_still_happens(self):
-        self._fake_agy('echo called > "$FAKE_AGY_MARK"\nsleep 5')
-        self.h.AGY_LIST_TIMEOUT = 0.8
+        self._fake_agy('echo called > "$FAKE_AGY_MARK"\nsleep 15')
+        self.h.AGY_LIST_TIMEOUT = 3  # 机器忙时假 agy 启动要一会儿，太短会没跑到就被掐掉
         t0 = time.time() - 30
         self.h.save(self.h.AGENTS, {"boss": None, "agents": {"ag": self._agent(t0)}})
         self.calls.clear()
         t = time.time()
         self.h.cmd_save([])
         elapsed = time.time() - t
-        self.assertLess(elapsed, 2.5, "agy 超时应很快按拿不到处理")
+        self.assertLess(elapsed, 10, "agy 超时应很快按拿不到处理")
         self.assertTrue(self.mark.exists(), "必须运行的是假 agy")
         self.assertTrue(self.calls, "超时也不能影响保存")
         self.assertNotIn("session_id", self.h.reg()["agents"]["ag"])

@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 import util
+from test_v240_ui_budget import MAX_HTML_LINES, MAX_STYLE_BYTES
 
 ROOT = util.ROOT
 HTML = (ROOT / "ui.html").read_text(encoding="utf-8")
@@ -33,7 +34,8 @@ class SidebarHeaderTest(unittest.TestCase):
         route = _between("function route()", "function pcMarkPendingRequestFailed")
         self.assertNotIn("<a href=\"#/\">", route)
         self.assertNotIn("tr(\"全部项目\")", route)
-        self.assertIn('$("crumb").textContent = CUR_PROJECT;', route)
+        self.assertIn("syncCrumb();", route)
+        self.assertIn("projectDisplayName(CUR_PROJECT)", HTML)
         # 自动提醒提示仍保留原 DOM ID，移到首页/大总管页展示
         home = _between('<section id="home">', "</section>")
         self.assertIn('id="wdWarn"', home)
@@ -183,8 +185,8 @@ console.log(JSON.stringify(out));
                     "dTask", "cmdPalette", "wbInspector"):
             self.assertIn(f'id="{id_}"', HTML, id_)
         self.assertEqual(CSS.count("{"), CSS.count("}"))
-        self.assertLessEqual(len(CSS.encode("utf-8")), 88 * 1024, "内联样式超预算")
-        self.assertLessEqual(HTML.count("\n") + 1, 12500, "ui.html 行数超预算")
+        self.assertLessEqual(len(CSS.encode("utf-8")), MAX_STYLE_BYTES, "内联样式超预算")
+        self.assertLessEqual(HTML.count("\n") + 1, MAX_HTML_LINES, "ui.html 行数超预算")
 
 
 if __name__ == "__main__":

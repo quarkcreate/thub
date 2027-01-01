@@ -183,11 +183,11 @@ def defaults(data_root=None):
 
 
 def _missing_lang(raw):
-    """设置里没有语言这一项时：1.4.0 以前装的都是中文，升级后保持中文，要换在设置里改。
-    设置文件写坏了就不猜，跟随系统。"""
-    if raw is None and CONFIG.exists():
+    """设置里没有语言这一项时：只有旧 config.json（缺 lang 字段）说明是 1.4.0 以前的老安装，保持中文；
+    没有 config.json 的全新安装（即使已有 projects.json）跟随系统语言，不能写死中文。"""
+    if raw is None:
         return ""
-    return "zh" if isinstance(raw, dict) or (ROOT / "projects.json").exists() else ""
+    return "zh" if isinstance(raw, dict) and "lang" not in raw else ""
 
 
 def load():

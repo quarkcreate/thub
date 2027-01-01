@@ -29,19 +29,42 @@
 6. **只在你电脑上**：不用注册 tmuxhub 账号，不经过我们的服务器，直接连你自己选的模型厂商；API Key 存在系统钥匙串或密钥库里。
 7. **开源免费**，MIT 许可。
 
+## 更新内容
+
+v1.5–v1.7 及之后版本的新功能（包括内嵌终端、快捷键、额度显示和桌面版）见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## 开始之前
 
 你需要至少一个能用的模型来源：Claude Code（官方登录）、ollama，DeepSeek、Kimi、智谱 GLM、通义 Qwen 的 API Key，或者 agy、Codex 这两个命令行工具。最简单的是先装好并登录 [Claude Code](https://docs.claude.com/en/docs/claude-code/overview)，或者在本机跑起 [ollama](https://ollama.com)。
 
 | 系统 | 需要什么 |
 |---|---|
-| Mac（macOS 13 以上） | [Homebrew](https://brew.sh)；`tmux`、`python3`、`git`（安装脚本会帮你装）；iTerm2 可选 |
+| Mac（DMG，macOS 13 以上） | Python 和 tmux 随 App 自带；不需要 Homebrew 或开发工具；要用的模型工具（如 Claude Code）需要另外安装 |
+| Mac（命令行安装） | [Homebrew](https://brew.sh)；`tmux`、`python3`、`git`（安装脚本会帮你装）；iTerm2 可选 |
 | Linux | `tmux` 3.0 以上、`python3` 3.10 以上、`git`、`curl`；想把 API Key 存起来还需要系统密钥库和 `secret-tool` |
 | Windows | Windows 11，或 2021 年以后更新过的 Windows 10。只支持 WSL2（Windows 里的 Linux），不支持直接在 Windows 上运行 |
 
 ## 安装
 
-三种系统用的是同一条命令：
+### Mac（推荐：下载 DMG）
+
+从 [GitHub Releases](https://github.com/quarkcreate/thub/releases/latest) 下载 macOS `.dmg`（需要 macOS 13 或更高版本）。
+
+1. 打开下载好的 `.dmg`，把 **THub** 拖进“应用程序”。
+2. 在“应用程序”里双击打开 THub。窗口会立刻出现并显示“正在准备 THub”，第一次会在后台自动把面板准备好，完成后直接进入界面。
+3. 如果系统提示“无法打开 THub，因为无法验证开发者”，点“完成”，再打开 **系统设置 → 隐私与安全性**，在“安全性”区域找到 THub 一行，点 **仍要打开**，按提示确认。之后就能正常双击打开。
+4. 不需要 Homebrew 或开发工具：Python 和 tmux 已随 App 自带，第一次启动会复制到 `~/tmuxhub/bin/` 并使用。
+5. 如果初始化失败，窗口会显示安装日志末尾和「重试连接」按钮；点一下会重新初始化，不需要在终端运行命令。
+
+开始之前还要准备至少一个模型来源：Claude Code（官方登录）、本机 ollama，DeepSeek、Kimi、智谱 GLM、通义 Qwen 的 API Key，或者 agy、Codex 这两个命令行工具。要用的模型工具（例如 Claude Code）需要另外安装并登录，THub 不会替你安装。DeepSeek、Kimi、智谱 GLM、通义 Qwen 的 API Key 也要通过 Claude Code 命令行工具运行，所以除了填 Key 还要安装 Claude Code；使用第三方 API Key 不需要购买 Claude 订阅。没装时向导和快速接入会给出安装命令和复制按钮。
+
+第一次进入面板会弹出向导：起个项目名（默认“我的项目”），选一个可用模型。没有可用模型时，第一步主按钮是「接入模型」，接好后会自动回到向导并选中刚接好的那家，已填内容保留；如果接好后没有自动回到向导，点列表里的「回到向导继续」。已经有可用模型时，也可以点次要按钮「接入其他模型」添加（已登录的 Claude、本机 ollama 可以直接选；第三方的 Key 在快速接入里填写）。然后点「创建并启动」，建好后会自动进入项目页并选中总管，光标就在输入框里，直接说你要做什么即可。
+
+THub 会把后台面板装到 `~/tmuxhub` 并注册后台服务；之后即使不打开 App，也可以用命令行 `hub web` 打开同一份面板。
+
+### 命令行安装（Mac / Linux / WSL2）
+
+想自己管理后台服务，或者用 Linux / WSL2，可以用命令行安装。三种系统用的是同一条命令：
 
 ```bash
 /bin/sh -c "$(curl -fsSL https://raw.githubusercontent.com/quarkcreate/thub/main/bootstrap.sh)"
@@ -61,11 +84,7 @@ sh bootstrap.sh
 
 想自己下载源码再装，请放在 `~/tmuxhub-src`，不要放在 `~/tmuxhub`（那是安装目录），然后进去运行 `sh bootstrap.sh`。
 
-### Mac
-
-想用轻量桌面外壳？从 [GitHub Releases](https://github.com/quarkcreate/thub/releases/latest) 下载 macOS `.dmg`，打开后把 **THub** 拖进“应用程序”即可。它只是约 13 MB 的 Tauri v2 外壳，复用系统自带 WKWebView（不是 Electron，也不自带浏览器），本身不跑服务：需先用下方一条命令安装后台面板并启动（`hub ui`，或安装脚本注册的后台面板服务），再打开 THub。桌面壳会自动读取 `~/tmuxhub/.ui_port` 的面板端口（兼容 `~/agenthub/.ui_port`；文件缺失或损坏时回退 8766）。
-
-或者用命令行安装后台面板：
+在 Mac 上用命令行安装时：
 
 1. 打开“终端”。如果没装 Homebrew，脚本会打印官方安装命令，请你自己运行后再来一次。
 2. 运行上面的安装命令。缺少的组件会先列出来，问过你再装。
@@ -109,9 +128,9 @@ API Key 存系统密钥库（`secret-tool`）。没有图形桌面的机器通�
 
 ## 第一次使用
 
-1. 运行 `hub web`。它带着本机口令打开面板；直接访问网址会被要求从 `hub web` 进。
-2. 第一次会弹出“开始使用（首次向导）”：填项目名和**工作目录**（助手只在这个目录里干活），选总管用的厂商和模型，点一下就建好。已登录的 Claude、本机 ollama 可以直接选；用其他厂商要先点「去快速接入」粘贴 API Key。
-3. 在项目里给总管发消息，说你要做什么。
+1. 打开 THub（DMG 版会在首次启动时自动准备好面板）；用命令行安装的，运行 `hub web`。它带着本机口令打开面板；直接访问网址会被要求从 `hub web` 进。
+2. 第一次会弹出“开始使用（首次向导）”：起个名字、选个模型，就能开始。默认项目名是“我的项目”，工作目录会自动生成；没有可用模型时，向导第一步主按钮是「接入模型」，接好后会自动回到向导并选中刚接好的那家，已填内容保留；已有可用厂商时，旁边仍有次要按钮「接入其他模型」。已登录的 Claude、本机 ollama 可以直接选；用第三方厂商要粘贴 API Key（也需要先装 Claude Code 命令行工具，但不需要购买 Claude 订阅）。如果接好后没有自动回到向导，点列表里的「回到向导继续」。
+3. 创建成功后会自动进入项目页并选中总管，光标在底部输入框，直接说你要做什么就行（占位文字里有例子，比如“帮我做一个记账网页”）。
 4. 助手需要你同意某个操作时，面板会显示“等你确认”。**看清命令再点允许。**
 
 以后再建项目：首页点「＋ 新建项目」，填好点「创建项目」；团队模板、自动创建目录这些在「更多选项」里。要接入更多厂商：右上角「更多」→「快速接入」。
@@ -212,7 +231,7 @@ hub migrate-home              # 真正搬
 
 ## 排错
 
-- **打不开面板**：运行 `hub doctor`；端口记在 `~/tmuxhub/.ui_port`，面板安装脚本/`hub ui` 默认 8765；桌面壳读取同一份 `.ui_port`（也兼容 `~/agenthub/.ui_port`），只有文件缺失或损坏时才回退 8766。
+- **打不开面板**：DMG 版先点窗口里的「重试连接」，它会重新初始化；还是不行再运行 `hub doctor`。端口记在 `~/tmuxhub/.ui_port`，面板安装脚本/`hub ui` 默认 8765；桌面壳读取同一份 `.ui_port`（也兼容 `~/agenthub/.ui_port`），只有文件缺失或损坏时才回退 8766。
 - **消息一直“已排队”**：先看对方是不是没启动。面板顶部如果出现「消息送不出去，点这里恢复」，点一下。对方在忙时，消息会等它空闲再送。
 - **新目录弹“是否信任”**：这是 Claude Code 的安全提示，在面板上点「信任此文件夹」。
 - **Mac 外接盘读不了**：系统设置 → 隐私与安全 → 完全磁盘访问，给终端和 python 授权，或把目录换到本机。

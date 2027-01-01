@@ -4,8 +4,12 @@ import io
 import json
 import os
 import subprocess
+import threading
 import time
 import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import util
@@ -477,14 +481,17 @@ class PendingCenterTest(unittest.TestCase):
         self.assertTrue(all(len(en["text"]) <= 201 for en in report["entries"]))
         self.assertNotIn(secret, report["entries"][0]["text"])
 
-    def test_pending_request_failure_keeps_old_list_stale_disabled_and_sequence_safe(self):
+    def test_pending_request_failure_keeps_old_list_stale_disabled_and_single_flight(self):
         js = r"""
 const html = require("fs").readFileSync(process.argv[1], "utf8");
 const src = html.slice(html.indexOf("function pcMarkPendingRequestFailed("), html.indexOf("function pendingAskStale("));
+const helpers = html.slice(html.indexOf("var POLL_TIMEOUT_MS = 30000"), html.indexOf("function renderProjectFilters"));
 let PENDING_CENTER = {pending: [{id: "a", category: "ask", stale: false}], counts: {total: 1}, reports: [], sources: {}, stale: false};
-let pendingRequestSeq = 0, pendingRequestError = "", pcOpen = true;
+let pendingRequestError = "", pcOpen = true, CUR_PROJECT = "p1";
 const window = {_pendingItems: [{id: "a", category: "ask"}]};
 let rendered = [], badges = 0, centers = 0;
+function tr(s, ...a) { let i = 0; return String(s).replace(/\{\}/g, () => a[i++]); }
+function esc(s) { return String(s); }
 function updatePendingBadges() { badges++; }
 function renderPending(items) { rendered.push(items); window._pendingItems = items; }
 function renderPendingCenter() { centers++; }
@@ -496,41 +503,47 @@ function applyPendingCenter(data, items, menus) {
   window._applied = {items, menus};
 }
 function verifyPendingAskCaches() {}
-const resolvers = [];
-function fetchJSON() { return new Promise(res => resolvers.push(res)); }
-eval(src);
+const resolvers = [], fetches = [];
+function fetchJSON(url) { fetches.push(url); return new Promise(res => resolvers.push(res)); }
+eval(helpers + "\n" + src);
 (async () => {
-  const p1 = loadPending();                    // seq 1
-  const p2 = loadPending();                    // seq 2
+  const p1 = loadPending();
+  const p2 = loadPending();                    // 上一次没回来：不再发，记一次补发
+  await new Promise(r => setTimeout(r, 0));
+  const afterQueue = {fetches: fetches.length, wait: fetches.length};
+  resolvers[0]({ok: true, status: 200, data: {items: [{id: "a", category: "ask"}],
+    pending: [{id: "a", category: "ask"}], sources: {}, stale: false}});
+  await p1; await new Promise(r => setTimeout(r, 0));
+  const afterFirst = {fetches: fetches.length, ids: PENDING_CENTER.pending.map(x => x.id),
+    stale: PENDING_CENTER.stale};
   resolvers[1]({ok: true, status: 200, data: {items: [{id: "b", category: "ask"}],
     pending: [{id: "b", category: "ask"}], sources: {}, stale: false}});
   await p2;
-  const afterNew = {ids: PENDING_CENTER.pending.map(x => x.id), stale: PENDING_CENTER.stale};
-  resolvers[0]({ok: false, status: 500, data: null});  // 旧请求晚失败：必须丢弃
-  await p1;
-  const afterOld = {ids: PENDING_CENTER.pending.map(x => x.id), stale: PENDING_CENTER.stale, error: pendingRequestError};
-  const p3 = loadPending();                    // 最新请求失败：保留旧列表但标 stale
+  const afterSecond = {fetches: fetches.length, ids: PENDING_CENTER.pending.map(x => x.id),
+    stale: PENDING_CENTER.stale, error: pendingRequestError};
+  const p3 = loadPending(); await new Promise(r => setTimeout(r, 0));
   resolvers[2]({ok: false, status: 500, data: null});
   await p3;
   const failed = {items: PENDING_CENTER.pending.map(x => ({id: x.id, stale: x.stale, disabled: x.actions_disabled})),
     stale: PENDING_CENTER.stale, source: PENDING_CENTER.sources.request,
     homeStale: window._pendingItems.every(x => x.stale && x.actions_disabled),
     rendered: rendered.length, badges, centers};
-  const p4 = loadPending();                    // 下次成功恢复
+  const p4 = loadPending(); await new Promise(r => setTimeout(r, 0));
   resolvers[3]({ok: true, status: 200, data: {items: [{id: "c", category: "ask"}],
     pending: [{id: "c", category: "ask"}], sources: {}, stale: false}});
   await p4;
   const recovered = {ids: PENDING_CENTER.pending.map(x => x.id), stale: PENDING_CENTER.stale,
     items: PENDING_CENTER.pending.map(x => ({id: x.id, stale: !!x.stale, disabled: !!x.actions_disabled})),
     error: pendingRequestError, homeStale: window._pendingItems.some(x => x.stale)};
-  console.log(JSON.stringify({afterNew, afterOld, failed, recovered}));
+  console.log(JSON.stringify({afterQueue, afterFirst, afterSecond, failed, recovered}));
 })();
 """
         r = subprocess.run(["node", "-e", js, str(ROOT / "ui.html")], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr or r.stdout)
         o = json.loads(r.stdout.strip().splitlines()[-1])
-        self.assertEqual(o["afterNew"], {"ids": ["b"], "stale": False})
-        self.assertEqual(o["afterOld"], {"ids": ["b"], "stale": False, "error": ""})
+        self.assertEqual(o["afterQueue"], {"fetches": 1, "wait": 1})
+        self.assertEqual(o["afterFirst"], {"fetches": 2, "ids": ["a"], "stale": False})
+        self.assertEqual(o["afterSecond"], {"fetches": 2, "ids": ["b"], "stale": False, "error": ""})
         self.assertEqual(o["failed"]["stale"], True)
         self.assertTrue(all(x["stale"] and x["disabled"] for x in o["failed"]["items"]))
         self.assertTrue(o["failed"]["homeStale"])
@@ -598,6 +611,288 @@ console.log(JSON.stringify(out));
         self.assertIn('oncompositionstart="pcReviewComposition(true,this)"', detail)
         self.assertIn('data-round="${esc(String(rnd))}"', HTML[HTML.index("function renderReviewBox("):HTML.index("async function cardReview(")])
 
+    def _failed_rows(self, project=None):
+        rows = [it for it in self.compute()["items"] if it.get("category") == "failed"]
+        if project is not None:
+            rows = [it for it in rows if it.get("project") == project]
+        return rows
+
+    def _batch_close(self, items, project="p1"):
+        with self.ui.use_project(project):
+            return self.ui.action({"act": "pending_failure_close_batch", "project": project, "items": items})
+
+    def test_failure_close_batch_delivery_only_snapshot_skips_and_inbox_untouched(self):
+        p = "p1"
+        self.add_agents(p)
+        self.add_tasks(p, [])
+        self.failed_inbox(p, mid="m1")
+        self.failed_inbox(p, mid="m2")
+        self.failed_inbox(p, mid="m3")
+        self.write_json(self.pdir(p) / "state" / "backup.json",
+                        {"since": self.now - 300, "ts": self.now - 20, "count": 2,
+                         "reason": "备份盘未连接", "kind": "unavailable"})
+        self.write_json(self.pdir(p) / "state" / "auto-start-worker.json",
+                        {"last_attempt": self.now - 50, "failed": True, "running_seen": False})
+        rows = self._failed_rows(p)
+        delivery = {it["message_id"]: it["id"] for it in rows if it["failure_kind"] == "delivery"}
+        start = next(it["id"] for it in rows if it["failure_kind"] == "start")
+        backup = next(it["id"] for it in rows if it["failure_kind"] == "backup")
+        self.assertEqual(sorted(delivery), ["m1", "m2", "m3"])
+        inbox = self.pdir(p) / "inbox" / "worker.jsonl"
+        before_bytes = inbox.read_bytes()
+        # 点击那一刻页面上列出的只有 m1、m2；确认期间新来的 m3 不在这一份里
+        listed = [{"project": p, "id": delivery["m1"]}, {"project": p, "id": delivery["m2"]}]
+        # 混入启动/备份/不存在/格式合法但已不是失败的消息编号，都必须跳过
+        # 先把 m3 改成 delivered 以外，另建一条先失败后已送达的 m4
+        self.failed_inbox(p, mid="m4")
+        self.failed_inbox(p, mid="m5")
+        rows2 = self._failed_rows(p)
+        dmap = {it["message_id"]: it["id"] for it in rows2 if it["failure_kind"] == "delivery"}
+        lines = [json.loads(x) for x in inbox.read_text(encoding="utf-8").splitlines() if x.strip()]
+        for e in lines:
+            if e.get("id") == "m4":
+                e["status"] = "delivered"
+        inbox.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in lines), encoding="utf-8")
+        before_bytes = inbox.read_bytes()
+        # 快照固定为点击时的两条；确认期间到达的 m3/m5 不在请求里
+        items = listed + [{"project": p, "id": start}, {"project": p, "id": backup},
+                          {"project": p, "id": "missing-id"}, {"project": p, "id": dmap["m4"]}]
+        msg = self._batch_close(items)
+        self.assertIn("已结案 2 条", str(msg), msg)
+        self.assertIn("跳过 4 条", str(msg), msg)
+        # 收件箱逐字节没变
+        self.assertEqual(inbox.read_bytes(), before_bytes)
+        # 已结案的 m1/m2 消失；m3/m5、启动、备份仍在
+        left = self._failed_rows(p)
+        left_delivery_msgs = sorted(it.get("message_id") for it in left if it["failure_kind"] == "delivery")
+        self.assertEqual(left_delivery_msgs, ["m3", "m5"])
+        kinds = sorted(it["failure_kind"] for it in left)
+        self.assertEqual(kinds, ["backup", "delivery", "delivery", "start"])
+        ledger = json.loads((self.root / "state" / "pending_center.json").read_text(encoding="utf-8"))
+        closed = ledger.get("closed_failures") or []
+        self.assertEqual(sorted(x["id"] for x in closed), sorted([delivery["m1"], delivery["m2"]]))
+        self.assertTrue(all(x.get("failure_kind") == "delivery" and x.get("resolution") == "closed" for x in closed))
+        # 重复点击同一批：全部跳过，不重复登记，不碰收件箱
+        msg2 = self._batch_close(items)
+        self.assertIn("已结案 0 条", str(msg2), msg2)
+        self.assertIn("跳过 6 条", str(msg2), msg2)
+        ledger2 = json.loads((self.root / "state" / "pending_center.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(ledger2.get("closed_failures") or []), 2)
+        self.assertEqual(inbox.read_bytes(), before_bytes)
+        # 历史保留，待处理里只显示剩余失败
+        self.assertTrue(any(x.get("id") == delivery["m1"] and x.get("resolution") == "closed"
+                            for x in self.compute(now=self.now + 10)["history"]))
+
+    def test_failure_close_batch_rejects_bad_format_and_writes_nothing(self):
+        p = "p1"
+        self.add_agents(p)
+        self.add_tasks(p, [])
+        self.failed_inbox(p, mid="m1")
+        ledger_path = self.root / "state" / "pending_center.json"
+        ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        seed = {"closed_failures": [{"project": p, "id": "seed", "failure_kind": "delivery",
+                                     "dedupe_key": "failed|p1|delivery|seed", "resolution": "closed"}], "other": 1}
+        ledger_path.write_text(json.dumps(seed, ensure_ascii=False), encoding="utf-8")
+        before = ledger_path.read_bytes()
+        bad_payloads = [
+            {"act": "pending_failure_close_batch"},
+            {"act": "pending_failure_close_batch", "items": "not-a-list"},
+            {"act": "pending_failure_close_batch", "items": [{"project": p}]},
+            {"act": "pending_failure_close_batch", "items": [{"project": p, "id": ""}]},
+            {"act": "pending_failure_close_batch", "items": [{"project": p, "id": "bad id"}]},
+            {"act": "pending_failure_close_batch", "items": [{"project": "../x", "id": "abc"}]},
+            {"act": "pending_failure_close_batch", "items": ["x"]},
+            {"act": "pending_failure_close_batch", "items": [{"project": p, "id": "abc"}] * 501},
+        ]
+        for payload in bad_payloads:
+            with self.subTest(payload=str(payload)[:80]):
+                with self.ui.use_project(p):
+                    msg = self.ui.action(payload)
+                self.assertIn("出错", str(msg), msg)
+                self.assertEqual(ledger_path.read_bytes(), before)
+
+    def test_failure_close_batch_keeps_active_ledger_entries_past_200_and_cleans_gone(self):
+        p = "p1"
+        self.add_agents(p)
+        self.add_tasks(p, [])
+        mids = [f"m{i}" for i in range(205)]
+        for mid in mids:
+            self.failed_inbox(p, mid=mid)
+        rows = self._failed_rows(p)
+        self.assertEqual(len(rows), 205)
+        items = [{"project": p, "id": it["id"]} for it in rows]
+        msg = self._batch_close(items)
+        self.assertIn("已结案 205 条", str(msg), msg)
+        self.assertIn("跳过 0 条", str(msg), msg)
+        self.assertEqual(self.compute(now=self.now + 10)["counts"]["failed"], 0)
+        ledger_path = self.root / "state" / "pending_center.json"
+        ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+        closed = ledger.get("closed_failures") or []
+        self.assertEqual(len(closed), 205, "原消息仍是 failed 的登记必须全部保留，不能被 200 条截断")
+        closed_ids = {x["id"] for x in closed}
+        self.assertTrue(all(it["id"] in closed_ids for it in rows))
+        # 原消息已不存在的旧登记：下次登记时清理；仍 failed 的登记保留
+        inbox = self.pdir(p) / "inbox" / "worker.jsonl"
+        lines = [json.loads(x) for x in inbox.read_text(encoding="utf-8").splitlines() if x.strip()]
+        gone_id = next(it["id"] for it in rows if it["message_id"] == "m0")
+        inbox.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in lines if e.get("id") != "m0"),
+                         encoding="utf-8")
+        # 预先塞入一条原消息早就不存在的登记，验证会被清理
+        stale_id = self.ui._pc_item_id("failed", p, "delivery", "gone-long-ago")
+        ledger["closed_failures"].append({"project": p, "id": stale_id,
+                                          "dedupe_key": f"failed|{p}|delivery|gone-long-ago",
+                                          "category": "failed", "failure_kind": "delivery",
+                                          "resolution": "closed"})
+        ledger_path.write_text(json.dumps(ledger, ensure_ascii=False), encoding="utf-8")
+        self.failed_inbox(p, mid="m-new")
+        new_row = next(it for it in self._failed_rows(p) if it.get("message_id") == "m-new")
+        msg2 = self._batch_close([{"project": p, "id": new_row["id"]}])
+        self.assertIn("已结案 1 条", str(msg2), msg2)
+        ledger2 = json.loads(ledger_path.read_text(encoding="utf-8"))
+        closed2 = ledger2.get("closed_failures") or []
+        closed2_ids = {x["id"] for x in closed2}
+        self.assertNotIn(gone_id, closed2_ids)
+        self.assertNotIn(stale_id, closed2_ids)
+        self.assertIn(new_row["id"], closed2_ids)
+        self.assertTrue(all(it["id"] in closed2_ids for it in rows if it["message_id"] != "m0"))
+        self.assertEqual(len(closed2_ids), 205)
+        # 旧失败不会因为登记被截断而重新出现在待处理
+        self.assertEqual(self.compute(now=self.now + 20)["counts"]["failed"], 0)
+
+    def _close_three_delivery(self, p="p1"):
+        self.add_agents(p)
+        self.add_tasks(p, [])
+        for mid in ("m1", "m2", "m3"):
+            self.failed_inbox(p, mid=mid)
+        rows = self._failed_rows(p)
+        msg = self._batch_close([{"project": p, "id": it["id"]} for it in rows])
+        self.assertIn("已结案 3 条", str(msg), msg)
+        ledger_path = self.root / "state" / "pending_center.json"
+        ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+        ids = {x["id"] for x in ledger.get("closed_failures") or []}
+        self.assertEqual(len(ids), 3)
+        return ledger_path, ledger, ids
+
+    def test_failure_close_trim_keeps_registrations_on_bad_bytes_or_bad_line(self):
+        p = "p1"
+        _, ledger, ids = self._close_three_delivery(p)
+        inbox = self.pdir(p) / "inbox" / "worker.jsonl"
+        good = inbox.read_bytes()
+        try:
+            # 收件箱有坏字节（无法 UTF-8 解码）不能当成消息已不存在
+            inbox.write_bytes(good + b"\xff\xfe\n")
+            kept = self.ui._pc_trim_closed_failures(ledger["closed_failures"])
+            self.assertEqual({x["id"] for x in kept}, ids)
+            # 坏行（无法解析 JSON）同样按读取失败算，登记原样保留
+            inbox.write_bytes(good + b"not-a-json-line\n")
+            kept2 = self.ui._pc_trim_closed_failures(ledger["closed_failures"])
+            self.assertEqual({x["id"] for x in kept2}, ids)
+            # 文件可读且消息仍在：仍 failed 的登记也保留
+            inbox.write_bytes(good)
+            kept3 = self.ui._pc_trim_closed_failures(ledger["closed_failures"])
+            self.assertEqual({x["id"] for x in kept3}, ids)
+        finally:
+            inbox.write_bytes(good)
+
+    def test_failure_close_trim_keeps_registrations_on_permission_error(self):
+        p = "p1"
+        _, ledger, ids = self._close_three_delivery(p)
+        inbox = self.pdir(p) / "inbox" / "worker.jsonl"
+        self.ui._JSONL_CACHE.clear()
+        os.chmod(inbox, 0)
+        try:
+            kept = self.ui._pc_trim_closed_failures(ledger["closed_failures"])
+            self.assertEqual({x["id"] for x in kept}, ids, "文件临时无权限时不能清掉结案登记")
+        finally:
+            os.chmod(inbox, 0o600)
+        # 收件箱目录临时无权限也不能当成消息已不存在
+        self.ui._JSONL_CACHE.clear()
+        os.chmod(inbox.parent, 0)
+        try:
+            kept2 = self.ui._pc_trim_closed_failures(ledger["closed_failures"])
+            self.assertEqual({x["id"] for x in kept2}, ids, "收件箱目录无权限时不能清掉结案登记")
+        finally:
+            os.chmod(inbox.parent, 0o755)
+
+    def test_jsonl_cache_does_not_cache_read_errors_and_recovers(self):
+        p = self.pdir("p1") / "inbox" / "cache-test.jsonl"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"id": "a", "status": "queued"}) + "\n", encoding="utf-8")
+        try:
+            rows, bad, err = self.ui._jsonl_file_cached(p)
+            self.assertEqual((len(rows), bad, err), (1, False, ""))
+            self.assertIn(str(p), self.ui._JSONL_CACHE)
+            # 换成新文件（签名变了）但临时无权限：读取出错，不能写缓存，也要清掉旧条目
+            p.unlink()
+            p.write_text(json.dumps({"id": "b", "status": "queued"}) + "\n" + "\n", encoding="utf-8")
+            os.chmod(p, 0)
+            rows2, bad2, err2 = self.ui._jsonl_file_cached(p)
+            self.assertEqual(rows2, [])
+            self.assertTrue(err2)
+            self.assertNotIn(str(p), self.ui._JSONL_CACHE, "读取错误不能写缓存，旧条目要清掉")
+        finally:
+            os.chmod(p, 0o600)
+        rows3, bad3, err3 = self.ui._jsonl_file_cached(p)
+        self.assertEqual((len(rows3), bad3, err3), (1, False, ""), "权限恢复后同 inode/mtime/size 也要重新读到")
+        self.assertEqual(rows3[0].get("id"), "b")
+        # 坏行仍是解析结果（可缓存），与读取错误分开
+        p.write_text('{"id":"b","status":"queued"}\nnot-a-json\n', encoding="utf-8")
+        rows4, bad4, err4 = self.ui._jsonl_file_cached(p)
+        self.assertEqual((len(rows4), bad4, err4), (1, True, ""))
+
+    def test_failure_close_trim_keeps_registrations_when_project_archived(self):
+        p = "p1"
+        _, ledger, ids = self._close_three_delivery(p)
+        reg = self.h.projects.load()
+        reg["projects"][p]["status"] = "archived"
+        self.h.projects.save(reg)
+        try:
+            self.assertNotIn(p, [r["name"] for r in self.ui._pc_project_refs()])
+            kept = self.ui._pc_trim_closed_failures(ledger["closed_failures"])
+            self.assertEqual({x["id"] for x in kept}, ids, "项目已归档（不在活动列表）时登记原样保留")
+        finally:
+            reg = self.h.projects.load()
+            reg["projects"][p]["status"] = "active"
+            self.h.projects.save(reg)
+
+    def test_failure_close_batch_http_requires_token_and_origin(self):
+        p = "p1"
+        self.add_agents(p)
+        self.add_tasks(p, [])
+        self.ui.TOKEN = "test-panel-token"
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), self.ui.H)
+        self.ui.srv = srv
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            base = f"http://127.0.0.1:{srv.server_address[1]}"
+            body = json.dumps({"act": "pending_failure_close_batch", "project": p,
+                               "items": [{"project": p, "id": "missing-id"}]}).encode()
+            def post(headers):
+                req = urllib.request.Request(base + "/api/act", data=body, method="POST", headers=headers)
+                try:
+                    with urllib.request.urlopen(req, timeout=5) as r:
+                        return r.status, r.read().decode("utf-8")
+                except urllib.error.HTTPError as e:
+                    text = e.read().decode("utf-8")
+                    e.close()
+                    return e.code, text
+            code, _ = post({"Content-Type": "application/json", "Origin": base})
+            self.assertEqual(code, 403, "没有口令必须拒绝")
+            code, _ = post({"Content-Type": "application/json", "X-UI-Token": "test-panel-token",
+                            "Origin": "http://evil.example"})
+            self.assertEqual(code, 403, "来源不对必须拒绝")
+            code, raw = post({"Content-Type": "application/json", "X-UI-Token": "test-panel-token",
+                              "Origin": base})
+            self.assertEqual(code, 200, raw)
+            j = json.loads(raw)
+            self.assertIn("已结案 0 条", j.get("msg") or "")
+            self.assertIn("跳过 1 条", j.get("msg") or "")
+        finally:
+            try:
+                srv.shutdown(); srv.server_close()
+            except Exception:
+                pass
+
     def test_frontend_pending_center_controls_and_i18n_keys_exist(self):
         for token in ('id="pendingCenterBtn"', 'id="pendingCenterPop"', 'id="sbPendingCenterBtn"',
                       "function applyPendingCenter", "function renderPendingCenter",
@@ -630,7 +925,8 @@ console.log(JSON.stringify(out));
         self.assertIn('oninput="pcReviewInput(this)"', pd)
         en = json.loads((ROOT / "lang" / "en.json").read_text(encoding="utf-8"))
         for k in ("待处理", "汇报", "授权", "验收", "阻塞", "额度", "失败", "定位", "来源读取失败，数据可能已过期",
-                  "缺少快照代次"):
+                  "缺少快照代次", "全部结案", "投递失败", "编号格式不对", "一次最多结案 {} 条",
+                  "已结案 {} 条，跳过 {} 条", "确定结案当前列出的 {} 条消息投递失败吗？\n只是不再显示，原记录保留，不会重发。"):
             self.assertIn(k, en)
 
 

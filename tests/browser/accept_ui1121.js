@@ -267,7 +267,7 @@ async function main() {
       "window.__browserErrors=[];" +
       "addEventListener('error',e=>window.__browserErrors.push(String(e.message)));" +
       "addEventListener('unhandledrejection',e=>window.__browserErrors.push(String(e.reason)));"});
-    MOCK.hqDelay = 900;  // 首页大总管状态慢回来，先看“正在读取”
+    MOCK.hqDelay = 900;  // 首页大总管状态慢回来，先看“正在加载”
     await cmd("Page.navigate", {url});
     const waitJs = async (expr, desc, ms = 10000) => {
       const end = Date.now() + ms;
@@ -280,8 +280,8 @@ async function main() {
       throw new Error("等待超时：" + desc + " [" + JSON.stringify(dbg) + "]");
     };
 
-    // ===== 5) 首页大总管没启动：先“正在读取”，再给启动按钮；不能先闪错误说法 =====
-    await waitJs(`document.getElementById("hqScreen") && document.getElementById("hqScreen").textContent.includes("正在读取")`, "首页先显示正在读取");
+    // ===== 5) 首页大总管没启动：先“正在加载”，再给启动按钮；不能先闪错误说法 =====
+    await waitJs(`document.getElementById("hqScreen") && document.getElementById("hqScreen").textContent.includes("正在加载")`, "首页先显示正在加载");
     await evalJs(`(() => { window.__hqSnaps = []; const el = document.getElementById("hqScreen");
       window.__hqObs = new MutationObserver(() => window.__hqSnaps.push(el.textContent.slice(0, 200)));
       window.__hqObs.observe(document.getElementById("homeLeft"), {childList: true, subtree: true, characterData: true}); return true; })()`);
@@ -293,7 +293,7 @@ async function main() {
         btn: !!document.querySelector('#hqConv button[data-start-name="boss"]'), conv: document.getElementById("hqConv").textContent};
     })()`);
     check(hq5.btn && hq5.conv.includes("还没启动") && hq5.bad === 0,
-      "首页大总管没启动：没拿到确切状态前只显示“正在读取”，不先闪“可到项目视图点恢复”；状态回来后给启动按钮",
+      "首页大总管没启动：没拿到确切状态前只显示“正在加载”，不先闪“可到项目视图点恢复”；状态回来后给启动按钮",
       JSON.stringify({bad: hq5.bad, snaps: hq5.snaps.slice(-4), conv: hq5.conv}));
 
     // ===== 4) 空项目侧栏的“＋ 新会话”是按钮样式，不是蓝色下划线链接 =====
@@ -322,26 +322,41 @@ async function main() {
     await evalJs(`pick("rawagent"); true`);
     await waitJs(`getComputedStyle(document.getElementById("rawTag")).display !== "none" && document.getElementById("screen").textContent.includes("RAW-ONLY")`, "原始屏幕标签出现");
     await sleep(200);
-    const r3 = await evalJs(`(() => {
+    const r3 = await evalJs(`(async () => {
       const rr = id => { const e = document.getElementById(id); const b = e.getBoundingClientRect(); return {l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height)}; };
       const tag = rr("rawTag"), tabs = rr("tabs"), tabsEl = document.getElementById("tabs");
-      const overlaps = [...document.querySelectorAll("#tabs .tab")].map(el => {
-        el.scrollIntoView({block: "nearest", inline: "center"});
-        const b = el.getBoundingClientRect();
-        const t2 = rr("rawTag");
-        const hit = !(t2.r <= b.left || b.right <= t2.l || t2.b <= b.top || b.bottom <= t2.t);
-        const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
-        const top = document.elementFromPoint(cx, cy);
-        return {name: el.dataset.name, hit, clickable: !!(top && (top === el || el.contains(top) || top.closest(".tab") === el)), text: el.textContent.trim()};
-      });
+      const overlaps = await (async () => {
+        const out = [];
+        tabsEl.style.scrollBehavior = "auto";
+        for (const nm of [...document.querySelectorAll("#tabs .tab")].map(x => x.dataset.name)) {
+          let el = document.querySelector('#tabs .tab[data-name="' + CSS.escape(nm) + '"]');
+          const t0 = tabsEl.getBoundingClientRect(), b0 = el.getBoundingClientRect();
+          tabsEl.scrollLeft = Math.max(0, tabsEl.scrollLeft + (b0.left + b0.width / 2) - (t0.left + t0.width / 2));
+          for (let i = 0; i < 60; i++) {
+            await new Promise(r => requestAnimationFrame(r));
+            el = document.querySelector('#tabs .tab[data-name="' + CSS.escape(nm) + '"]');
+            const b1 = el.getBoundingClientRect(), top1 = document.elementFromPoint(b1.left + b1.width / 2, b1.top + b1.height / 2);
+            if (top1 && (top1 === el || el.contains(top1) || top1.closest(".tab") === el)) break;
+          }
+          el = document.querySelector('#tabs .tab[data-name="' + CSS.escape(nm) + '"]');
+          const b = el.getBoundingClientRect();
+          const t2 = rr("rawTag");
+          const hit = !(t2.r <= b.left || b.right <= t2.l || t2.b <= b.top || b.bottom <= t2.t);
+          const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+          const top = document.elementFromPoint(cx, cy);
+          out.push({name: nm, hit, clickable: !!(top && (top === el || el.contains(top) || top.closest(".tab") === el)), text: el.textContent.trim()});
+        }
+        tabsEl.style.scrollBehavior = "";
+        return out;
+      })();
       const tagAfter = rr("rawTag");
       return {win: innerWidth, tag: tagAfter, tabs, tabsScroll: tabsEl.scrollWidth, tabsClient: tabsEl.clientWidth,
         tagText: document.getElementById("rawTag").textContent.trim(), overlaps,
         tagVisible: getComputedStyle(document.getElementById("rawTag")).display !== "none"};
     })()`);
-    check(r3.tagVisible && r3.tagText === "原始屏幕" && r3.tabs.r > 0 && r3.overlaps.length >= 4 &&
+    check(r3.tagVisible && r3.tagText === "文本" && r3.tabs.r > 0 && r3.overlaps.length >= 4 &&
       r3.overlaps.every(x => !x.hit && x.clickable),
-      "900 宽下“原始屏幕”标签不压住会话标签：所有会话标签都能滚到、看得见、点得到（标签不被遮挡）",
+      "900 宽下“文本”标签不压住会话标签：所有会话标签都能滚到、看得见、点得到（标签不被遮挡）",
       JSON.stringify(r3));
     await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
     await waitJs(`innerWidth === 1400`, "回 1400 宽");
@@ -351,8 +366,8 @@ async function main() {
     await waitJs(`!!document.querySelector("#screen .stopped-empty")`, "启动过又停用的空态");
     const st6 = await evalJs(`({text: document.getElementById("screen").textContent,
       btn: (document.querySelector('#screen button[data-start-name="stoppedstarted"]') || {}).textContent || ""})`);
-    check(st6.text.includes("已停用") && st6.text.includes("没有在运行") && st6.text.includes("点“启动”") && st6.btn.trim() === "启动",
-      "启动过但没聊过、再停用的会话：对话页写清“已停用、没在运行”，并指明点“启动”重新启用",
+    check(st6.text.includes("已停用") && st6.text.includes("没有在运行") && st6.text.includes("点“恢复”") && st6.btn.trim() === "恢复",
+      "启动过但没聊过、再停用的会话：对话页写清“已停用、没在运行”，并指明点“恢复”重新启用",
       JSON.stringify(st6));
 
     // ===== 1) 设置：点了马上弹、正在读取、失败重试、加载前不能保存、不覆盖用户已填 =====
@@ -572,7 +587,7 @@ async function main() {
     const w9b = await evalJs(`({toast: document.getElementById("toast").textContent})`);
     const w9bActs = MOCK.acts.map(a => a.act);
     check(w9.open && w9.err.includes("wizexit") && w9.err.includes("没启动起来") && w9.err.includes("模拟：3 秒后退出") &&
-      !w9.toast.includes("总管已启动") && w9.btn === "创建并启动" && !w9.disabled && w9.created && w9.created.name === "wizexit" &&
+      !w9.toast.includes("总管已启动") && w9.btn === "重试启动" && !w9.disabled && w9.created && w9.created.name === "wizexit" &&
       w9a.filter(x => x === "project_new").length === 1 && w9a.filter(x => x === "up").length === 1 &&
       w9b.toast.includes("已建好项目 wizexit") && w9b.toast.includes("总管已启动") &&
       w9bActs.filter(x => x === "project_new").length === 1 && w9bActs.filter(x => x === "up").length === 2,

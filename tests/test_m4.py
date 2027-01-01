@@ -52,17 +52,31 @@ class WatchdogTest(unittest.TestCase):
     def inbox(self, name):
         return self.h.inbox_read(name)
 
-    def test_pending_acceptance_reminds_once_then_after_interval(self):
-        self.h.save(self.h.TASKS, {"items": [
-            {"id": 1, "title": "T", "owner": "worker", "status": "完成", "notes": []}]})
+    def test_pending_acceptance_reminds_once_per_round(self):
         now = time.time()
+        self.h.save(self.h.TASKS, {"items": [
+            {"id": 1, "title": "T", "owner": "worker", "status": "完成",
+             "done_ts": self._stamp(now), "delivery_round": 1, "notes": []}]})
         self.h.watchdog_tick(now=now)
         es = self.inbox("boss")
         self.assertTrue(any("待验收" in e["text"] and "#1" in e["text"] for e in es))
         n1 = len(es)
         self.h.watchdog_tick(now=now + 30)          # 间隔内不重复
         self.assertEqual(len(self.inbox("boss")), n1)
-        self.h.watchdog_tick(now=now + 11 * 60)     # 超过默认 10 分钟再提醒
+        self.h.watchdog_tick(now=now + 11 * 60)     # 同一轮不再重复补催
+        self.assertEqual(len(self.inbox("boss")), n1)
+        self.h.watchdog_tick(now=now + 22 * 60)
+        self.assertEqual(len(self.inbox("boss")), n1)
+        # 重新提交新一轮后才有新的补催
+        es = self.inbox("boss")
+        for e in es:
+            e.update(status="delivered", read=True)
+        self.h.inbox_write("boss", es)
+        d = self.h.load(self.h.TASKS, {"items": []})
+        d["items"][0]["delivery_round"] = 2
+        d["items"][0]["done_ts"] = self._stamp(now + 22 * 60)
+        self.h.save(self.h.TASKS, d)
+        self.h.watchdog_tick(now=now + 33 * 60)
         self.assertGreater(len(self.inbox("boss")), n1)
 
     def test_acceptance_note_stops_reminder(self):
@@ -197,10 +211,13 @@ class WatchdogTest(unittest.TestCase):
         self.h.watchdog_tick(now=time.time())
         text = "\n".join(e["text"] for e in self.inbox("boss"))
         self.assertIn("受阻", text)
-        self.assertIn("进行中超过", text)
+        self.assertNotIn("进行中超过", text)  # #419：进行中超时只提醒负责人，不再发总管
         self.assertNotIn("空闲无活", text)  # worker 有进行中任务，不算空闲
-        # M4-2：提醒负责人汇报进度（抄送 boss）
-        self.assertTrue(any("汇报进度" in e["text"] for e in self.inbox("worker")))
+        # 提醒负责人汇报进度（只写事实，不再教操作）
+        wtext = "\n".join(e["text"] for e in self.inbox("worker"))
+        self.assertIn("#2", wtext)
+        self.assertIn("无备注", wtext)
+        self.assertNotIn("请汇报进度", wtext)
 
     def test_watchdog_messages_do_not_count_unread(self):
         e = self.h.inbox_append("boss", "看门狗", "提醒")

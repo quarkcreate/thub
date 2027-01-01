@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """内嵌真终端后端：PTY + 最小 RFC 6455 WebSocket + 单次票据 / 冲突 / 只读保护。
 
 只依赖标准库；Windows 或缺少 pty/termios 时 capabilities() 报不可用，调用方降级回抓屏视图。
@@ -16,6 +15,7 @@ import re
 import secrets
 import select
 import signal
+import stat
 import struct
 import subprocess
 import tempfile
@@ -107,6 +107,180 @@ def _default_state_dir(project=""):
     if not _valid_typing_name(proj):
         return None
     return Path(root) / "projects" / proj / "state"
+
+
+_DIAG_O_DIR = getattr(os, "O_DIRECTORY", 0)
+_DIAG_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_DIAG_O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
+
+
+def _diag_base_dir(project=""):
+    sd = _default_state_dir(project)
+    return sd.parent if sd is not None else (Path.home() / "tmuxhub")
+
+
+def terminal_diag_dir(project=""):
+    """本机终端诊断目录（仅本人可读写）：位于应用数据目录下 diagnostics/terminal-garble。"""
+    return _diag_base_dir(project) / "diagnostics" / "terminal-garble"
+
+
+def _diag_uid():
+    try:
+        return os.geteuid()
+    except (AttributeError, OSError):
+        return None
+
+
+def _diag_owned_dir_fd(fd):
+    try:
+        st = os.fstat(fd)
+    except OSError:
+        return False
+    if not stat.S_ISDIR(st.st_mode):
+        return False
+    uid = _diag_uid()
+    return uid is None or st.st_uid == uid
+
+
+def _diag_open_base(base):
+    """打开项目目录（不跟随最后的软链，必须是当前用户的目录）；不存在时按原行为创建。"""
+    try:
+        st0 = os.lstat(base)
+        if stat.S_ISLNK(st0.st_mode) or not stat.S_ISDIR(st0.st_mode):
+            return None
+    except FileNotFoundError:
+        try:
+            os.makedirs(base, mode=0o700, exist_ok=True)
+        except OSError:
+            return None
+    except OSError:
+        return None
+    try:
+        fd = os.open(str(base), os.O_RDONLY | _DIAG_O_DIR | _DIAG_O_NOFOLLOW | _DIAG_O_CLOEXEC)
+    except OSError:
+        return None
+    if not _diag_owned_dir_fd(fd):
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        return None
+    return fd
+
+
+def _diag_open_dir_at(parent_fd, name, create=False):
+    """相对 dir_fd 创建并打开子目录；软链、非目录、非当前用户都返回 None。"""
+    if not _DIAG_O_NOFOLLOW:
+        try:
+            st0 = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+            if stat.S_ISLNK(st0.st_mode):
+                return None
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return None
+    if create:
+        try:
+            os.mkdir(name, 0o700, dir_fd=parent_fd)
+        except FileExistsError:
+            pass
+        except OSError:
+            return None
+    try:
+        fd = os.open(name, os.O_RDONLY | _DIAG_O_DIR | _DIAG_O_NOFOLLOW | _DIAG_O_CLOEXEC, dir_fd=parent_fd)
+    except OSError:
+        return None
+    if not _diag_owned_dir_fd(fd):
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        return None
+    try:
+        os.fchmod(fd, 0o700)
+    except OSError:
+        pass
+    return fd
+
+
+def save_terminal_diag(project, payload):
+    """写入一份终端错行诊断（权限 600，目录 700，最多保留 5 份），不上传、不写日志。"""
+    base_fd = diag_fd = None
+    try:
+        base = _diag_base_dir(project)
+        base_fd = _diag_open_base(base)
+        if base_fd is None:
+            return ""
+        diag_fd = _diag_open_dir_at(base_fd, "diagnostics", create=True)
+        if diag_fd is None:
+            return ""
+        final_fd = _diag_open_dir_at(diag_fd, "terminal-garble", create=True)
+        if final_fd is None:
+            return ""
+        try:
+            name = "garble-%s-%s.json" % (time.strftime("%Y%m%d-%H%M%S"), secrets.token_hex(3))
+            rec = dict(payload) if isinstance(payload, dict) else payload
+            if isinstance(rec, dict):
+                rec.setdefault("project", project)
+                rec.setdefault("ts", time.time())
+            raw = json.dumps(rec, ensure_ascii=False)
+            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _DIAG_O_NOFOLLOW | _DIAG_O_CLOEXEC,
+                         0o600, dir_fd=final_fd)
+            try:
+                try:
+                    os.fchmod(fd, 0o600)
+                except OSError:
+                    pass
+                f = os.fdopen(fd, "w", encoding="utf-8")
+                fd = -1
+                with f:
+                    f.write(raw)
+            finally:
+                if fd >= 0:
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+            uid = _diag_uid()
+            files = []
+            try:
+                names = os.listdir(final_fd)
+            except OSError:
+                names = []
+            for n in names:
+                if not (n.startswith("garble-") and n.endswith(".json")):
+                    continue
+                try:
+                    st = os.stat(n, dir_fd=final_fd, follow_symlinks=False)
+                except OSError:
+                    continue
+                if not stat.S_ISREG(st.st_mode) or (uid is not None and st.st_uid != uid):
+                    continue
+                files.append((st.st_mtime, n))
+            files.sort()
+            for _mt, old in files[:-5]:
+                try:
+                    st2 = os.stat(old, dir_fd=final_fd, follow_symlinks=False)
+                    if not stat.S_ISREG(st2.st_mode) or (uid is not None and st2.st_uid != uid):
+                        continue
+                    os.unlink(old, dir_fd=final_fd)
+                except OSError:
+                    pass
+            return str(base / "diagnostics" / "terminal-garble" / name)
+        finally:
+            try:
+                os.close(final_fd)
+            except OSError:
+                pass
+    except Exception:
+        return ""
+    finally:
+        for fd in (diag_fd, base_fd):
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
 
 
 def _parse_typing_ts(raw):
@@ -1070,6 +1244,80 @@ class PtyConnection:
         except Exception:
             pass
 
+    def _tmux_client_size(self, wait_ms=120, want=None):
+        """返回 tmux group 客户端当前实际 (cols, rows)；等它处理完 resize/SIGWINCH，最多 wait_ms。"""
+        if not (self.tmux_cmd and self.group_session):
+            return None
+        deadline = time.time() + max(0, wait_ms) / 1000.0
+        last = None
+        while True:
+            try:
+                r = _tmux_call(self.tmux_cmd, self.tmux_run, "list-clients", "-t", self.group_session,
+                               "-F", "#{client_width} #{client_height}", timeout=1.0)
+                if _tmux_ok(r):
+                    for line in _tmux_stdout(r).splitlines():
+                        parts = line.split()
+                        if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
+                            last = (int(parts[0]), int(parts[1]))
+                            break
+            except Exception:
+                pass
+            if last is not None and (want is None or last == tuple(want)):
+                return last
+            if time.time() >= deadline:
+                return last
+            time.sleep(0.01)
+
+    def _tmux_capture_visible(self):
+        """返回当前窗口可见屏纯文本、是否处于 tmux 翻看/复制模式及窗口宽高。"""
+        if not self.tmux_cmd:
+            return "", False, 0, 0
+        targets = [t for t in (self.window_id, f"{self.session}:{self.window}" if self.session and self.window else "") if t]
+        for target in targets:
+            try:
+                r = _tmux_call(self.tmux_cmd, self.tmux_run, "capture-pane", "-p", "-t", target, timeout=1.0)
+                if not _tmux_ok(r):
+                    continue
+                text = _tmux_stdout(r)
+                copy, ww, wh = False, 0, 0
+                try:
+                    r2 = _tmux_call(self.tmux_cmd, self.tmux_run, "display-message", "-p", "-t", target,
+                                    "#{pane_in_mode} #{window_width} #{window_height}", timeout=1.0)
+                    if _tmux_ok(r2):
+                        parts = _tmux_stdout(r2).split()
+                        copy = bool(parts and parts[0] == "1")
+                        if len(parts) >= 3:
+                            try:
+                                ww, wh = int(parts[1]), int(parts[2])
+                            except ValueError:
+                                ww, wh = 0, 0
+                except Exception:
+                    pass
+                return text, copy, ww, wh
+            except Exception:
+                continue
+        return "", False, 0, 0
+
+    def _send_tmux_size(self):
+        sz = self._tmux_client_size(wait_ms=120, want=(self.cols, self.rows))
+        if sz:
+            self._send_json({"type": "size", "cols": sz[0], "rows": sz[1],
+                             "client_cols": sz[0], "client_rows": sz[1]})
+
+    def _tmux_refresh_client(self):
+        """让 tmux 给本连接客户端完整重画一次；不清回滚、不抢焦点、不触发尺寸变化。"""
+        if not (self.tmux_cmd and self.group_session):
+            return
+        try:
+            r = _tmux_call(self.tmux_cmd, self.tmux_run, "list-clients", "-t", self.group_session,
+                           "-F", "#{client_tty}", timeout=1.0)
+            if not _tmux_ok(r):
+                return
+            for tty in _tmux_stdout(r).split():
+                _tmux_call(self.tmux_cmd, self.tmux_run, "refresh-client", "-t", tty, timeout=1.0)
+        except Exception:
+            pass
+
     def _handle_client_frame(self, opcode, payload):
         if opcode == 0x2:
             self._input_allowed(payload)
@@ -1091,18 +1339,35 @@ class PtyConnection:
         kind = msg.get("type")
         if kind == "ping":
             self._send_json({"type": "pong"})
+        elif kind == "redraw":
+            self._tmux_refresh_client()
+        elif kind == "capture":
+            text, copy, ww, wh = self._tmux_capture_visible()
+            self._send_json({"type": "capture", "id": msg.get("id"), "text": text, "copy_mode": copy,
+                             "window_width": ww, "window_height": wh})
+        elif kind == "diag":
+            data = msg.get("data")
+            if isinstance(data, dict):
+                rec = dict(data)
+                rec["project"] = self.project
+                rec["name"] = self.name
+                rec["ts"] = time.time()
+                rec["cols"] = self.cols
+                rec["rows"] = self.rows
+                recent = rec.get("recent_b64")
+                if isinstance(recent, str) and len(recent) > 100000:
+                    rec["recent_b64"] = recent[:100000]
+                save_terminal_diag(self.project, rec)
         elif kind == "resize":
             self.cols = clamp_cols(msg.get("cols"), self.cols)
             self.rows = clamp_rows(msg.get("rows"), self.rows)
             set_winsize(self.master_fd, self.cols, self.rows)
-            grp = getattr(self, "group", None)
-            win = getattr(self, "window", None)
-            if grp and win and getattr(self, "tmux_cmd", None):
-                try:
-                    _tmux_call(self.tmux_cmd, None, "resize-window", "-t", f"{grp}:{win}",
-                               "-x", str(self.cols), "-y", str(self.rows), timeout=1.0)
-                except Exception:
-                    pass
+            try:
+                if self.proc is not None and self.proc.poll() is None:
+                    os.kill(self.proc.pid, signal.SIGWINCH)
+            except Exception:
+                pass
+            self._send_tmux_size()
         elif kind == "input":
             data = msg.get("data")
             if isinstance(data, str):
@@ -1123,8 +1388,10 @@ class PtyConnection:
             if self.closed:
                 return
         self.readonly = self._is_readonly()
+        sz = self._tmux_client_size(wait_ms=120, want=(self.cols, self.rows)) or (self.cols, self.rows)
         if not self._send_json({"type": "ready", "readonly": self.readonly,
-                                "cols": self.cols, "rows": self.rows}):
+                                "cols": self.cols, "rows": self.rows,
+                                "client_cols": sz[0], "client_rows": sz[1]}):
             self.close()
             return
         if self.readonly:
@@ -1210,7 +1477,7 @@ class PtyConnection:
                 fds = []
             if not fds:
                 break
-            timeout = 0.2
+            timeout = 0.05
             if self.idle_timeout > 0:
                 timeout = max(0.01, min(timeout, self.idle_timeout - (time.time() - self.last_activity)))
             try:

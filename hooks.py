@@ -1,4 +1,33 @@
-#!/usr/bin/env python3
+#!/bin/sh
+''':'
+# 优先用安装根/App 自带的 Python（没有开发工具的 Mac 上 /usr/bin/python3 会弹安装窗口，不能碰）
+_s="$0"
+while [ -L "$_s" ]; do
+  _d=${_s%/*}; [ "$_d" = "$_s" ] && _d=.
+  _d=$(CDPATH= cd -- "$_d" && pwd -P) || break
+  _t=$(readlink "$_s") || break
+  case "$_t" in
+    /*) _s="$_t" ;;
+    *) _s="$_d/$_t" ;;
+  esac
+done
+_d=${_s%/*}; [ "$_d" = "$_s" ] && _d=.
+_d=$(CDPATH= cd -- "$_d" && pwd -P) || exit 1
+_s="$_d/${_s##*/}"
+for _p in "$_d/python/bin/python3" "$_d/../python/bin/python3" \
+          "$(command -v python3 2>/dev/null || true)" \
+          /opt/homebrew/bin/python3 /usr/local/bin/python3; do
+  [ -n "$_p" ] || continue
+  [ -x "$_p" ] || continue
+  if [ "$_p" = "/usr/bin/python3" ] && [ -x /usr/bin/xcode-select ] && ! /usr/bin/xcode-select -p >/dev/null 2>&1; then
+    continue
+  fi
+  exec "$_p" "$_s" "$@"
+done
+echo "找不到可用的 Python 3：请重新安装完整的 THub 安装包（内置 Python），或安装 python3。" >&2
+echo "No usable Python 3 found: reinstall the complete THub package (bundled Python), or install python3." >&2
+exit 127
+':'''
 """Claude Code hook -> tmuxhub 会话状态上报。
 
 读取 stdin 的 hook JSON，把状态原子写到 $HUB_HOME/state/$HUB_AGENT.json：

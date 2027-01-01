@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """C1 v2.2 GitHub PR/CI 只读关联模块（独立、仅标准库）。
 
 严格只读：

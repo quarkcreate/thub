@@ -114,7 +114,9 @@ class UIPolishSourceTest(unittest.TestCase):
             self.assertIn(needle, dark)
         # .sbtag 移出 .sbname 的溢出省略区域，长项目名不再截掉标签
         self.assertIn('<span class="sbnameline"><span class="sbname">'
-                      '${esc(p.title || p.name)}</span>${tag}</span>', html)
+                      '${esc(p.title || projectDisplayName(p.name))}</span>${tag}'
+                      '${isCur ? `<span class="lbl" aria-hidden="true">${collapsed ? "▸" : "▾"}</span>` : ""}</span>', html)
+        self.assertNotIn('${esc(p.title || projectDisplayName(p.name))}${tag}', html)
         self.assertNotIn('${esc(p.title || p.name)}${tag}</span>', html)
         self.assertIn(".sbnameline { display: flex; align-items: center; min-width: 0; }", html)
         self.assertIn(".sbnameline .sbname { min-width: 0; flex: 0 1 auto; }", html)

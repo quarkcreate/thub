@@ -71,9 +71,10 @@ class V160UiTest(unittest.TestCase):
         self.assertIn('if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ptySearchClose(true); return; }', inp)
         self.assertIn("ptySearchClose(true)", HTML)
         # 全局确认键转发必须排除整个搜索条（含空输入框）并计入 overlayOpen，Esc 从搜索条任意位置关闭并回终端焦点
-        fwd = HTML.split("// 只有正在编辑非空文字时才不抢键", 1)[0].rsplit('document.addEventListener("keydown"', 1)[1]
-        self.assertIn('ae.closest("#termSearchBar") || ae.closest(".term-search")', fwd)
+        fwd = HTML.split('document.addEventListener("keydown", e => {\n  if (!e.isTrusted || e.keyCode === 229) return;', 1)[1].split("}, true);", 1)[0]
+        self.assertIn('if (ae && ae.closest && (ae.closest("#termSearchBar") || ae.closest(".term-search"))) return;', fwd)
         self.assertIn('"slashPop", "termSearchBar"', fwd)
+        self.assertIn('|| !!document.querySelector("#drawer.open")', fwd)
         bar_init = HTML.split("function ptyInitSearchBar()", 1)[1].split("const inp = $(\"termSearchInput\")", 1)[0]
         self.assertIn('bar.addEventListener("keydown", e => {', bar_init)
         self.assertIn('if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ptySearchClose(true); }', bar_init)
@@ -90,7 +91,51 @@ class V160UiTest(unittest.TestCase):
         self.assertIn("try {", wg)
         self.assertIn("catch (err) {", wg)
         self.assertIn("typeof addon.onContextLoss === \"function\"", wg)
-        self.assertIn("addon.onContextLoss(() => { ptyDisposeWebgl(addon); });", wg)
+        # 行为：第一次上下文丢失释放旧 addon 并重试一次；第二次释放后不再重试，退回 DOM
+        node = shutil.which("node")
+        if node:
+            webgl_block = HTML[HTML.index("function ptyDisposeWebgl(addon)"):HTML.index("function ptySnapshotTerminal(term)")]
+            js = """
+const fs = require("fs"), vm = require("vm");
+globalThis.window = globalThis;
+globalThis.localStorage = {};
+globalThis.document = {getElementById: () => null};
+const loaded = [];
+class FakeAddon {
+  constructor() { this.disposed = false; this.loss = null; loaded.push(this); }
+  dispose() { this.disposed = true; }
+  onContextLoss(fn) { this.loss = fn; }
+  clearTextureAtlas() {}
+}
+window.WebglAddon = {WebglAddon: FakeAddon};
+globalThis.ptyWebglAddon = null;
+globalThis.ptyConnSeq = 7;
+let refreshes = 0, redraws = 0;
+const term = {rows: 3, _webglDisabled: false, _webglLosses: 0,
+  loadAddon(a) { this.addon = a; }, refresh() { refreshes++; }};
+globalThis.ptyTerm = term;
+globalThis.ptyScheduleRedraw = () => { redraws++; };
+vm.runInThisContext(fs.readFileSync(0, "utf8"), {filename: "ui-webgl.js"});
+ptyTryWebgl(term);
+const a1 = loaded[0];
+const start = {n: loaded.length, addon: globalThis.ptyWebglAddon === a1, cb: !!(a1 && typeof a1.loss === "function")};
+a1.loss();
+const after1 = {n: loaded.length, disposed: a1.disposed, disabled: !!term._webglDisabled, losses: term._webglLosses,
+  retried: loaded.length === 2 && globalThis.ptyWebglAddon === loaded[1], refresh: refreshes, redraws};
+const a2 = loaded[1];
+a2.loss();
+const after2 = {n: loaded.length, disposed: a2.disposed, disabled: !!term._webglDisabled, losses: term._webglLosses,
+  fallbackDom: globalThis.ptyWebglAddon === null, refresh: refreshes, redraws};
+const ok = start.addon && start.cb && after1.n === 2 && after1.disposed && !after1.disabled && after1.losses === 1 &&
+  after1.retried && after1.refresh >= 1 && after1.redraws === 1 &&
+  after2.n === 2 && after2.disposed && after2.disabled && after2.losses === 2 &&
+  after2.fallbackDom && after2.refresh >= 2 && after2.redraws === 2;
+console.log(JSON.stringify({ok, start, after1, after2}));
+process.exit(ok ? 0 : 1);
+"""
+            r = subprocess.run([node, "-e", js], input=webgl_block, capture_output=True, text=True, timeout=20)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn('"ok":true', r.stdout)
         disp = HTML.split("function ptyDisposeWebgl(addon)", 1)[1].split("function ptyTryWebgl", 1)[0]
         self.assertIn("addon.dispose()", disp)
         self.assertIn("ptyWebglAddon = null", disp)
@@ -111,9 +156,12 @@ class V160UiTest(unittest.TestCase):
         self.assertIn("function cmdPaletteFilterItems(query)", HTML)
         # 常用动作 + 所有项目会话
         act = HTML.split("function cmdPaletteActionItems()", 1)[1].split("function cmdPaletteFilterItems", 1)[0]
-        for label in ("tr(\"＋ 新任务\")", "tr(\"＋ 新会话\")", "tr(\"切换模型\")", "tr(\"对话\")", "tr(\"原始屏幕\")",
+        for label in ("tr(\"＋ 新任务\")", "tr(\"＋ 新会话\")", "tr(\"切换模型\")", "tr(\"原始屏幕\")",
                       "tr(\"终端\")", "tr(\"排队发送\")", "tr(\"刷新额度\")", "tr(\"在 iTerm 打开\")"):
             self.assertIn(label, act)
+        # v1.9.3 A5：旧「对话」视图动作已统一隐藏
+        self.assertNotIn('tr("对话")', act)
+        self.assertNotIn('"view-chat"', act)
         sess = HTML.split("function cmdPaletteSessionItems()", 1)[1].split("function cmdPaletteActionItems", 1)[0]
         self.assertIn("SIDEBAR.projects", sess)
         self.assertIn("Array.isArray(p.names)", sess)
@@ -167,7 +215,10 @@ class V160UiTest(unittest.TestCase):
         self.assertIn("ptyWriteCached(ptyKeyFor(home, project, name));", HTML)
         msg = HTML.split("function ptyOnMessage", 1)[1].split("function ptyOnClose", 1)[0]
         self.assertIn("ptyFirstRealOutput();", msg)
-        self.assertLess(msg.index("ptyFirstRealOutput();"), msg.index("ptyTerm.write(new Uint8Array(data))"))
+        self.assertIn("ptyWriteFiltered(ptyTerm, u8);", msg)
+        self.assertIn("ptyWriteFiltered(ptyTerm, new Uint8Array(buf))", msg)
+        self.assertLess(msg.index("ptyFirstRealOutput();"), msg.index("ptyWriteFiltered(ptyTerm, u8);"))
+        self.assertLess(msg.index("ptyFirstRealOutput();"), msg.index("ptyWriteFiltered(ptyTerm, new Uint8Array(buf))"))
         wc = HTML.split("function ptyWriteCached(key)", 1)[1].split("function ptyFirstRealOutput", 1)[0]
         self.assertIn('ov.className = "term-warm-overlay"', wc)
         self.assertIn("ov.textContent = cached", wc)

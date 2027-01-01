@@ -438,15 +438,21 @@ async function main() {
       inp.value = "sk-ok-185";
       const before = (await acts()).length;
       await saveKeyInline("deepseek");
-      for (let i = 0; i < 150 && !document.getElementById("qList").innerText.includes("用它建配置助手"); i++) await new Promise(r => setTimeout(r, 30));
+      for (let i = 0; i < 150; i++) {
+        const row = document.querySelector('#qList .member[data-qid="deepseek"]');
+        if (row && !row.querySelector('input[data-keyid="deepseek"]') && row.innerText.includes("用它建配置助手")) break;
+        await new Promise(r => setTimeout(r, 30));
+      }
       const sent = (await acts()).slice(before);
+      const dsRow = document.querySelector('#qList .member[data-qid="deepseek"]');
       const out = {open: document.getElementById("dQuick").open, acts: sent.map(a => a.act).join(","),
         stillPaste: !!document.querySelector('[data-keyid="deepseek"]'),
+        rowText: dsRow ? dsRow.innerText : "",
         text: document.getElementById("qList").innerText};
       document.getElementById("dQuick").close();
       return out;
     })()`);
-    check(kk3.open && kk3.acts === "setkey,ptest" && !kk3.stillPaste && kk3.text.includes("用它建配置助手"),
+    check(kk3.open && kk3.acts === "setkey,ptest" && !kk3.stillPaste && kk3.rowText.includes("用它建配置助手") && kk3.text.includes("用它建配置助手"),
       "快速接入保存成功：setkey→ptest 后刷新列表，可用厂商变为“用它建配置助手”", JSON.stringify(kk3));
 
     // 5) C3：新建会话选到没配 Key 的厂商不再出现就地 Key 输入框，只给一行说明+“去快速接入”，点创建停下不发 add

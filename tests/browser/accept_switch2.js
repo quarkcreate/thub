@@ -100,6 +100,7 @@ const SIDEBAR_PROJECTS = [
             Object.assign(chatAgent("asker", "opus"), {st: "ask"})]}
 ];
 const ACTS = [];
+let TASK_DELAY = 0;
 // 1.1.17 审计回归用的可调夹具开关
 let STATE_DELAY = {};    // project -> ms（/api/state 延迟，测切项目后旧响应不覆盖）
 let FORCE_STATUS = 0;    // 403/500：让 state/sidebar/pending/projects 返回该状态码
@@ -213,7 +214,19 @@ const server = http.createServer((req, res) => {
   if (u.pathname === "/api/act") {
     let body = "";
     req.on("data", d => { body += d.toString(); });
-    req.on("end", () => { try { ACTS.push(JSON.parse(body)); } catch (e) {} send({msg: ""}); });
+    req.on("end", () => {
+      let d = {}; try { d = JSON.parse(body); ACTS.push(d); } catch (e) {}
+      if (d.act === "task_add") {
+        const title = String(d.title || "");
+        const partial = /部分/.test(title), fail = !partial && /失败/.test(title);
+        const msg = partial ? "出错：任务 #321 已创建，但属性未保存（部分创建）：模拟属性错误"
+          : fail ? "出错：依赖校验失败（未知依赖或格式错误）：missing task 999"
+          : ("任务 #" + (100 + ACTS.length) + " 已建");
+        if (TASK_DELAY) return setTimeout(() => send({ok: true, msg}), TASK_DELAY);
+        return send({ok: true, msg});
+      }
+      send({msg: ""});
+    });
     return;
   }
   if (u.pathname === "/api/_acts") return send(ACTS);
@@ -331,10 +344,12 @@ async function main() {
       initial: document.querySelector('#sbProjects [data-project="p1"] .sbinitial').className,
       meta: document.querySelector('#sbProjects [data-project="p1"] .sbsub').textContent,
       menuTitle: document.querySelector('#sbProjects [data-project="p1"] .sbmenu').title})`);
-    check(pfilters.pills.length === 4 && pfilters.pills.some(x => x.includes("等确认 1")) &&
-      pfilters.p1.includes("tint-attn") && /pt\d/.test(pfilters.initial) &&
-      pfilters.meta.includes("总管") && pfilters.meta.includes("在线") &&
-      pfilters.menuTitle.includes("/tmp/p1"),
+    check(pfilters.pills.join("|") === "全部 2|等确认 1|额度 0|运行 2" &&
+      pfilters.p1.split(/\s+/).includes("pcompact") && pfilters.p1.split(/\s+/).includes("cur") &&
+      pfilters.p1.split(/\s+/).includes("tint-attn") && /^sbinitial pt\d+$/.test(pfilters.initial) &&
+      pfilters.meta === "在线 1/3 · 进行中 0 · 待验收 0" &&
+      !pfilters.meta.includes("boss") && !pfilters.meta.includes("worker") &&
+      pfilters.menuTitle === "工作目录：/tmp/p1",
       "项目筛选胶囊与紧凑项目行", JSON.stringify(pfilters));
     await evalJs(`document.querySelector('#projectFilters .fpill[data-filter="waiting"]').click()`);
     await sleep(80);
@@ -350,73 +365,75 @@ async function main() {
     // 12) 对话视图：切换会话/项目/首页都滚到底部；上翻看历史时轮询不拉回并提示新内容
     const scrollInfo = id => evalJs(`(() => { const e = document.getElementById(${JSON.stringify(id)});
       return {display: getComputedStyle(e).display, top: e.scrollTop, h: e.clientHeight, sh: e.scrollHeight,
-              msgs: e.querySelectorAll(".msg").length}; })()`);
+              msgs: e.querySelectorAll(".msg").length, text: (e.innerText || "").slice(-200)}; })()`);
     const atBottom = s => s.sh > s.h && s.top + s.h >= s.sh - 8;
     await evalJs(`location.hash = "#/p/p1"`);
     await waitJs(`document.querySelectorAll('#sbProjects [data-agent]').length === 3`, "对话测试回 p1");
     await evalJs(`document.querySelector('#sbProjects [data-agent="chatty"]').click()`);
-    await waitText("screen", "CONV-MARKER-p1-chatty", "侧栏切到对话会话");
+    await waitText("screen", "P1-CHATTY-RAW-MARKER", "侧栏切到文本屏幕会话");
     await sleep(200);
     const conv1 = await scrollInfo("screen");
-    check(conv1.msgs > 10 && atBottom(conv1), "切换会话后对话视图自动滚到底部", JSON.stringify(conv1));
+    check(conv1.sh > conv1.h + 10 && atBottom(conv1), "切换会话后文本屏幕自动滚到底部", JSON.stringify(conv1));
     await evalJs(`document.querySelector('#sbProjects [data-agent="other"]').click()`);
     await waitText("screen", "P1-OTHER-NEW-MARKER", "项目内切到原始屏幕会话");
     await sleep(120);
     const rawOther = await scrollInfo("screen");
     check(atBottom(rawOther), "项目内切到另一会话仍在底部", JSON.stringify(rawOther));
     await evalJs(`document.querySelector('#sbProjects [data-agent="chatty"]').click()`);
-    await waitText("screen", "CONV-MARKER-p1-chatty", "项目内切回对话会话");
+    await waitText("screen", "P1-CHATTY-RAW-MARKER", "项目内切回文本屏幕会话");
     await sleep(200);
     const conv2 = await scrollInfo("screen");
-    check(atBottom(conv2), "项目内切回对话会话自动滚到底部", JSON.stringify(conv2));
+    check(atBottom(conv2), "项目内切回文本屏幕会话自动滚到底部", JSON.stringify(conv2));
     await evalJs(`document.querySelector('#sbProjects [data-project="p2"]').click()`);
     await waitJs(`document.querySelectorAll('#sbProjects [data-agent]').length === 2`, "对话测试切到 p2");
     await sleep(80);
     await evalJs(`document.querySelector('#sbProjects [data-project="p1"]').click()`);
     await waitJs(`document.querySelectorAll('#sbProjects [data-agent]').length === 3`, "对话测试切回 p1");
     await evalJs(`document.querySelector('#sbProjects [data-agent="chatty"]').click()`);
-    await waitText("screen", "CONV-MARKER-p1-chatty", "切项目后打开对话会话");
+    await waitText("screen", "P1-CHATTY-RAW-MARKER", "切项目后打开文本屏幕会话");
     await sleep(200);
     const conv3 = await scrollInfo("screen");
-    check(atBottom(conv3), "切换项目后对话会话自动滚到底部", JSON.stringify(conv3));
-    // 首页大总管切到 claude-shell，走 #hqConv 对话视图
+    check(atBottom(conv3), "切换项目后文本屏幕会话自动滚到底部", JSON.stringify(conv3));
+    // 首页大总管切到 claude-shell，旧对话入口隐藏后走 #hqScreen 文本屏幕
     STATES.hq.agents[0].kind = "claude";
     STATES.hq.agents[0].provider = "claude";
     await evalJs(`location.hash = "#/"`);
-    await waitJs(`document.getElementById("hqConv").style.display === "block" &&
-      document.getElementById("hqConv").innerText.includes("CONV-MARKER-hq-boss")`, "首页大总管对话视图");
+    await waitJs(`getComputedStyle(document.getElementById("hqScreen")).display !== "none" &&
+      document.getElementById("hqScreen").innerText.includes("HQ-BOSS-MARKER")`, "首页大总管文本屏幕");
     await sleep(200);
-    const hq1 = await scrollInfo("hqConv");
-    check(hq1.display === "block" && hq1.msgs > 10 && atBottom(hq1),
-      "进入首页大总管对话自动滚到底部", JSON.stringify(hq1));
+    const hq1 = await scrollInfo("hqScreen");
+    check(hq1.display !== "none" && hq1.sh > hq1.h + 10 && atBottom(hq1),
+      "进入首页大总管文本屏幕自动滚到底部", JSON.stringify(hq1));
     await evalJs(`location.hash = "#/p/p1"`);
     await waitJs(`document.querySelectorAll('#sbProjects [data-agent]').length === 3`, "从首页回项目");
     await evalJs(`document.querySelector('#sbProjects [data-agent="chatty"]').click()`);
-    await waitText("screen", "CONV-MARKER-p1-chatty", "从首页回项目对话会话");
+    await waitText("screen", "P1-CHATTY-RAW-MARKER", "从首页回项目文本屏幕会话");
     await sleep(200);
     const conv4 = await scrollInfo("screen");
-    check(atBottom(conv4), "从首页回项目对话自动滚到底部", JSON.stringify(conv4));
+    check(atBottom(conv4), "从首页回项目文本屏幕自动滚到底部", JSON.stringify(conv4));
     await evalJs(`location.hash = "#/"`);
-    await waitJs(`document.getElementById("hqConv").style.display === "block" &&
-      document.getElementById("hqConv").innerText.includes("CONV-MARKER-hq-boss")`, "再次回到首页大总管对话");
+    await waitJs(`getComputedStyle(document.getElementById("hqScreen")).display !== "none" &&
+      document.getElementById("hqScreen").innerText.includes("HQ-BOSS-MARKER")`, "再次回到首页大总管文本屏幕");
     await sleep(200);
-    const hq2 = await scrollInfo("hqConv");
-    check(atBottom(hq2), "回到首页大总管对话自动滚到底部", JSON.stringify(hq2));
+    const hq2 = await scrollInfo("hqScreen");
+    check(atBottom(hq2), "回到首页大总管文本屏幕自动滚到底部", JSON.stringify(hq2));
     // 用户上翻看历史：轮询不得拉回底部，有新内容时提示，点提示回到底部
     await evalJs(`location.hash = "#/p/p1"`);
     await waitJs(`document.querySelectorAll('#sbProjects [data-agent]').length === 3`, "上翻测试回项目");
     await evalJs(`document.querySelector('#sbProjects [data-agent="chatty"]').click()`);
-    await waitText("screen", "CONV-MARKER-p1-chatty", "上翻测试对话会话");
+    await waitText("screen", "P1-CHATTY-RAW-MARKER", "上翻测试文本屏幕会话");
     await sleep(200);
-    await evalJs(`document.getElementById("screen").scrollTop = 0`);
-    CONVS["p1:chatty"].push({kind: "ai", text: "CONV-NEW-AFTER-SCROLL\n" + "新内容 ".repeat(80)});
-    await sleep(2300);
+    await evalJs(`new Promise(r => requestAnimationFrame(() => { const e = document.getElementById("screen"); e.scrollTop = 0; requestAnimationFrame(() => r(e.scrollTop)); }))`);
+    SCREENS["p1:chatty"].text += "\nRAW-NEW-AFTER-SCROLL\n" + "新内容 ".repeat(80);
+    await evalJs(`(async () => { await drawScreen(); return true; })()`);
+    await sleep(100);
     const upState = await evalJs(`(() => { const e = document.getElementById("screen");
-      return {top: e.scrollTop, hint: getComputedStyle(document.getElementById("newHint")).display}; })()`);
-    check(upState.top === 0 && upState.hint !== "none",
-      "上翻看历史时轮询不拉回底部并显示新内容提示", JSON.stringify(upState));
+      return {top: e.scrollTop, hint: getComputedStyle(document.getElementById("newHint")).display,
+        hasNew: e.textContent.includes("RAW-NEW-AFTER-SCROLL")}; })()`);
+    check(upState.top === 0 && upState.hint !== "none" && !upState.hasNew,
+      "文本屏幕上翻看历史时更新不拉回底部并显示新内容提示", JSON.stringify(upState));
     await evalJs(`document.getElementById("newHint").click()`);
-    await waitText("screen", "CONV-NEW-AFTER-SCROLL", "点新内容提示回到底部");
+    await waitText("screen", "RAW-NEW-AFTER-SCROLL", "点新内容提示回到底部");
     await sleep(200);
     const conv5 = await scrollInfo("screen");
     check(atBottom(conv5) && (await evalJs(`getComputedStyle(document.getElementById("newHint")).display`)) === "none",
@@ -444,17 +461,17 @@ async function main() {
     keyActs = (await getActs()).slice(before).filter(a => a.act === "key" && a.name === "asker");
     check(keyActs.length === 1 && keyActs[0].key === "up",
       "项目页等确认：焦点在页面其它位置仍转发", JSON.stringify(keyActs));
-    await evalJs(`setView("chat"); true`);
+    await evalJs(`setView("raw"); true`);
     await sleep(200);
-    await waitText("screen", "P2-ASKER-MARKER", "对话视图下等确认原始屏幕");
+    await waitText("screen", "P2-ASKER-MARKER", "文本视图下等确认原始屏幕");
     const focusBtn = await evalJs(`(() => { const b = [...document.querySelectorAll("#keys button")]
-      .find(x => x.textContent === "对话"); if (b) b.focus();
+      .find(x => x.textContent === "文本"); if (b) b.focus();
       return document.activeElement === b ? b.textContent : ""; })()`);
     before = (await getActs()).length;
     await pressKey("ArrowDown");
     keyActs = (await getActs()).slice(before).filter(a => a.act === "key" && a.name === "asker");
-    check(focusBtn === "对话" && keyActs.length === 1 && keyActs[0].key === "down",
-      "项目页等确认：焦点在按钮/对话视图下仍转发", JSON.stringify({focusBtn, keyActs}));
+    check(focusBtn === "文本" && keyActs.length === 1 && keyActs[0].key === "down",
+      "项目页等确认：焦点在按钮/文本视图下仍转发", JSON.stringify({focusBtn, keyActs}));
     await evalJs(`(() => { const i = document.getElementById("input"); i.focus(); i.value = "草稿"; return true; })()`);
     before = (await getActs()).length;
     await pressKey("ArrowDown");
@@ -517,10 +534,10 @@ async function main() {
     STATE_DELAY = {p1: 900};
     await evalJs(`(() => { refresh(); location.hash = "#/p/p2"; return true; })()`);
     await waitJs(`S.project === "p2" && document.querySelectorAll('#sbProjects [data-agent]').length === 2 &&
-      (document.querySelector("#ahead .t") || {}).innerText === "worker"`, "P0-6 切到 p2");
+      document.querySelectorAll("#tabs .tab").length === 2`, "P0-6 切到 p2");
     await sleep(1200);   // 等 p1 的慢响应回来
     const lateP1 = await evalJs(`({project: S.project, tabs: document.querySelectorAll("#tabs .tab").length,
-      head: (document.querySelector("#ahead .t") || {}).innerText || "", agents: (S.agents || []).length})`);
+      head: (document.querySelector("#tabs .tab.sel .tabname") || {}).textContent || "", agents: (S.agents || []).length})`);
     check(lateP1.project === "p2" && lateP1.agents === 2 && lateP1.tabs === 2,
       "P0-6 切项目后旧的 /api/state 慢响应不覆盖新项目", JSON.stringify(lateP1));
     STATE_DELAY = {};
@@ -694,7 +711,8 @@ async function main() {
     // 15) 用户反馈样式：侧栏只选中行着色、额度标签写会话+恢复时间、橙点、设置里附件目录提示
     await evalJs(`location.hash = "#/p/p2"`);
     await waitJs(`S.project === "p2" && document.querySelectorAll('#sbProjects [data-agent]').length === 2`, "样式测试回 p2");
-    await waitJs(`!!document.querySelector('#sbProjects [data-agent="worker"].sel')`, "样式测试：侧栏选中行高亮", 5000);   // 侧栏 2.5s 轮询重绘后带上 .sel
+    await evalJs(`loadSidebar()`);   // 无头页 document.hidden=true，2.5s 轮询会跳过；显式触发一次同等的侧栏重绘
+    await waitJs(`!!document.querySelector('#sbProjects [data-agent="worker"].sel')`, "样式测试：侧栏选中行高亮", 5000);
     const tintInfo = await evalJs(`(() => { const bg = el => getComputedStyle(el).backgroundColor;
       const p1 = document.querySelector('#sbProjects [data-project="p1"]');
       const p2 = document.querySelector('#sbProjects [data-project="p2"]');
@@ -1126,6 +1144,101 @@ async function main() {
     })()`);
     check(t5b.kept === "下一个任务" && t5b.early === "/tmp/p2" && t5b.after === "/tmp/p2" && t5b.models > 2,
       "提交未返回时写下一个任务不被清空；agy 清单慢时目录和别家模型已可选，且已选目录不被冲掉", JSON.stringify(t5b));
+
+    // P3：提交防连点；迟到的成功/失败不能影响新表单，关框后成功不弹回、失败原内容可找回并 toast 说明哪个任务失败
+    TASK_DELAY = 250;
+    const p3 = await evalJs(`(async () => {
+      const acts = async () => (await (await fetch("/api/_acts")).json());
+      const title = document.getElementById("tTitle"), d = document.getElementById("dTask");
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      // 同一张表单连点：只发一次 task_add
+      await openTask(); title.value = "双击任务";
+      const b0 = (await acts()).length;
+      const r1 = addTask(), r2 = addTask();
+      const res = await Promise.all([r1, r2]);
+      const dblActs = (await acts()).slice(b0).filter(a => a.act === "task_add" && a.title === "双击任务").length;
+      // 成功迟到：已开新表单，不能关新表单/清标题
+      await openTask(); title.value = "旧任务成功";
+      const p1 = addTask();
+      const op = openTask();
+      title.value = "新任务标题保留";
+      await p1; await op;
+      const lateOkNew = {open: d.open, title: title.value};
+      d.close();
+      // 成功迟到：用户只是关了框，不能把弹窗弹回来
+      await openTask(); title.value = "关框后成功";
+      const p2 = addTask();
+      d.close();
+      await p2; await sleep(50);
+      const lateOkClosed = {open: d.open};
+      // 失败迟到：已开新表单，旧报错不能写进新表单，用 toast 说明哪个任务失败
+      await openTask(); title.value = "旧任务失败";
+      const p3 = addTask();
+      const op3 = openTask();
+      title.value = "新表单内容不动";
+      document.getElementById("toast").textContent = "";
+      await p3; await op3;
+      const lateFailNew = {open: d.open, title: title.value, err: document.getElementById("tTitleErr").textContent,
+        toast: document.getElementById("toast").textContent};
+      d.close();
+      // 失败迟到：关框后失败，toast 说明哪个任务失败，重开能找回原内容与报错
+      await openTask(); title.value = "关框后失败";
+      document.getElementById("tTo").value = "worker"; document.getElementById("tTo").dispatchEvent(new Event("change"));
+      document.getElementById("toast").textContent = "";
+      const p4 = addTask();
+      d.close();
+      await p4; await sleep(50);
+      const failClosedToast = document.getElementById("toast").textContent;
+      await openTask();
+      const restored = {open: d.open, title: title.value, to: document.getElementById("tTo").value,
+        err: document.getElementById("tTitleErr").textContent, errVis: getComputedStyle(document.getElementById("tTitleErr")).display};
+      d.close();
+      // P3a：任务已建但部分设置失败（返回含“任务 #N”）不存草稿，重开不能恢复再提交
+      document.getElementById("toast").textContent = "";
+      await openTask(); title.value = "部分失败";
+      const p5 = addTask(); d.close();
+      await p5; await sleep(50);
+      const partialToast = document.getElementById("toast").textContent;
+      await openTask();
+      const partialReopen = {open: d.open, title: title.value, err: document.getElementById("tTitleErr").textContent,
+        errVis: getComputedStyle(document.getElementById("tTitleErr")).display};
+      d.close();
+      // P3a：草稿记项目，切到别的项目打开不恢复，切回原项目才恢复
+      const origProj = S.project, other = origProj === "p1" ? "p2" : "p1";
+      document.getElementById("toast").textContent = "";
+      await openTask(); title.value = "跨项目失败";
+      const p6 = addTask(); d.close();
+      await p6; await sleep(50);
+      location.hash = "#/p/" + other;
+      for (let i = 0; i < 100 && S.project !== other; i++) await sleep(50);
+      await sleep(100);
+      await openTask();
+      const cross = {open: d.open, title: title.value, err: document.getElementById("tTitleErr").textContent,
+        errVis: getComputedStyle(document.getElementById("tTitleErr")).display};
+      d.close();
+      location.hash = "#/p/" + origProj;
+      for (let i = 0; i < 100 && S.project !== origProj; i++) await sleep(50);
+      await sleep(100);
+      await openTask();
+      const back = {open: d.open, title: title.value, err: document.getElementById("tTitleErr").textContent};
+      d.close();
+      return {dblActs, res, lateOkNew, lateOkClosed, lateFailNew, failClosedToast, restored, partialToast, partialReopen, cross, back};
+    })()`);
+    TASK_DELAY = 0;
+    check(p3.dblActs === 1 && p3.res[0] === true && p3.res[1] === false &&
+      p3.lateOkNew.open && p3.lateOkNew.title === "新任务标题保留" && !p3.lateOkClosed.open &&
+      p3.lateFailNew.open && p3.lateFailNew.title === "新表单内容不动" &&
+      !p3.lateFailNew.err.includes("依赖校验失败") && p3.lateFailNew.toast.includes("旧任务失败") &&
+      p3.lateFailNew.toast.includes("依赖校验失败") &&
+      p3.failClosedToast.includes("关框后失败") && p3.failClosedToast.includes("依赖校验失败") &&
+      p3.restored.open && p3.restored.title === "关框后失败" && p3.restored.to === "worker" &&
+      p3.restored.err.includes("依赖校验失败") && p3.restored.errVis !== "none" &&
+      p3.partialToast.includes("部分失败") && p3.partialToast.includes("部分创建") &&
+      p3.partialReopen.open && p3.partialReopen.title === "" && p3.partialReopen.errVis === "none" && !p3.partialReopen.err.includes("部分创建") &&
+      p3.cross.open && p3.cross.title === "" && p3.cross.errVis === "none" &&
+      p3.back.open && p3.back.title === "跨项目失败" && p3.back.err.includes("依赖校验失败"),
+      "P3：同表单提交中防连点；迟到的成功不关/不清新表单、关框不弹回；迟到的失败不写新表单，toast 说明哪个任务失败，关框重开能找回原内容与报错；已建但部分设置失败不存草稿，草稿按项目隔离",
+      JSON.stringify(p3));
 
     const t6 = await evalJs(`(async () => {
       const acts = async () => (await (await fetch("/api/_acts")).json());

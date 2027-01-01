@@ -494,10 +494,10 @@ async function main() {
       btn: !!document.querySelector('#screen button[data-start-name="stoppednew"]'),
       disabled: document.querySelector('#screen button[data-start-name="stoppednew"]').disabled})`);
     const upActs = MOCK.acts.slice(beforeStop);
-    check(stop0.text.includes("已停用") && !stop0.text.includes("还没启动") && stop0.btn === "启动" &&
+    check(stop0.text.includes("已停用") && !stop0.text.includes("还没启动") && stop0.btn === "恢复" &&
       stop1.text.includes("已停用") && stop1.err.includes("启动失败") && stop1.err.includes("缺少 claude 配置") &&
       stop1.btn && !stop1.disabled && upActs.length === 1 && upActs[0].act === "up" && upActs[0].name === "stoppednew" && upActs[0].project === "p1",
-      "停用且没聊过的会话对话页写明“已停用”并给启动按钮（不空白）；点启动发 up，失败原因原处显示、按钮恢复",
+      "停用且没聊过的会话对话页写明“已停用”并给恢复按钮（不空白）；点恢复发 up，失败原因原处显示、按钮恢复",
       JSON.stringify({stop0, stop1, upActs}));
 
     // ===== 5) 向导：总管启动后马上退出，不能说已启动；如实写原因；再点只重试启动 =====

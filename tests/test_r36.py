@@ -127,14 +127,16 @@ class ApproveRulesTest(unittest.TestCase):
             "Do you want to proceed?\n❯ 1. Yes, and always allow\n")
         with self.assertRaises(SystemExit):
             run(self.h, "approve", "w", "--force")
-        self.assertEqual(self.sends, [])
+        self.assertFalse(any(a and a[0] in ("send-keys", "paste-buffer") for a in self.sends),
+                         self.sends)
 
     def test_rule_deny_hard_refuses_even_force(self):
         self.h._capture = lambda n, hist=0: (
             "Bash command\n  rm -rf /etc/foo\nDo you want to proceed?\n❯ 1. Yes\n")
         with self.assertRaises(SystemExit):
             run(self.h, "approve", "w", "--force")
-        self.assertEqual(self.sends, [])
+        self.assertFalse(any(a and a[0] in ("send-keys", "paste-buffer") for a in self.sends),
+                         self.sends)
 
     def test_ask_user_needs_force_and_automation_cannot_force(self):
         self.h._capture = lambda n, hist=0: "Do you want to proceed?\n❯ 1. Yes\n"

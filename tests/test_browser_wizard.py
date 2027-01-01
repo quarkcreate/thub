@@ -23,7 +23,7 @@ class BrowserWizardTest(unittest.TestCase):
         r = subprocess.run(["node", str(ROOT / "tests" / "browser" / "accept_wizard.js")],
                            cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=180)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("21/21 项通过", r.stdout)
+        self.assertIn("22/22 项通过", r.stdout)
 
 
 if __name__ == "__main__":

@@ -41,7 +41,11 @@ class EnginesUiTest(unittest.TestCase):
         eng_block = HTML[HTML.index("let ENGINES_STATUS = null"):HTML.index("async function loadSettings(my)")]
         for blk in (wb_block, eng_block):
             self.assertNotIn("setInterval", blk)
-            self.assertNotIn("setTimeout", blk)
+        self.assertNotIn("setTimeout", eng_block)
+        # 工作台不用轮询；只允许文件树筛选防抖和切项目后一次性加载两处 setTimeout
+        self.assertEqual(wb_block.count("setTimeout("), 2)
+        self.assertIn('wbTreeTimer = setTimeout(() => { wbTreeEnsureLoaded("", true); wbRender(); }, 180);', wb_block)
+        self.assertIn('setTimeout(() => wbTreeEnsureLoaded(""), 0);', wb_block)
         add_task = HTML[HTML.index("async function addTask()"):HTML.index("function openCard(", HTML.index("async function addTask()"))]
         self.assertIn("workspace_mode: workspaceMode, depends_on: dependsOn", add_task)
         self.assertIn("wbParseDepsInput", add_task)

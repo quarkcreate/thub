@@ -93,9 +93,15 @@ class BrowserBase(unittest.TestCase):
         lines.append(f"exit {rc}")
         return self.putbin(name, "\n".join(lines) + "\n", folder=folder)
 
-    def logs(self, env_name):
+    def logs(self, env_name, at_least=0):
+        """at_least：假浏览器在后台跑，忙时晚一点才写日志，最多等 10 秒凑够这么多行。"""
         p = Path(os.environ[env_name])
-        return p.read_text().splitlines() if p.exists() else []
+        end = time.time() + 10
+        while True:
+            lines = p.read_text().splitlines() if p.exists() else []
+            if len(lines) >= at_least or time.time() > end:
+                return lines
+            time.sleep(0.05)
 
     def token_file(self, h, token):
         base = h.projects.ROOT if h.MULTI else h.HOME
@@ -262,15 +268,15 @@ class LinuxBrowserOpenTest(BrowserBase):
         self.assertIn("Chrome", out.getvalue())
         code, out1, err = self.run_web(h, [])
         self.assertIsNone(code, out1 + err)
-        self.assertEqual(self.logs("FAKE_BROWSER_LOG")[0], str(self.bin / "google-chrome"))
+        self.assertEqual(self.logs("FAKE_BROWSER_LOG", 1)[0], str(self.bin / "google-chrome"))
         # --browser 只这一次优先于设置
         code, out2, err2 = self.run_web(h, ["--browser", "Firefox"])
         self.assertIsNone(code, out2 + err2)
-        self.assertEqual(self.logs("FAKE_BROWSER_LOG")[2], str(self.bin / "firefox"))
+        self.assertEqual(self.logs("FAKE_BROWSER_LOG", 3)[2], str(self.bin / "firefox"))
         # --browser default 这一次恢复系统默认
         code, out3, err3 = self.run_web(h, ["--browser", "default"])
         self.assertIsNone(code, out3 + err3)
-        self.assertEqual(len(self.logs("FAKE_XDG_LOG")), 2)
+        self.assertEqual(len(self.logs("FAKE_XDG_LOG", 2)), 2)
         # 配置设成 default / 清空都恢复系统默认
         with contextlib.redirect_stdout(io.StringIO()):
             h.cmd_config(["set", "browser", "default"])
@@ -281,7 +287,7 @@ class LinuxBrowserOpenTest(BrowserBase):
         before = len(self.logs("FAKE_XDG_LOG"))
         code, out4, err4 = self.run_web(h, [])
         self.assertIsNone(code, out4 + err4)
-        self.assertEqual(len(self.logs("FAKE_XDG_LOG")), before + 2)
+        self.assertEqual(len(self.logs("FAKE_XDG_LOG", before + 2)), before + 2)
 
     def test_config_rejects_unknown_browser_and_allows_known_uninstalled(self):
         h = self.hub()
@@ -441,6 +447,10 @@ class WslBrowserOpenTest(BrowserBase):
         self.assertLess(elapsed, 3, "不能在 15 秒超时后才说没打开")
         self.assertIn("已带本机 token 在浏览器打开", out)
         self.assertNotIn(token, out + err)
+        # 机器忙时假浏览器可能还没写完 pid，最多等 10 秒
+        deadline = time.time() + 10
+        while time.time() < deadline and not (pidfile.exists() and pidfile.read_text().strip()):
+            time.sleep(0.05)
         self.assertTrue(pidfile.exists(), out)
         pid = int(pidfile.read_text().strip())
         def cleanup_pid():

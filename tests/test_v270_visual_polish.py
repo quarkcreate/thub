@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 import util
+from test_v240_ui_budget import MAX_STYLE_BYTES
 
 ROOT = util.ROOT
 HTML = (ROOT / "ui.html").read_text(encoding="utf-8")
@@ -14,7 +15,7 @@ CSS = re.search(r"<style\b[^>]*>(.*?)</style>", HTML, flags=re.S | re.I).group(1
 
 def _block(header, css=CSS):
     """按行首选择器抓取单个 CSS 规则块内容。"""
-    m = re.search(r"(?m)^  " + re.escape(header) + r"\s*\{([^}]*)\}", css)
+    m = re.search(r"(?m)^[ \t]*" + re.escape(header) + r"\s*\{([^}]*)\}", css)
     if not m:
         raise AssertionError(f"找不到 CSS 规则：{header}")
     return m.group(1)
@@ -236,7 +237,7 @@ console.log(JSON.stringify(emptyScreenHtml("这个项目还没有会话")));
                     "dSettings", "drawer", "splitPane", "tasks", "toast"):
             self.assertIn(f'id="{id_}"', HTML, id_)
         self.assertEqual(CSS.count("{"), CSS.count("}"), "CSS 花括号不平衡")
-        self.assertLessEqual(len(CSS.encode("utf-8")), 88 * 1024, "内联样式超预算")
+        self.assertLessEqual(len(CSS.encode("utf-8")), MAX_STYLE_BYTES, "内联样式超预算")
         # 防止变量只定义不落地：关键交互/布局规则必须引用新变量
         self.assertGreaterEqual(CSS.count("var(--fs-"), 80)
         self.assertGreater(CSS.count("var(--dur-fast)"), 10)

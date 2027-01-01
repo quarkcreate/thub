@@ -686,10 +686,13 @@ async function main() {
         dot: !!document.querySelector('#tabs .tab[data-name="worker"] .sbdot'),
         ox: getComputedStyle(t).overflowX, ws: getComputedStyle(t).whiteSpace,
         vis: getComputedStyle(t).display !== "none",
-        aheadTitle: (document.querySelector("#ahead .t") || {}).title || ""}; })()`);
+        selName: (document.querySelector("#tabs .tab.sel .tabname") || {}).textContent || "",
+        selTitle: (document.querySelector("#tabs .tab.sel") || {}).title || "",
+        aheadModel: !!document.querySelector("#ahead .ahead-model")}; })()`);
     check(tabs0.n === 3 && tabs0.sel === "worker" && tabs0.star && tabs0.dot && tabs0.vis &&
-      tabs0.ox === "auto" && tabs0.ws === "nowrap" && tabs0.aheadTitle.includes("worker"),
-      "标签条渲染（★/圆点/高亮/横滚）与 #ahead 标题", JSON.stringify(tabs0));
+      tabs0.ox === "auto" && tabs0.ws === "nowrap" && tabs0.selName === "总管" &&
+      tabs0.selTitle.includes("总管") && tabs0.aheadModel,
+      "标签条渲染（★/圆点/高亮/横滚）与当前会话名/模型胶囊", JSON.stringify(tabs0));
     await evalJs(`document.querySelector('#tabs .tab[data-name="other"]').click()`);
     await waitText("screen", "P1-OTHER-NEW-MARKER", "点击标签切到 other");
     check(await evalJs(`document.querySelector('#tabs .tab.sel').dataset.name === "other"`), "点击标签切换当前会话");
@@ -703,8 +706,8 @@ async function main() {
     await evalJs(`document.querySelector("#agentMenu button").click()`);
     await sleep(100);
     const dia = await evalJs(`({open: document.getElementById("dLabel").open,
-      val: document.getElementById("labelInput").value})`);
-    check(dia.open && dia.val === "worker", "改名输入框预填当前显示名", JSON.stringify(dia));
+      val: document.getElementById("labelInput").value, ph: document.getElementById("labelInput").placeholder})`);
+    check(dia.open && dia.val === "" && dia.ph === "worker", "改名输入框未改名时留空、原名在占位提示", JSON.stringify(dia));
     await evalJs(`document.getElementById("labelInput").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))`);
     await sleep(100);
     check(!(await evalJs(`document.getElementById("dLabel").open`)), "Esc 取消改名");
@@ -718,13 +721,12 @@ async function main() {
     await waitJs(`!document.getElementById("dLabel").open`, "显示名保存关闭");
     await sleep(250);
     const renamed = await evalJs(`({tab: document.querySelector('#tabs .tab[data-name="worker"] .tabname').textContent,
+      tabTitle: document.querySelector('#tabs .tab[data-name="worker"]').title,
       side: document.querySelector('#sbProjects [data-agent="worker"] .sbname').textContent,
-      card: (document.querySelector("#board .card .o") || {}).textContent || "",
-      title: document.querySelector("#ahead .t").textContent,
-      aheadTitle: document.querySelector("#ahead .t").title})`);
+      card: (document.querySelector("#board .card .o") || {}).textContent || ""})`);
     check(renamed.tab === "甲方造价" && renamed.side.includes("甲方造价") && renamed.card === "甲方造价" &&
-      renamed.title === "甲方造价" && renamed.aheadTitle.includes("worker"),
-      "改名立即同步标签/左栏/任务板/标题", JSON.stringify(renamed));
+      renamed.tabTitle.includes("甲方造价") && renamed.tabTitle.includes("worker"),
+      "改名立即同步标签/左栏/任务板/标签提示", JSON.stringify(renamed));
     // 重名提示但可保存；清空恢复底层名
     await evalJs(`(() => { const el = document.querySelector('#tabs .tab[data-name="worker"]');
       el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 120, clientY: 100})); })()`);
@@ -746,8 +748,8 @@ async function main() {
       e.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true})); })()`);
     await waitJs(`!document.getElementById("dLabel").open`, "清空恢复底层名");
     await sleep(250);
-    check((await evalJs(`document.querySelector('#tabs .tab[data-name="worker"] .tabname').textContent`)) === "worker",
-      "清空显示名恢复底层名");
+    check((await evalJs(`document.querySelector('#tabs .tab[data-name="worker"] .tabname').textContent`)) === "总管",
+      "清空显示名恢复默认显示名（总管）");
     // 20 个中文字 + 窄屏横向滚动；不撑破布局
     await evalJs(`(() => { const el = document.querySelector('#tabs .tab[data-name="worker"]');
       el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 120, clientY: 100})); })()`);
@@ -781,16 +783,16 @@ async function main() {
     await setWorkerLabel("<img src=x onerror>");
     const xssImg = await evalJs(`({imgs: document.querySelectorAll("#tabs img, #sbProjects img, #ahead img, #board img").length,
       tab: document.querySelector('#tabs .tab[data-name="worker"] .tabname').textContent,
+      tabTitle: document.querySelector('#tabs .tab[data-name="worker"]').title,
       side: document.querySelector('#sbProjects [data-agent="worker"] .sbname').textContent,
-      ahead: document.querySelector("#ahead .t").textContent,
       card: (document.querySelector("#board .card .o") || {}).textContent || ""})`);
-    check(xssImg.imgs === 0 && xssImg.tab.includes("<img") && xssImg.side.includes("<img") &&
-      xssImg.ahead.includes("<img") && xssImg.card.includes("<img"),
+    check(xssImg.imgs === 0 && xssImg.tab.includes("<img") && xssImg.tabTitle.includes("<img") &&
+      xssImg.side.includes("<img") && xssImg.card.includes("<img"),
       "XSS img 向量按文本转义", JSON.stringify(xssImg));
     await setWorkerLabel('x"onmouseover=x');
     const xssAttr = await evalJs(`({tab: document.querySelector('#tabs .tab[data-name="worker"]').getAttribute("onmouseover"),
       side: document.querySelector('#sbProjects [data-agent="worker"]').getAttribute("onmouseover"),
-      ahead: document.querySelector("#ahead .t").getAttribute("onmouseover"),
+      ahead: document.querySelector("#ahead [onmouseover]") ? 1 : null,
       card: document.querySelector("#board .card").getAttribute("onmouseover"),
       tabText: document.querySelector('#tabs .tab[data-name="worker"] .tabname').textContent})`);
     check(xssAttr.tab === null && xssAttr.side === null && xssAttr.ahead === null && xssAttr.card === null &&

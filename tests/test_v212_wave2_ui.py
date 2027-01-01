@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 import util
+from test_v240_ui_budget import MAX_HTML_LINES, MAX_STYLE_BYTES
 
 ROOT = util.ROOT
 HTML = (ROOT / "ui.html").read_text(encoding="utf-8")
@@ -168,8 +169,13 @@ mk("tTitle", "整理发布清单"); mk("tTitleErr"); mk("tTo", ""); mk("tOutSel"
 mk("tModelSel", ""); mk("tModel", ""); mk("tWorkspace", "worktree"); mk("tDepends", "12, 15");
 function $(id) { return els[id] || null; }
 let actMsg = "", actCalls = [], resetCount = 0, closed = 0, remembered = [], toasts = [];
+let taskOpenSeq = 1, taskSubmittingSeq = 0, taskFailedDraft = null, CUR_PROJECT = "p1";
+function taskFormSnapshot() { return {title: els.tTitle.value, to: els.tTo.value, outSel: els.tOutSel.value,
+  out: els.tOut.value, modelSel: els.tModelSel.value, model: els.tModel.value, modelTouched: tModelTouched,
+  workspace: els.tWorkspace.value, depends: els.tDepends.value, moreOpen: false}; }
 function resetTaskForm() { resetCount++; }
 const dTask = {open: true, close() { closed++; this.open = false; }};
+els.dTask = dTask;
 function taskContextAgents() { return []; }
 function wbWorkspaceValue(v) { return v; }
 function wbParseDepsInput(v) { return ["12", "15"]; }
@@ -191,7 +197,7 @@ async function act(d) { actCalls.push(Object.assign({}, d)); return actMsg; }
   await addTask();
   out.partial = {title: els.tTitle.value, ws: els.tWorkspace.value, deps: els.tDepends.value,
     closed, reset: resetCount, err: els.tTitleErr.textContent, errShown: els.tTitleErr.style.display,
-    act: actCalls.slice(-1)[0], remembered: remembered.slice()};
+    act: actCalls.slice(-1)[0], remembered: remembered.slice(), draft: taskFailedDraft};
   actCalls = []; remembered = []; toasts = [];
   actMsg = "任务 #12 已建";
   await addTask();
@@ -216,9 +222,91 @@ async function act(d) { actCalls.push(Object.assign({}, d)); return actMsg; }
         self.assertIn("任务 #42", part["err"])
         self.assertIn("失败", part["err"])
         self.assertEqual(part["remembered"], [["42", None]])
+        self.assertIsNone(part["draft"], "部分成功已建任务 #42，不存草稿避免重复建")
         ok = o["ok"]
         self.assertEqual((ok["closed"], ok["reset"]), (1, 1))
         self.assertEqual(ok["remembered"], [["12", None]])
+
+    def test_add_task_project_fixed_when_switching_during_model_wait(self):
+        """#414 G6：await applySuggestedModel 期间切项目，换模型/task_add/失败草稿仍用提交开始时的项目。"""
+        fn = _between("async function addTask()", "function openCard")
+        self.assertIn('const mine = taskOpenSeq, taskProject = CUR_PROJECT || "";', fn)
+        self.assertIn("applySuggestedModel(suggest, to, toAgent, taskProject)", fn)
+        self.assertIn('act: "task_add", project: taskProject', fn)
+        self.assertIn("taskFailedDraft = Object.assign({}, snap, {error: errMsg, project: taskProject})", fn)
+        self.assertNotIn('act: "task_add", project: CUR_PROJECT', fn)
+        sw = _between("async function applySuggestedModel(", "async function assignTo(")
+        self.assertIn('project: project !== undefined ? project : (CUR_PROJECT || "")', sw)
+        block = _between("async function addTask()", "function openCard")
+        js = r"""
+function tr(s, ...a) { let i = 0; return String(s).replace(/\{\}/g, () => a[i++]); }
+const OUT_OTHER = "__other__";
+let tModelTouched = false;
+const els = {};
+function mk(id, v) { return els[id] = {id, value: v || "", textContent: "", style: {}, innerHTML: ""}; }
+mk("tTitle", "等待期间切项目"); mk("tTitleErr"); mk("tTo", "worker"); mk("tOutSel", ""); mk("tOut", "");
+mk("tModelSel", "sonnet"); mk("tModel", ""); mk("tWorkspace", "default"); mk("tDepends", "");
+function $(id) { return els[id] || null; }
+let actCalls = [], switchCalls = [], resetCount = 0, closed = 0, remembered = [], toasts = [];
+let taskOpenSeq = 1, taskSubmittingSeq = 0, taskFailedDraft = null, CUR_PROJECT = "p1", actMode = "fail";
+function taskFormSnapshot() { return {title: els.tTitle.value, to: els.tTo.value, outSel: els.tOutSel.value,
+  out: els.tOut.value, modelSel: els.tModelSel.value, model: els.tModel.value, modelTouched: tModelTouched,
+  workspace: els.tWorkspace.value, depends: els.tDepends.value, moreOpen: false}; }
+function resetTaskForm() { resetCount++; }
+const dTask = {open: true, close() { closed++; this.open = false; }};
+els.dTask = dTask;
+function taskContextAgents() { return [{name: "worker", provider: "claude", model: "opus"}]; }
+function wbWorkspaceValue(v) { return v; }
+function wbParseDepsInput(v) { return []; }
+function taskSuggestModel() { return "sonnet"; }
+async function applySuggestedModel(suggest, to, a, project) {
+  switchCalls.push({suggest, to, project, curAtCall: CUR_PROJECT});
+  await Promise.resolve();
+  CUR_PROJECT = "p2";  // 等模型切换响应期间用户切到 p2
+  return {prev: {name: to, provider: "claude", model: "opus"}};
+}
+function rememberSwitch(id, prev) { remembered.push([id, prev]); }
+function toast(m) { toasts.push(String(m)); }
+async function act(d) {
+  actCalls.push(Object.assign({}, d));
+  if (d.act === "task_add") {
+    if (actMode === "fail") { dTask.open = false; return "出错：模型切换失败"; }
+    return "任务 #9 已建";
+  }
+  return "";
+}
+""" + block + r"""
+(async () => {
+  const out = {};
+  await addTask();
+  out.fail = {cur: CUR_PROJECT, switchCalls: switchCalls.slice(), actCalls: actCalls.slice(),
+    draft: taskFailedDraft, toasts: toasts.slice(), closed, reset: resetCount};
+  taskFailedDraft = null; actCalls = []; switchCalls = []; toasts = []; remembered = [];
+  CUR_PROJECT = "p1"; actMode = "ok"; dTask.open = true; els.tTitle.value = "等待期间切项目成功";
+  await addTask();
+  out.ok = {cur: CUR_PROJECT, switchCalls: switchCalls.slice(), actCalls: actCalls.slice(),
+    draft: taskFailedDraft, remembered: remembered.slice(), closed, reset: resetCount};
+  console.log(JSON.stringify(out));
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr or r.stdout)
+        o = json.loads(r.stdout.strip().splitlines()[-1])
+        fail = o["fail"]
+        self.assertEqual(fail["cur"], "p2")
+        self.assertEqual(fail["switchCalls"][0]["project"], "p1")
+        self.assertEqual(fail["actCalls"][0]["act"], "task_add")
+        self.assertEqual(fail["actCalls"][0]["project"], "p1")
+        self.assertIsNotNone(fail["draft"])
+        self.assertEqual(fail["draft"]["project"], "p1")
+        self.assertEqual(fail["draft"]["title"], "等待期间切项目")
+        self.assertTrue(any("等待期间切项目" in t and "模型切换失败" in t for t in fail["toasts"]))
+        ok = o["ok"]
+        self.assertEqual(ok["cur"], "p2")
+        self.assertEqual(ok["switchCalls"][0]["project"], "p1")
+        self.assertEqual(ok["actCalls"][0]["project"], "p1")
+        self.assertIsNone(ok["draft"])
+        self.assertEqual(ok["remembered"], [["9", {"name": "worker", "provider": "claude", "model": "opus"}]])
 
     def test_card_save_meta_failure_keeps_inputs(self):
         block = _between("async function cardSaveMeta()", "function closeDrawer()")
@@ -266,9 +354,8 @@ let fail = true;
             for k in keys:
                 self.assertIn(k, d, (lang, k))
                 self.assertTrue(d[k], (lang, k))
-        self.assertLessEqual(len(CSS.encode("utf-8")), 90 * 1024, "style 超预算")
-        self.assertLessEqual(HTML.count("\n") + 1, 12600, "ui.html 行数超预算")
-        self.assertLessEqual(HTML.count("\n") + 1, 12505, "旧测试行数预算")
+        self.assertLessEqual(len(CSS.encode("utf-8")), MAX_STYLE_BYTES, "style 超预算")
+        self.assertLessEqual(HTML.count("\n") + 1, MAX_HTML_LINES, "ui.html 行数超预算")
 
 
 if __name__ == "__main__":

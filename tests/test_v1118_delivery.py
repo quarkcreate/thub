@@ -128,13 +128,21 @@ class EnterRetryTest(Delivery180Base):
         self.state["on_enter"] = on_enter
         res = self.h.deliver_pass(confirm_sec=0)
         ent = self.h.inbox_read("a")[0]
+        self.assertEqual(ent["status"], "queued")
+        self.assertTrue(ent.get("pasted_wait_enter"))
+        self.assertEqual(ent.get("enter_retries", 0), 0)
+        self.assertEqual(self.state.get("paste"), 1)
+        self.assertEqual(self.state.get("enter"), 1)
+        self.h.ENTER_RETRY_INTERVAL = 0  # 本测试只验补按流程；5 秒间隔由 #417 测试单独验
+        res2 = self.h.deliver_pass(confirm_sec=0)
+        ent = self.h.inbox_read("a")[0]
         self.assertEqual(ent["status"], "delivered")
         self.assertTrue(ent.get("read"))
         self.assertEqual(ent.get("tries"), 1)
         self.assertEqual(ent.get("enter_retries"), 1)
         self.assertEqual(self.state.get("paste"), 1)
         self.assertEqual(self.state.get("enter"), 2)
-        self.assertTrue(any(r[1] == "delivered" for r in res), res)
+        self.assertTrue(any(r[1] == "delivered" for r in res2), res2)
         # 再跑不会再粘/再按 Enter
         self.h.deliver_pass(confirm_sec=0)
         self.assertEqual(self.state.get("paste"), 1)
@@ -152,17 +160,19 @@ class EnterRetryTest(Delivery180Base):
         self.assertFalse(ent.get("read"))
         self.assertTrue(ent.get("input_pending"))
         self.assertEqual(ent.get("tries"), 1)
-        self.assertEqual(ent.get("enter_retries"), 1)
+        self.assertEqual(ent.get("enter_retries", 0), 0)
         self.assertEqual(self.state.get("paste"), 1)
-        self.assertEqual(self.state.get("enter"), 2)
+        self.assertEqual(self.state.get("enter"), 1)
         self.assertTrue(any(r[1] == "enter_stuck" for r in res), res)
+        self.h.ENTER_RETRY_INTERVAL = 0
         for _ in range(4):
             self.h.deliver_pass(confirm_sec=0)
         ent = self.h.inbox_read("a")[0]
-        self.assertEqual(ent["status"], "queued")
+        self.assertEqual(ent["status"], "failed")
+        self.assertTrue(ent.get("input_left"))
         self.assertFalse(ent.get("read"))
         self.assertEqual(self.state.get("paste"), 1)
-        self.assertEqual(self.state.get("enter"), 2)
+        self.assertEqual(self.state.get("enter"), 3)
 
     def test_long_message_folded_placeholder_is_retried(self):
         e = self.queue("第一行\n第二行\n第三行")
@@ -173,6 +183,8 @@ class EnterRetryTest(Delivery180Base):
                 self.state["screen"] = self.output_clear("done")
         self.state["on_paste"] = on_paste
         self.state["on_enter"] = on_enter
+        self.h.deliver_pass(confirm_sec=0)
+        self.h.ENTER_RETRY_INTERVAL = 0
         self.h.deliver_pass(confirm_sec=0)
         ent = self.h.inbox_read("a")[0]
         self.assertEqual(ent["status"], "delivered")
@@ -283,6 +295,7 @@ class ReworkATest(Delivery180Base):
 
     def test_input_content_blocks_other_messages_and_gray_hint_does_not(self):
         # 第一条回车一直被吞，第二条不能粘进同一个输入框
+        self.h.ENTER_RETRY_INTERVAL = 0
         self.queue("first-stuck")
         self.queue("second-must-wait")
         def on_paste(t):
@@ -352,9 +365,11 @@ class ReworkATest(Delivery180Base):
 
     def test_slash_enter_swallowed_not_delivered_but_selection_ui_is(self):
         util.panel_secret(self.h.HOME)
+        self.h.ENTER_RETRY_INTERVAL = 0
         e = self.h.inbox_append("a", "我", "/model opus", extra=util.FROM_PANEL)
         self.state["on_paste"] = lambda t: self.state.__setitem__("screen", self.prompt_with(t))
         self.h.deliver_pass(confirm_sec=0)  # Enter 一直被吞
+        self.h.deliver_pass(confirm_sec=0)
         ent = self.h.inbox_read("a")[0]
         self.assertEqual(ent["status"], "queued")
         self.assertFalse(ent.get("read"))
@@ -736,6 +751,7 @@ class SentRecoveryTest(Delivery180Base):
         def on_enter(n):
             self.state["screen"] = self.output_clear(text)
         self.state["on_enter"] = on_enter
+        self.h.ENTER_RETRY_INTERVAL = 0
         self.h.deliver_pass(confirm_sec=0)
         ent = self.h.inbox_read("a")[0]
         self.assertEqual(ent["status"], "delivered")

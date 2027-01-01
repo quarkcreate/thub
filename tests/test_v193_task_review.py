@@ -217,8 +217,10 @@ class TaskReviewTest(unittest.TestCase):
             to, sender or self.m.current_sender(), msg)
         self.m.watchdog_tick(now=time.time())
         text = "\n".join(e["text"] for e in self.m.inbox_read("boss"))
-        self.assertIn("hub task review <id> --verdict accept|rework", text)
-        self.assertNotIn("验收结论写进任务备注", text)
+        self.assertIn("待验收：#1", text)
+        # #419：系统提醒只写事实，不再重复操作说明
+        self.assertNotIn("hub task review <id> --verdict accept|rework", text)
+        self.assertNotIn("请验收", text)
 
     def test_review_identity_requires_project_and_static_role(self):
         with mock.patch.object(self.m, "_chief_boss_name", lambda: "chief"):

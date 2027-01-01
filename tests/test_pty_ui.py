@@ -85,9 +85,11 @@ class PtyUiContractTest(unittest.TestCase):
         self.assertIn("终端连接超时，已切回原始屏幕", HTML)
         self.assertIn("try { created = ptyCreateTerminal(home, cols, rows); } catch (err)", HTML)
         self.assertNotIn("!ptyTarget.project", HTML)
-        self.assertRegex(HTML, r"function setView\(m\) \{[\s\S]*?ptyFailKey = \"\"")
-        self.assertRegex(HTML, r"function setView\(m\) \{[\s\S]*?if \(m === \"term\"\) \{ screenSeq\+\+;")
-        self.assertRegex(HTML, r"function setHqView\(m\) \{[\s\S]*?if \(m === \"term\"\) \{ hqSeq\+\+;")
+        self.assertRegex(HTML, r"function applyViewMode\(m, home\) \{[\s\S]*?ptyFailKey = \"\"")
+        self.assertRegex(HTML, r"function applyViewMode\(m, home\) \{[\s\S]*?if \(mode === \"term\"\) \{ screenSeq\+\+;")
+        self.assertRegex(HTML, r"function applyViewMode\(m, home\) \{[\s\S]*?if \(mode === \"term\"\) \{ hqSeq\+\+;")
+        self.assertRegex(HTML, r"function setView\(m\) \{\s*return applyViewMode\(m, false\);")
+        self.assertRegex(HTML, r"function setHqView\(m\) \{\s*return applyViewMode\(m, true\);")
 
     def test_terminal_theme_ime_clipboard_image_paste(self):
         self.assertIn("PTY_THEME_LIGHT", HTML)
@@ -100,7 +102,8 @@ class PtyUiContractTest(unittest.TestCase):
         self.assertIn("term.onData", HTML)
         self.assertIn("new TextEncoder().encode", HTML)
         self.assertIn('ws.binaryType = "arraybuffer"', HTML)
-        self.assertIn("ptyTerm.write(new Uint8Array", HTML)
+        self.assertIn("const enc = new TextEncoder().encode(String(text));", HTML)
+        self.assertIn("ptyWs.send(enc);", HTML)
         # xterm 自己处理 IME/键盘：全局确认键转发遇到终端焦点直接放行
         self.assertIn('ae.closest(".term-host")', HTML)
         # Cmd+C / Ctrl+Shift+C 有选区时复制并保持终端焦点
@@ -115,9 +118,46 @@ class PtyUiContractTest(unittest.TestCase):
         self.assertIn("ptyWriteText(paths.join(\" \") + \" \")", HTML)
         self.assertIn("if (ptyReadonly) return;  // 只读时不发请求、不上传", HTML)
         self.assertIn("if (ptyReadonly || !ws || ptyWs !== ws) return;", HTML)
+        # 输出路径：收到的字节以 Uint8Array 交给 ptyWriteFiltered，过滤后仍按字节写进 term，不能先当文本解码
+        self.assertIn("if (u8) { ptyWriteFiltered(ptyTerm, u8); return; }", HTML)
+        self.assertIn("ptyWriteFiltered(ptyTerm, new Uint8Array(buf))", HTML)
+        self.assertRegex(HTML, r"function ptyWriteFiltered\(term, u8\) \{[\s\S]*?term\.write\(u8\);")
         # 复制被拒要有轻量提示
         self.assertIn("navigator.clipboard.writeText(sel).catch(failCopy)", HTML)
         self.assertIn('toast(tr("复制失败，请手动选择"))', HTML)
+
+    def test_pty_filtered_output_preserves_split_utf8_bytes(self):
+        start = HTML.index("function ptyWriteFiltered")
+        end = HTML.index("function ptyOnClose", start)
+        func = HTML[start:end]
+        self.assertIn("term.write(u8)", func)
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("没有 node")
+        tmp = Path(tempfile.mkdtemp(prefix="pty-ui-out-", dir=str(util.TMPBASE)))
+        try:
+            js = tmp / "pty-out.js"
+            js.write_text(
+                "const funcSrc = " + repr(func) + ";\n"
+                "let ptyMouseSgr = false, ptyMouseSuppressed = false;\n"
+                "eval(funcSrc);\n"
+                "const written = [];\n"
+                "const term = { write(x) { written.push(x); } };\n"
+                "const bytes = new TextEncoder().encode('中');\n"
+                "if (bytes.length !== 3) throw new Error('unexpected utf8 len ' + bytes.length);\n"
+                "ptyWriteFiltered(term, bytes.slice(0, 2));\n"
+                "ptyWriteFiltered(term, bytes.slice(2));\n"
+                "if (written.length !== 2) throw new Error('expected two writes');\n"
+                "if (!written.every(x => x instanceof Uint8Array)) throw new Error('written value is not Uint8Array');\n"
+                "const got = new Uint8Array(written.reduce((n, x) => n + x.length, 0));\n"
+                "let off = 0; for (const x of written) { got.set(x, off); off += x.length; }\n"
+                "if (got.length !== bytes.length || !got.every((b, i) => b === bytes[i])) throw new Error('bytes changed: ' + Array.from(got));\n"
+                "console.log('OK');\n", encoding="utf-8")
+            r = subprocess.run([node, str(js)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("OK", r.stdout)
+        finally:
+            util.safe_rmtree(tmp)
 
     def test_new_ui_strings_have_english(self):
         keys = [

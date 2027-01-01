@@ -14,10 +14,11 @@ UI = ROOT / "ui.html"
 HTML = UI.read_text(encoding="utf-8")
 
 # 预算基线（当前约 11937 行 / style 78.9KB / inline script 538.7KB），留少量余量防止继续膨胀
-MAX_HTML_LINES = 12600
+# 2027-01-01 c1 批准：行数 13900、脚本 660 KiB、合计 752 KiB；样式保持 90 KiB。
+MAX_HTML_LINES = 13900
 MAX_STYLE_BYTES = 90 * 1024
-MAX_INLINE_SCRIPT_BYTES = 564 * 1024
-MAX_TOTAL_INLINE_BYTES = 654 * 1024
+MAX_INLINE_SCRIPT_BYTES = 660 * 1024
+MAX_TOTAL_INLINE_BYTES = 752 * 1024
 
 KEY_IDS = (
     "sidebar", "sbHead", "sbScroll", "sbProjects", "sbQuota",

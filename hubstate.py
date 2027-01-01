@@ -217,6 +217,79 @@ def has_session_input(text):
     return False
 
 
+_ONBOARD_THEME_MARK = re.compile(r"text\s+style\s+that\s+looks\s+best|Choose\s+the\s+text\s+style\b|To\s+change\s+this\s+later,?\s*run\s+/theme|Auto\s*\(match\s+terminal\)|Dark\s+mode|Light\s+mode", re.I)
+_ONBOARD_THEME_FOOT = re.compile(
+    r"^\s*(?:↑/↓\s*(?:to\s+)?navigate\s*·\s*)?enter\s+to\s+continue"
+    r"(?:\s*·\s*ctrl\+t\s+to\s+disable\s+highlighting)?\s*$", re.I)
+_ONBOARD_LOGIN_OPT = re.compile(r"Claude\s+account\b|Anthropic\s+Console\s+account|(?:Third|3rd)[- ]party\s+platform", re.I)
+_ONBOARD_SECURITY_BODY = re.compile(
+    r"Claude\s+can\s+make\s+mistakes|prompt\s+injection|review\s+them|"
+    r"responsible\s+for\s+Claude|code\s+you\s+trust|code\.claude\.com/docs/en/security", re.I)
+_ONBOARD_PRESS_ENTER = re.compile(r"Press\s+Enter\s+to\s+continue", re.I)
+_ONBOARD_CURSOR_OPT = re.compile(r"^\s*[❯›>]\s+\S")
+_ONBOARD_TRANSCRIPT = re.compile(r"^\s*[⏺●⎿•]")
+_ONBOARD_TAIL_BUSY = re.compile(r"^\s*[⏵⏸✶✻✢✳✽]")
+_ONBOARD_BARE_PROMPT = re.compile(r"^\s*[❯›>]\s*$")
+
+
+def onboard_screen(text, kind=None):
+    """Claude Code 首次使用/登录选择屏：theme / security_notes / login_method；不是返回 ""。
+    只认真正占住当前画面的首屏：屏幕尾部（去掉空行）就是这一屏，下面没有输入框、状态行或正在干活的标志；
+    会话里引用/讨论这些文字或 cat 出来的文件（上面有 ⏺ 等记录行或下面有输入框）都不算。
+    信任目录框不在这里（沿用现有确认框，必须由用户自己点）。"""
+    if kind and str(kind).lower() not in ("claude", "ollama"):
+        return ""
+    if not text or not str(text).strip():
+        return ""
+    clean = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", str(text))
+    raw = blank_composer(clean)
+    lines = raw.splitlines()
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if not lines:
+        return ""
+    if composer_span(lines) or has_session_input(clean):
+        return ""
+    nonempty = [l for l in lines if l.strip()][-80:]
+    if not nonempty:
+        return ""
+    tail_text = "\n".join(nonempty)
+    if has_busy_status(tail_text):
+        return ""
+    if any(_ONBOARD_TRANSCRIPT.match(l) for l in nonempty):
+        return ""
+    if any(_ONBOARD_TAIL_BUSY.match(l) for l in nonempty):
+        return ""
+    if any(_ONBOARD_BARE_PROMPT.match(l) for l in nonempty[-12:]):
+        return ""
+    joined = " ".join(tail_text.split())
+    last = nonempty[-1].strip()
+    if _ONBOARD_PRESS_ENTER.fullmatch(last):
+        body = "\n".join(nonempty[:-1])
+        if len({m.lower() for m in _ONBOARD_SECURITY_BODY.findall(body)}) >= 2:
+            return "security_notes"
+    if _ONBOARD_LOGIN_OPT.search(joined):
+        has_cur = any(LOGIN_MENU_CURSOR.match(l) for l in nonempty)
+        dialog_foot = re.search(r"\b(?:enter|return)\s+to\s+(?:confirm|select|continue|submit)|esc\s+to\s+cancel\b",
+                                last, re.I)
+        if has_cur and not dialog_foot:
+            return "login_method"
+    if _ONBOARD_THEME_FOOT.match(last):
+        region = nonempty[:-1]
+        has_cur = any(_ONBOARD_CURSOR_OPT.match(l) for l in region)
+        if has_cur and _ONBOARD_THEME_MARK.search(joined):
+            return "theme"
+    return ""
+
+
+_ONBOARD_STATE = {"theme": "ask", "security_notes": "ask", "login_method": "needs_login"}
+
+
+def onboard_state(text, kind=None):
+    """首屏对应的会话状态；不是首屏返回 ""。状态归类只在这里写一次。"""
+    return _ONBOARD_STATE.get(onboard_screen(text, kind), "")
+
+
 def needs_login(text, kind=None):
     """Recognize provider login screens, excluding framed session input prompts."""
     text = blank_composer(text)
@@ -958,6 +1031,8 @@ def key_menu(text):
     下面还有输入框、正在干活、引用/代码块里照抄的都不算。确认框（认得出选项、问卷、问“要不要允许”）
     不是菜单，照旧按确认框处理。拿不准返回 ""。
     """
+    if onboard_screen(text):
+        return ""
     lines = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text or "").splitlines()
     while lines and not lines[-1].strip():
         lines.pop()
@@ -1037,13 +1112,10 @@ def _bar_says_running(lines):
     return any(re.match(r"^\s*(?:⏵⏵|⏸)\s+.*\besc to interrupt\b", line, re.I) for line in bottom)
 
 
-def screen_status(text, kind, quota_fn):
-    text = blank_composer(text)
+def _screen_status_body(text, kind, quota_fn):
+    """屏幕状态判断本体；text 已经过 blank_composer。首屏由 screen_status/_detect_cli 先行统一判断。"""
     tail = text.splitlines()[-25:]
     joined = "\n".join(tail)
-    if str(kind or "").lower() == "shell":
-        # 纯终端会话不是 AI CLI：没有确认框代批，也不识别额度用完
-        return "off" if EXIT.search(joined) else "idle"
     if (has_active_dialog("\n".join(text.splitlines()[-40:])) or question_dialog(text)
             or unread_dialog(joined)):
         return "ask"
@@ -1054,6 +1126,19 @@ def screen_status(text, kind, quota_fn):
     if EXIT.search(joined):
         return "off"
     return "idle"
+
+
+def screen_status(text, kind, quota_fn):
+    text = blank_composer(text)
+    tail = text.splitlines()[-25:]
+    joined = "\n".join(tail)
+    if str(kind or "").lower() == "shell":
+        # 纯终端会话不是 AI CLI：没有确认框代批，也不识别额度用完
+        return "off" if EXIT.search(joined) else "idle"
+    ob = onboard_state(text, kind)
+    if ob:
+        return ob
+    return _screen_status_body(text, kind, quota_fn)
 
 
 STATUS_HINT = re.compile(
@@ -1282,6 +1367,9 @@ def _detect_cli(name, kind, alive, running, capture, quota_fn, state_dir, now=No
         if age <= RECHECK_SECONDS:
             return data["state"], LABELS[data["state"]], "hook"
     login_text = capture(0)
+    ob = onboard_state(login_text, kind)
+    if ob:
+        return ob, LABELS[ob], "screen"
     if needs_login(login_text, kind):
         return "needs_login", LABELS["needs_login"], "screen"
     if kind in ("claude", "ollama"):
@@ -1318,5 +1406,5 @@ def _detect_cli(name, kind, alive, running, capture, quota_fn, state_dir, now=No
             elif st in ("busy", "idle", "ask"):
                 return st, LABELS[st], "hook"
             # st == "off" 或未知：屏幕兜底（可能已重启/挂掉）
-    st = screen_status(login_text, kind, quota_fn)
+    st = _screen_status_body(blank_composer(login_text), kind, quota_fn)
     return st, LABELS.get(st, st), "screen"

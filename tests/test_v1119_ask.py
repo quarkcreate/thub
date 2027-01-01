@@ -289,13 +289,19 @@ class PanelApproveTest(unittest.TestCase):
     def approve(self, text):
         t = FakeTerm(text)
         self.ui.screen = lambda n, h=0, fresh=False: t.capture()
-        self.ui.tmux = lambda *a: t.key(a[-1])
+        def tmux(*a):
+            if a and a[0] == "display-message":
+                return None
+            return t.key(a[-1])
+        self.ui.tmux = tmux
         return self.ui._panel_approve("w"), t
 
     def test_approval_rechecks_screen_with_fresh_capture(self):
         t = FakeTerm(sample("ollama"))
 
         def tmux(*a):
+            if a and a[0] == "display-message":
+                return None
             if a and a[0] == "capture-pane":
                 return types.SimpleNamespace(returncode=0, stdout=t.capture())
             t.key(a[-1])

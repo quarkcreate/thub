@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """C5-step3+4 纯审批/页脚/抓屏辅助模块（仅标准库，无副作用）。
 
 本模块不读写文件、不加锁、不启动子进程、不反向导入 hub/ui，也不在导入时绑定可变路径。
@@ -131,6 +130,64 @@ def unrecognized_line(text):
         return ""
     line = clean[m.start():].splitlines()[0].strip()
     return line[:200] or "Unrecognized command"
+
+
+_COMMAND_ERROR_LINE = re.compile(
+    r"^\s{0,1}(?:[•●∷◦▪▸◆◇※·]\s*)?(?:Unrecognized\s+command|Unknown\s+command)\b", re.I)
+_COMMAND_ERROR_ANY = re.compile(r"(?:Unrecognized\s+command|Unknown\s+command)\b", re.I)
+_UNRECOGNIZED_CODE_HINT = re.compile(
+    r"\bre\.(?:compile|I|IGNORECASE)\b|=\s*re\.|\bdef\s+\w+|\bimport\s+\w+|\bclass\s+\w+", re.I)
+
+
+def command_error_line(text):
+    clean = strip_ansi(text or "")
+    m = _COMMAND_ERROR_ANY.search(clean)
+    if not m:
+        return ""
+    return clean[m.start():].splitlines()[0].strip()[:200]
+
+
+def command_error_near_input(text, message, find_input_region_fn=None):
+    """只认斜杠命令在输入框上方新出现的命令行报错行。
+
+    普通消息不做这项检查；斜杠命令只认输入框上方、开头允许一个项目符号、形如
+    Unrecognized command / Unknown command、且含有本条命令名的行（源码、引用、工具输出不算）。
+    """
+    raw_msg = str(message or "").strip()
+    if not raw_msg.startswith("/"):
+        return ""
+    cmd = raw_msg.split()[0]
+    clean = strip_ansi(text or "")
+    lines = clean.splitlines()
+    if not cmd or not lines or find_input_region_fn is None:
+        return ""
+    try:
+        region = find_input_region_fn(lines)
+    except Exception:
+        region = None
+    if not region:
+        return ""
+    prompt_idx = region[0]
+    if prompt_idx <= 0:
+        return ""
+    for i in range(prompt_idx - 1, -1, -1):
+        line = lines[i]
+        s = line.strip()
+        if not s or is_box_rule_line(line):
+            continue
+        if not _COMMAND_ERROR_LINE.match(line):
+            continue
+        if len(line) - len(line.lstrip()) > 1:
+            continue
+        if _UNRECOGNIZED_CODE_HINT.search(s):
+            continue
+        prev = lines[i - 1] if i > 0 else ""
+        if re.match(r"^\s*(?:[⏺⎿│┃]|```|~~~|>\s)", prev):
+            continue
+        if cmd.lower() not in s.lower():
+            continue
+        return command_error_line(s)
+    return ""
 
 
 def is_box_rule_line(line):

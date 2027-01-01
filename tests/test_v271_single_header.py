@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 import util
+from test_v240_ui_budget import MAX_HTML_LINES, MAX_STYLE_BYTES
 
 ROOT = util.ROOT
 HTML = (ROOT / "ui.html").read_text(encoding="utf-8")
@@ -145,8 +146,8 @@ console.log(JSON.stringify({running, stopped}));
 
     def test_style_budget_guard_for_header_merge(self):
         self.assertEqual(CSS.count("{"), CSS.count("}"))
-        self.assertLessEqual(len(CSS.encode("utf-8")), 88 * 1024, "内联样式超预算")
-        self.assertLessEqual(HTML.count("\n") + 1, 12500, "ui.html 行数超预算")
+        self.assertLessEqual(len(CSS.encode("utf-8")), MAX_STYLE_BYTES, "内联样式超预算")
+        self.assertLessEqual(HTML.count("\n") + 1, MAX_HTML_LINES, "ui.html 行数超预算")
 
 
 if __name__ == "__main__":

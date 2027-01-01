@@ -197,6 +197,8 @@ class FullDialogApproveTest(unittest.TestCase):
         self.hist = "\n".join(hlines[:-len(vlines)] + vlines)
 
     def _tmux(self, *a):
+        if a and a[0] == "display-message":
+            return None
         k = a[-1]
         self.keys.append(k)
         if k == "Enter":

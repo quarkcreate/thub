@@ -128,7 +128,8 @@ const server = http.createServer((req, res) => {
     if (CONVS[key]) return send({available: true, messages: CONVS[key]});
     return send({available: false, reason: "没有找到该会话的 transcript 文件"});
   }
-  if (u.pathname === "/api/pending") return send({items: []});
+  if (u.pathname === "/api/pending") return send({items: [{project: "p1", name: "asker", category: "ask", kind: "ask",
+    ask_text: "Do you want to proceed?", ask_choice: "ok", ask_sig: "", action: "ask_user", reason: "", risk: "medium"}]});
   if (u.pathname === "/api/providers") return send(PROVIDERS);
   if (u.pathname === "/api/agy-models") return send({ok: true, cached: true, models: [{id: "gemini-pro-orchestrator", name: "Gemini Pro Orchestrator"},
     {id: "claude-opus-5-5-thinking", name: "Claude Opus 5.5 Thinking"}]}, AGY_DELAY);
@@ -285,17 +286,19 @@ async function main() {
       return {init, open, arrow, esc, outside, quick, settings};
     })()`);
     const hdrTexts = hdr.init.btns.map(b => b.text);
-    check(hdrTexts.includes("＋ 新任务") && hdr.init.btns.find(b => b.text === "＋ 新任务").primary &&
-      hdrTexts.includes("＋ 新会话") && hdrTexts.includes("在 iTerm 打开") && hdrTexts.includes("更多 ▾") &&
+    check(hdrTexts.includes("任务：进行中 1 · 卡住 0 ▸") && hdrTexts.some(x => x.startsWith("待处理")) &&
+      hdrTexts.includes("＋ 新建项目") && hdr.init.btns.find(b => b.text === "＋ 新会话").primary &&
+      hdrTexts.includes("检查器") && hdrTexts.includes("在 iTerm 打开") && hdrTexts.includes("更多 ▾") &&
       !hdr.init.quickInHeader && !hdr.init.settingsInHeader && !hdrTexts.includes("设置") && !hdrTexts.includes("快速接入") &&
       !hdr.init.headerText.includes("投递器") && hdr.init.moreDisplay === "none" && hdr.init.aria === "false" &&
       hdr.init.recoverDisplay === "none" && hdr.init.deliverdStateDisplay === "none" &&
       hdr.open.display === "block" && hdr.open.aria === "true" && hdr.open.focused &&
-      hdr.open.items.join(",") === "快速接入,设置" && hdr.arrow === "设置" &&
+      hdr.open.items[0] === "快速接入" && hdr.open.items[1] === "设置" &&
+      hdr.open.items.some(x => x.startsWith("省内存模式")) && hdr.open.items.some(x => x.includes("桌面通知")) && hdr.arrow === "设置" &&
       hdr.esc.display === "none" && hdr.esc.aria === "false" && hdr.esc.focusBtn &&
       hdr.outside.display === "none" && hdr.quick.menu === "none" && hdr.quick.dlg &&
       hdr.settings.menu === "none" && hdr.settings.dlg,
-      "顶栏第一批：只留新任务主按钮 + 次按钮（新会话/iTerm/更多），快速接入与设置收进“更多”菜单；键盘与点外部可关；正常时不显示投递器",
+      "顶栏：任务板/待处理/新建项目/新会话主按钮/检查器/iTerm/更多，快速接入与设置收进“更多”菜单；键盘与点外部可关；正常时不显示投递器",
       JSON.stringify(hdr));
 
     const bar = await evalJs(`(() => {
@@ -355,11 +358,11 @@ async function main() {
         sbScroll: cs("#sbScroll").scrollbarWidth, screenScroll: cs("#screen").scrollbarWidth};
     })()`);
     check(css.idle === "#2e9d5b" && css.shadow && css.hover && css.dialogRadius === "12px" && css.dialogShadow !== "none" &&
-      css.btnRadius === "6px" && css.sbitemRadius === "8px" && css.sbagentRadius === "6px" &&
+      css.btnRadius === "8px" && css.sbitemRadius === "8px" && css.sbagentRadius === "6px" &&
       css.statusNums.includes("tabular-nums") && css.cardNums.includes("tabular-nums") && css.vwinNums.includes("tabular-nums") &&
       css.statusBorder === "solid" && css.tabBorder === "rgba(0, 0, 0, 0)" &&
       css.sbScroll === "thin" && css.screenScroll === "thin",
-      "B2：语义色/阴影 token、三档圆角（弹窗12/卡片8/按钮6）、数字等宽、虚线只留拖放、未选中标签扁平、6px 细滚动条",
+      "B2：语义色/阴影 token、三档圆角（弹窗/卡片12、按钮/项目行8、徽章/会话行6）、数字等宽、虚线只留拖放、未选中标签扁平、6px 细滚动条",
       JSON.stringify(css));
 
     await cmd("Emulation.setDeviceMetricsOverride", {width: 900, height: 900, deviceScaleFactor: 1, mobile: false});
@@ -389,7 +392,7 @@ async function main() {
     // ===== 第二批 =====
     // 1) 圆点统一 / 筛选胶囊短文案与 230px 完整露出 / 会话行名字靠左状态靠右同一行
     const u1 = await evalJs(`(async () => {
-      const headIs = async n => { for (let i = 0; i < 100 && document.querySelector("#ahead .t").textContent.trim() !== disp(S.agents.find(a => a.name === n)); i++) await new Promise(r => setTimeout(r, 50)); };
+      const headIs = async n => { for (let i = 0; i < 100 && !(document.querySelector("#tabs .tab.sel") && document.querySelector("#tabs .tab.sel").dataset.name === n && document.querySelector("#ahead .sbdot")); i++) await new Promise(r => setTimeout(r, 50)); };
       pick("worker"); await new Promise(r => setTimeout(r, 250)); await headIs("worker");
       const busy = {head: document.querySelector("#ahead .sbdot").className, tab: document.querySelector('#tabs .tab[data-name="worker"] .sbdot').className,
         side: document.querySelector('#sbProjects [data-agent="worker"] .sbdot').className, exp: agentDot(S.agents.find(a => a.name === "worker"))};
@@ -515,7 +518,7 @@ async function main() {
       pick("asker"); await new Promise(r => setTimeout(r, 350));
       const ask = {more: more.style.display, aria: btn.getAttribute("aria-expanded"),
         banner: document.getElementById("banner").innerText,
-        hasKeys: ["↑","↓","回车","Esc","切换模式","中断","对话","原始屏幕"].every(t => [...keys.querySelectorAll("button")].some(b => b.textContent.trim() === t)),
+        hasKeys: ["↑","↓","回车","Esc","切换模式","中断","对话","文本","终端"].every(t => [...keys.querySelectorAll("button")].some(b => b.textContent.trim() === t)),
         staticHint: keys.innerText.includes("等确认时")};
       pick("idle1"); await new Promise(r => setTimeout(r, 300));
       const after = {more: more.style.display, aria: btn.getAttribute("aria-expanded")};
@@ -529,7 +532,7 @@ async function main() {
       return {idle, opened, closed, ask, after, hqIdle, hqAsk};
     })()`);
     check(c4.idle.btn === "⌨ 按键" && c4.idle.more === "none" && c4.idle.aria === "false" && !c4.idle.staticHint && !c4.idle.homeStatic &&
-      c4.idle.texts.includes("中断") && c4.idle.texts.includes("对话") && c4.idle.texts.includes("原始屏幕") &&
+      c4.idle.texts.includes("中断") && c4.idle.texts.includes("对话") && c4.idle.texts.includes("文本") && c4.idle.texts.includes("终端") &&
       c4.opened.more === "inline-flex" && c4.opened.aria === "true" &&
       ["↑","↓","回车","Esc","切换模式"].every(t => c4.opened.texts.includes(t)) && c4.closed.more === "none" &&
       c4.ask.more === "inline-flex" && c4.ask.aria === "true" && c4.ask.banner.includes("↑↓ 选择，回车确认") &&
@@ -542,9 +545,11 @@ async function main() {
     // 5) 定稿 a：状态条友好模型名、目录 ~ 缩写、拿不到的项不显示
     const a1 = await evalJs(`(async () => {
       pick("idle1"); await new Promise(r => setTimeout(r, 300));
-      const good = document.getElementById("statusbar").innerText;
+      const goodBar = document.getElementById("statusbar");
+      const good = goodBar.innerText + "\\n" + goodBar.title;
       pick("plain"); await new Promise(r => setTimeout(r, 300));
-      const bad = document.getElementById("statusbar").innerText;
+      const badBar = document.getElementById("statusbar");
+      const bad = badBar.innerText + "\\n" + badBar.title;
       return {good, bad};
     })()`);
     check(a1.good.includes("模型 Opus 5.6") && a1.good.includes("目录 ~/hub-work") &&
@@ -569,10 +574,10 @@ async function main() {
       const tech = ["statusLine", "transcript", "投递器"].filter(w => document.body.innerText.includes(w));
       return {raw, conv, tech};
     })()`);
-    check(b1.raw.tag === "block" && b1.raw.tagText === "原始屏幕" && b1.raw.rightOk && b1.raw.topOk &&
+    check(b1.raw.tag === "block" && b1.raw.tagText === "文本" && b1.raw.rightOk && b1.raw.topOk &&
       b1.raw.text.includes("P1-PLAIN-RAW-MARKER") && !b1.raw.explains &&
-      b1.conv.tag === "none" && b1.conv.hasConv && b1.tech.length === 0,
-      "定稿 b：没有对话视图时不解释、直接显示原始屏幕并在右上角小字“原始屏幕”；有对话视图时隐藏；界面不出现 statusLine/transcript/投递器",
+      b1.conv.tag === "block" && !b1.conv.hasConv && b1.conv.text.includes("P1-CHATTY-RAW-MARKER") && b1.tech.length === 0,
+      "定稿 b：对话视图已隐藏，统一直接显示文本屏幕并在右上角小字“文本”；界面不出现 statusLine/transcript/投递器",
       JSON.stringify(b1));
 
     // 7) 首页原始屏幕标签 + 首页静态提示已删
@@ -587,9 +592,9 @@ async function main() {
       const staticHint = document.body.innerText.includes("大总管等确认时");
       return {convTag, raw, back, staticHint};
     })()`);
-    check(h1.convTag === "none" && h1.raw.tag === "block" && h1.raw.tagText === "原始屏幕" &&
-      h1.raw.text.includes("HQ-BOSS-RAW-MARKER") && h1.back === "none" && !h1.staticHint,
-      "首页：原始屏幕视图/无对话视图时右上角小字“原始屏幕”，对话视图隐藏；首页静态键盘提示已删除",
+    check(h1.convTag === "block" && h1.raw.tag === "block" && h1.raw.tagText === "文本" &&
+      h1.raw.text.includes("HQ-BOSS-RAW-MARKER") && h1.back === "block" && !h1.staticHint,
+      "首页：统一文本视图右上角小字“文本”（旧对话入口隐藏）；首页静态键盘提示已删除",
       JSON.stringify(h1));
 
     // ===== 第三批 + 第二批四处修补 =====
@@ -619,7 +624,7 @@ async function main() {
       fetchJSON = origFetch; P = origP;
       return {afterFail, afterOk, firstOpts, secondOpts};
     })()`);
-    check(fix1.afterFail && fix1.afterOk && fix1.firstOpts.join(",") === "" &&
+    check(fix1.afterFail && fix1.afterOk && fix1.firstOpts.join(",") === ",shell" && fix1.secondOpts.includes("shell") &&
       fix1.secondOpts.includes("claude") && fix1.secondOpts.includes("codex"),
       "厂商清单读取失败时 P 保持 null、下次再读；新建会话合并到 loadProviders：第一次失败、第二次成功后有厂商",
       JSON.stringify(fix1));
@@ -800,6 +805,7 @@ async function main() {
       const p2 = {open: document.getElementById("dProject").open, err: document.getElementById("pErr").textContent};
       document.getElementById("dProject").close();
       await openWizard();
+      const wn1 = document.getElementById("wizName"); wn1.value = ""; wn1.dispatchEvent(new Event("input"));
       await startWizard();
       const w1 = {open: document.getElementById("dWizard").open, err: document.getElementById("wizNameErr").textContent,
         wizErr: document.getElementById("wizErr").textContent};
@@ -832,7 +838,7 @@ async function main() {
     })()`);
     QUICK_ITEMS = [];
     const b5 = Object.assign({}, b5a, b5b);
-    check(b5.p1.open && b5.p1.err.includes("项目名只能") &&
+    check(b5.p1.open && b5.p1.err === "请填项目名" &&
       b5.p2.open && b5.p2.err === "工作目录不能是家目录根，请另选一个文件夹" &&
       b5.w1.open && b5.w1.err === "请填项目名" && b5.w1.wizErr === "" &&
       b5.w2.open && b5.w2.err === "工作目录不能是家目录根，请另选一个文件夹" &&
@@ -861,7 +867,7 @@ async function main() {
       await refresh(); await drawScreen(); pick("worker"); await new Promise(r => setTimeout(r, 250));
       return {emptySide, noSel, emptyProj, opened};
     })()`);
-    check(b4.emptySide.includes("还没有项目") && b4.emptySide.includes("＋ 新建项目") &&
+    check(b4.emptySide.includes("还没有项目") && !b4.emptySide.includes("＋ 新建项目") &&
       b4.noSel.hasBtn && b4.noSel.text.includes("＋ 新会话") && b4.noSel.text.includes("左边选一个会话") &&
       b4.emptyProj.text.includes("这个项目还没有会话") && b4.emptyProj.text.includes("＋ 新会话") && b4.opened,
       "B4 空状态：首页没有项目有说明+新建项目按钮；没选会话/空项目页有说明+“＋ 新会话”，点按钮能打开新建会话",

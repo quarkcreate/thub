@@ -61,19 +61,25 @@ if [ -d "$BACKUP_DIR" ]; then
 else
   echo "提示：真实备份目录 $BACKUP_DIR 不存在，跳过备份目录前后核对" >&2
 fi
+rc=0
+set +e
 python3 -m unittest discover -s tests -v
+UNIT_RC=$?
+if [ "$UNIT_RC" -ne 0 ]; then rc=$UNIT_RC; fi
 if command -v node >/dev/null 2>&1; then
   echo "--- 前端纯函数单测（node） ---"
-  node tests/web/test_pure.js
-  node tests/web/test_scroll145.js
-  node tests/web/test_i18n.js
+  for _js in tests/web/test_pure.js tests/web/test_scroll145.js tests/web/test_i18n.js; do
+    node "$_js"
+    _r=$?
+    if [ "$_r" -ne 0 ] && [ "$rc" -eq 0 ]; then rc=$_r; fi
+  done
 fi
+set -e
 HOME_AFTER=$(snapshot_dir "$HOME/tmuxhub"; snapshot_dir "$HOME/agenthub")
 TMUX_AFTER=""
 if [ "$TMUX_OK" = 1 ]; then TMUX_AFTER=$(default_tmux_windows); fi
 BACKUP_AFTER=""
 if [ "$BACKUP_OK" = 1 ]; then BACKUP_AFTER=$(snapshot_repos "$BACKUP_DIR" "$BACKUP_EXCLUDES"); fi
-rc=0
 if [ "$HOME_BEFORE" != "$HOME_AFTER" ]; then
   # 安装目录是正在运行的真实数据目录；后台服务会正常写，不能当测试失败
   echo "提示：$REAL_ROOT 在测试期间有改动（正在用的数据，允许；测试自身仍强制隔离）" >&2

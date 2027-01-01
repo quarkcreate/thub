@@ -47,7 +47,8 @@ class DetectAndRulesTest(unittest.TestCase):
     def test_detect_connections_has_key_for_api(self):
         self.h.load_providers = lambda: {"deepseek": {"name": "DeepSeek", "needs_key": True,
                                                       "default_model": "x"}}
-        d = self.h.detect_connections(which=lambda c: None, http_ok=lambda *a, **k: False,
+        d = self.h.detect_connections(which=lambda c: "/bin/claude" if c == "claude" else None,
+                                      http_ok=lambda *a, **k: False,
                                       key_get=lambda pid: True, home=self.tmp)
         api = next(i for i in d["items"] if i["id"] == "deepseek")
         self.assertTrue(api["has_key"])

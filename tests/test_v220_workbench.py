@@ -55,7 +55,10 @@ class WorkbenchTest(unittest.TestCase):
         self.assertIn('"/api/task_diff?id="', wb_block)
         self.assertIn('"&snapshot_only=1&gen="', wb_block)
         self.assertNotIn("setInterval", wb_block)
-        self.assertNotIn("setTimeout", wb_block)
+        # 工作台不用轮询；只允许文件树筛选防抖和切项目后一次性加载两处 setTimeout
+        self.assertEqual(wb_block.count("setTimeout("), 2)
+        self.assertIn('wbTreeTimer = setTimeout(() => { wbTreeEnsureLoaded("", true); wbRender(); }, 180);', wb_block)
+        self.assertIn('setTimeout(() => wbTreeEnsureLoaded(""), 0);', wb_block)
         self.assertNotIn("/api/wb", wb_block)
         self.assertNotIn("WebSocket", wb_block)
 
@@ -151,12 +154,14 @@ async function flush() { await new Promise(r => setTimeout(r, 0)); }
   out.filesReq = requests.slice();
   out.loadingHtml = bodyEl.innerHTML;
   const r = pending.shift();
+  const treeReq = pending.shift();
   r.resolve({ok: true, data: {
     snapshot: true, source: "snapshot", snapshot_gen: 2, cwd: "/repo", has_more: false, truncated: false,
     files: [{path: "src/a.py", added: 2, deleted: 1}, {path: "docs/new.md", added: 1, deleted: 0}],
     untracked: ["docs/new.md"],
     diff: "diff --git a/src/a.py b/src/a.py\n--- a/src/a.py\n+++ b/src/a.py\n@@ -1,1 +1,2 @@\n-old\n+new\n+add\ndiff --git a/docs/new.md b/docs/new.md\nnew file mode 100644\n--- /dev/null\n+++ b/docs/new.md\n@@ -0,0 +1,1 @@\n+hello\n"
   }});
+  treeReq.resolve({ok: true, data: {ok: true, root_name: "repo", items: []}});
   await flush();
   out.filesHtml = bodyEl.innerHTML;
   out.requestsAfterFiles = requests.length;
@@ -222,18 +227,20 @@ async function flush() { await new Promise(r => setTimeout(r, 0)); }
         self.assertIn("任务二", o["taskHtml"])
         self.assertEqual(o["taskCount"], "2")
         self.assertEqual(o["noPollingRequests"], 0)
-        self.assertEqual(o["filesReq"], ["/api/task_diff?id=1&snapshot_only=1&gen=2"])
-        self.assertIn("正在加载差异…", o["loadingHtml"])
+        self.assertEqual(o["filesReq"], ["/api/task_diff?id=1&snapshot_only=1&gen=2", "/api/tree?path=&project=p1"])
+        # 文件页已改为项目文件树，加载态显示在树区域
+        self.assertIn("加载中…", o["loadingHtml"])
+        self.assertIn("筛选文件", o["loadingHtml"])
         self.assertIn("src/a.py", o["filesHtml"])
         self.assertIn("docs/new.md", o["filesHtml"])
         self.assertIn("+2", o["filesHtml"])
-        self.assertEqual(o["requestsAfterFiles"], 1)
+        self.assertEqual(o["requestsAfterFiles"], 2)
         self.assertIn("dline add", o["diffHtml"])
         self.assertIn("dline del", o["diffHtml"])
         self.assertIn("new", o["diffHtml"])
         self.assertIn("快照 #2", o["diffHtml"])
-        self.assertEqual(o["requestsAfterDiff"], 1)
-        self.assertEqual(o["requestsAfterTabs"], 1)
+        self.assertEqual(o["requestsAfterDiff"], 2)
+        self.assertEqual(o["requestsAfterTabs"], 2)
         self.assertIn("docs/new.md", o["selectedFileHtml"])
         self.assertNotIn("src/a.py", o["selectedFileHtml"])
         self.assertIn("src/a.py", o["clearedHtml"])

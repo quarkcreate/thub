@@ -14,7 +14,7 @@ class TestV193A5Ui(unittest.TestCase):
         keys = HTML.split('<div id="keys">', 1)[1].split("</div>", 1)[0]
         for bar, fn in ((home, "setHqView"), (keys, "setView")):
             self.assertRegex(bar, rf'<button data-view="chat" aria-pressed="false" onclick="{fn}\(\'chat\'\)" style="display:none">对话</button>')
-            self.assertIn(f'data-view="raw" aria-pressed="false" onclick="{fn}(\'raw\')">原始屏幕</button>', bar)
+            self.assertIn(f'data-view="raw" aria-pressed="false" onclick="{fn}(\'raw\')">文本</button>', bar)
             self.assertIn(f'data-view="term" aria-pressed="false" onclick="{fn}(\'term\')">终端</button>', bar)
         self.assertIn('#hqViewKeys button[aria-pressed="true"], #keys button[aria-pressed="true"]', HTML)
         act = HTML.split("function cmdPaletteActionItems()", 1)[1].split("function cmdPaletteFilterItems", 1)[0]

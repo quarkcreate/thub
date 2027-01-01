@@ -263,7 +263,7 @@ async function main() {
     await evalJs(`location.hash = "#/p/p1"`);
     await waitJs(`document.querySelectorAll('#sbProjects [data-agent]').length >= 4 && document.querySelector('#sbProjects [data-project="p1"] .sbtag-quota')`, "项目页侧栏加载");
     await evalJs(`pick("worker")`);
-    await waitJs(`document.getElementById("screen").textContent.includes("已有对话内容")`, "worker 对话加载");
+    await waitJs(`document.getElementById("screen").textContent.includes("RAW-worker")`, "worker 文本屏幕加载");
 
     // 1) 侧栏长项目名 + 单会话额度标签 @900 深色/浅色；窄侧栏 210px
     const dark = await evalJs(layoutInfo("p1"));
@@ -272,11 +272,11 @@ async function main() {
     await waitJs(`!matchMedia('(prefers-color-scheme: dark)').matches`, "切换浅色");
     const light = await evalJs(layoutInfo("p1"));
     const shotSideLight = await screenshot("side-long-light-900.png");
-    const okLayout = x => !!x && x.win === 900 && x.sideW === 230 &&
+    const okLayout = x => !!x && x.win === 900 && x.sideW === 276 &&
       x.name.includes("市场调研与竞品分析报告") && x.nameW >= 40 &&
       x.nameOverflow === "hidden" && x.nameEllipsis === "ellipsis" &&
       x.short.startsWith("q1 额度用完") && x.shortW >= 40 && x.shortSW <= x.shortCW && x.shortVisible &&
-      x.tagW >= 56 && x.tagW <= 80 && x.tagLeft >= x.nameRight - 1 &&
+      x.tagW >= 56 && x.tagW <= 110 && x.tagLeft >= x.nameRight - 1 &&
       x.tagRight <= x.rowRight + 1 && x.rowSW <= x.rowCW + 1 &&
       x.tagTitle.includes("q1 额度用完") && x.tagTitle.includes("恢复");
     check(okLayout(dark) && okLayout(light) && shotSideDark.size > 1000 && shotSideLight.size > 1000,
@@ -295,20 +295,20 @@ async function main() {
     check(seen900.length === 3 && seen900.every(x => x.ok && x.text.endsWith(" 额度用完")),
       "会话名再长，侧栏标签里的“额度用完”也完整露出", JSON.stringify(seen900));
 
-    // 窄侧栏（<900px 手动展开为 210px）
+    // 窄侧栏（<900px 手动展开为 240px）
     await cmd("Emulation.setDeviceMetricsOverride", {width: 800, height: 900, deviceScaleFactor: 1, mobile: false});
     await waitJs(`innerWidth === 800`, "切到 800px");
     // 窄了会自动收起，比 innerWidth 变化晚一拍：等它收起再展开，不然展开后又被收回去
     await waitJs(`document.body.classList.contains("sidebar-collapsed")`, "窄屏自动收起");
     await evalJs(`document.getElementById("sbToggle").click()`);
-    await waitJs(`!document.body.classList.contains("sidebar-collapsed") && Math.round(document.getElementById("sidebar").getBoundingClientRect().width) === 210`, "窄侧栏展开");
+    await waitJs(`!document.body.classList.contains("sidebar-collapsed") && Math.round(document.getElementById("sidebar").getBoundingClientRect().width) === 240`, "窄侧栏展开");
     const narrow = await evalJs(layoutInfo("p1"));
-    const okNarrow = !!narrow && narrow.sideW === 210 && narrow.nameW >= 34 &&
+    const okNarrow = !!narrow && narrow.sideW === 240 && narrow.nameW >= 34 &&
       narrow.short.startsWith("q1 额度用完") && narrow.shortVisible && narrow.tagW >= 54 &&
       narrow.tagRight <= narrow.rowRight + 1 && narrow.rowSW <= narrow.rowCW + 1;
     const shotNarrow = await screenshot("side-long-light-800.png");
     check(okNarrow && shotNarrow.size > 1000,
-      "窄侧栏 210px：额度标签仍完整可读、项目名仍可见并省略、行不溢出",
+      "窄侧栏 240px：额度标签仍完整可读、项目名仍可见并省略、行不溢出",
       JSON.stringify({narrow, shotNarrow}));
 
     // 回到 900px 继续后续检查

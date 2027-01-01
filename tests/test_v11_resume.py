@@ -94,6 +94,8 @@ class QuotaResumeTest(unittest.TestCase):
         self.assertFalse(quota("claude", "> ⎿  You've hit your weekly limit · resets later"))
 
     def _tmux(self, *args, **kwargs):
+        if args and args[0] == "display-message":
+            return None
         self.tmux_calls.append(args)
         if args and args[-1] == "Down" and self.down_moves:
             self.screen = rate_limit_screen(2)

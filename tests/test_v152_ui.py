@@ -61,7 +61,10 @@ class V152UiTest(unittest.TestCase):
         self.assertIn("e.host.clientHeight", fit)
         self.assertIn("paddingBottom", fit)
         self.assertIn("Math.floor(availH / cellH)", fit)
-        self.assertRegex(fit, r"if \(ptyTerm\.rows > maxRows\) \{[\s\S]*?ptyTerm\.resize\(ptyTerm\.cols, maxRows\)")
+        self.assertRegex(fit, r"if \(ptyTerm\.cols > maxCols \|\| ptyTerm\.rows > maxRows\) \{[\s\S]*?"
+                              r"ptyTerm\.resize\(Math\.min\(ptyTerm\.cols, maxCols\), Math\.min\(ptyTerm\.rows, maxRows\)\)")
+        self.assertIn("ptyClampCols(ptyTerm.cols)", fit)
+        self.assertIn("ptyClampRows(ptyTerm.rows)", fit)
         # 只有 cols/rows 变化才发 resize
         self.assertIn('(cols !== ptySentCols || rows !== ptySentRows)', fit)
         self.assertRegex(fit, r'ptyWs\.send\(JSON\.stringify\(\{type: "resize", cols, rows\}\)\)')
@@ -136,8 +139,9 @@ class V152UiTest(unittest.TestCase):
         self.assertIn('bar.innerHTML = items.map(x => `<span>${x}</span>`).join(\'<span class="sep">·</span>\');', rs)
         self.assertIn("bar.removeAttribute(\"title\")", rs)
         # 切视图会立即重排状态栏内容
-        sv = HTML.split("function setView(m)", 1)[1].split("let keysOpen", 1)[0]
-        self.assertIn("renderStatus(selectedStatusAgent(S.agents, sel));", sv)
+        av = HTML.split("function applyViewMode(m, home)", 1)[1].split("function setView(m)", 1)[0]
+        self.assertIn("renderStatus(selectedStatusAgent(S.agents, sel));", av)
+        self.assertIn("function setView(m) {\n  return applyViewMode(m, false);\n}", HTML)
         self.assertIn("limitHtml(label, b.remaining, compact ? null : b.reset)", HTML)
         self.assertIn("limitHtml(`${tr(\"余额\")} ${bal.remaining} ${bal.currency || \"\"}`, pct, compact ? null : bal.resets_at)", HTML)
 

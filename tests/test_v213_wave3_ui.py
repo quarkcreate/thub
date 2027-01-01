@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 import util
+from test_v240_ui_budget import MAX_HTML_LINES, MAX_STYLE_BYTES
 
 ROOT = util.ROOT
 HTML = (ROOT / "ui.html").read_text(encoding="utf-8")
@@ -129,9 +130,8 @@ let wbRecipes = {project: "", taskId: "", loading: false, loaded: false, error: 
             for k in keys:
                 self.assertIn(k, d, (lang, k))
                 self.assertTrue(d[k], (lang, k))
-        self.assertLessEqual(len(CSS.encode("utf-8")), 90 * 1024, "style 超预算")
-        self.assertLessEqual(HTML.count("\n") + 1, 12600, "test_v240 行数预算")
-        self.assertLessEqual(HTML.count("\n") + 1, 12500, "旧测试行数预算")
+        self.assertLessEqual(len(CSS.encode("utf-8")), MAX_STYLE_BYTES, "style 超预算")
+        self.assertLessEqual(HTML.count("\n") + 1, MAX_HTML_LINES, "test_v240 行数预算")
 
 
 if __name__ == "__main__":

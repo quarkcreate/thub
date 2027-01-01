@@ -520,7 +520,9 @@ class PtyUnitTest(unittest.TestCase):
                 ready = json.loads(f.payload.decode())
                 break
             frames.append((f.opcode, f.payload))
-        self.assertEqual(ready, {"type": "ready", "readonly": False, "cols": 80, "rows": 24})
+        self.assertEqual({k: ready.get(k) for k in ("type", "readonly", "cols", "rows")},
+                         {"type": "ready", "readonly": False, "cols": 80, "rows": 24})
+        self.assertEqual((ready.get("client_cols"), ready.get("client_rows")), (80, 24))
         # ticket 单次：重放 403
         s2, status2, head2, rest2 = self._ws_connect(tk)
         self.assertEqual(status2, 403); s2.close()

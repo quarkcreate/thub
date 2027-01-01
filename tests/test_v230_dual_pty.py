@@ -18,7 +18,7 @@ class DualPtyTest(unittest.TestCase):
                     "splitScreen", "splitSendBtn", "splitInput", "splitBtn", "centerBody",
                     "mainPane", "termWrap", "termHost", "hqTermWrap", "hqTermHost"):
             self.assertIn(f'id="{id_}"', HTML, id_)
-        self.assertIn('<textarea id="splitInput" rows="1" placeholder="发送" aria-label="发送" autocomplete="off"></textarea>', HTML)
+        self.assertIn('<textarea id="splitInput" rows="1" placeholder="发送" aria-label="发送" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>', HTML)
         # 模式切换：默认文本；交互终端按钮/懒加载容器
         self.assertIn('id="splitModeText"', HTML)
         self.assertIn('id="splitModeTerm"', HTML)

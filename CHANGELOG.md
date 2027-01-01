@@ -1,5 +1,31 @@
 # 更新记录 / Changelog
 
+## 2.15.3（2027-01-01）
+
+**这一版重点：新 Mac 装上就能用。** v2.15.2 及更早的安装包在新 Mac 上无法使用，已全部撤下，请用这一版。
+
+### 安装和首次使用
+- 安装包自带 Python 和 tmux，不需要 Homebrew 或苹果开发者工具；支持 Apple 芯片、macOS 13 或更高版本。
+- 打开后自动完成安装，没装好会写明原因和下一步。
+- 从旧版升级会先提示，只替换程序文件，项目、设置、会话和密钥不动；中途失败退回旧版。
+- Claude Code 首次使用的几步（选主题、安全说明、信任目录）可以直接在面板里点按钮完成；设置没做完时发的消息先排队，做完自动送出。
+
+### 消息
+- 系统提醒更少、更短：同一件事不再反复提醒，总管忙时攒着合并发，已解决的自动撤掉。
+- 翻看历史时来的消息先等着，退出后再送；卡在输入框的消息会自动补发，仍不成功才提示。
+- 普通消息不再被误报成“投递失败”；待处理里可以一次把投递失败全部结案。
+
+### 面板
+- 修复终端画面错行、重行：输出停下后自动核对并重画，也可以手动点 ↻。桌面应用默认改用更稳的渲染方式。
+- 修复桌面应用里打完字点“发送”没反应、首字母被自动改成大写。
+- 电脑很忙时左侧栏不再变空白，会显示正在读取或失败原因。
+
+### 已知限制
+- 应用没有苹果开发者签名，首次打开要到“系统设置 → 隐私与安全性”点“仍要打开”。
+- 安装包只支持 Apple 芯片；Intel Mac、Linux 和 WSL 请按 README 用脚本安装。
+
+**In short:** the installer now works on a brand-new Apple silicon Mac (Python and tmux bundled), upgrades keep your projects and sessions, system reminders are fewer and shorter, and garbled terminal output, swallowed Send clicks and the blank sidebar are fixed. The app is not notarized, so the first launch needs “Open Anyway” in System Settings → Privacy & Security.
+
 ## 2.15.2（2026-12-31）
 - **新增「移除项目」（安全不删代码）**：左侧栏项目 `⋯` 菜单新增「移除项目」（`POST /api/act project_delete`），走两次 `#dConfirm` 确认与四要素提示；执行时停止该项目 `tmux` 会话并从 `projects.json` 移除，**绝不删除你的代码目录 `workdir`**（禁止移除 `hq` 大总管）。
 

@@ -36,11 +36,13 @@ const baseAgent = (name, extra = {}) => Object.assign({
 const MOCK = {acts: [], queuedItems: [], addMode: "", project: "p1"};
 function projectRows() {
   return [{name: "p1", title: "项目一", status: "active", boss: "worker", workdir: "/tmp/p1", quota: 0},
-    {name: "p2", title: "项目二", status: "active", boss: "worker", workdir: "", quota: 0}];
+    {name: "p2", title: "项目二", status: "active", boss: "worker", workdir: "", quota: 0},
+    {name: "p3", title: "项目三", status: "active", boss: "", workdir: "", quota: 0}];
 }
 function agentsFor(pr) {
   if (pr === "hq") return [baseAgent("boss", {boss: true, cwd: "/tmp/p1"})];
   if (pr === "p2") return [baseAgent("worker", {boss: true, cwd: "/tmp/p2"})];
+  if (pr === "p3") return [];
   return [baseAgent("worker", {boss: true, cwd: "/tmp/p1"}), baseAgent("other", {cwd: "/tmp/p1"})];
 }
 function stateFor(pr) {
@@ -210,9 +212,9 @@ async function main() {
       c1b.includes("已启动") && !c1b.includes(add1.name) && !c1b.includes("点“启动”"),
       "新装环境照默认值直接点创建并启动成功；提示说已启动并用显示名（不露英文名）", JSON.stringify({add1, toast: c1b}));
 
-    // 2) 项目没有工作目录：留空并提示要填
-    await evalJs(`location.hash = "#/p/p2"; true`);
-    await waitJs(`S.project === "p2" && document.querySelectorAll("#tabs .tab").length >= 1`, "切到 p2");
+    // 2) 项目没有工作目录且没有可回退的会话工作目录：留空并提示要填，不发送创建请求（v1.8.3 起会回退到会话 cwd，故用空项目 p3）
+    await evalJs(`location.hash = "#/p/p3"; true`);
+    await waitJs(`S.project === "p3"`, "切到 p3");
     await evalJs(`(async () => { await openAgent(); return true; })()`);
     const d2 = await evalJs(`({cwd: document.getElementById("aCwd").value,
       hint: getComputedStyle(document.getElementById("aCwdNeedHint")).display,

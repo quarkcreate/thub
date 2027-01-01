@@ -78,7 +78,7 @@ const server = http.createServer((req, res) => {
         chief, chief_hint: {show: false, dismissed: false}, user_unread: 2});
     }
     if (u.pathname === "/api/state") return send(state(q.get("project") && q.get("project") !== "hq" ? q.get("project") : "hq"));
-    if (u.pathname === "/api/screen") return send({text: SAMPLE, suggest: ""});
+    if (u.pathname === "/api/screen") return send({text: SAMPLE + (revision ? "\nrevision-" + revision : ""), suggest: ""});
     if (u.pathname === "/api/conversation") return send({available: true, started: true, more: true,
       messages: messages.slice(-Number(q.get("limit") || 40)).concat(revision ?
         [{kind:"ai",text:"revision-" + revision}] : [])});
@@ -142,7 +142,7 @@ async function cdp(port) {
 
 // 在页面上下文中测量，返回原始数据。准备失败单独报错，不当成旧版复现。
 function measure(home) {
-  const el = $(home ? "hqConv" : "screen");
+  const el = $(home ? "hqScreen" : "screen");
   const panel = $(home ? "homeLeft" : "center");
   const q = $(home ? "hqQueuedBox" : "queuedBox");
   const side = $("sbScroll");
@@ -205,14 +205,14 @@ async function main() {
     await cmd("Page.bringToFront");
     // 首次引导会清除地址中的参数。等它结束后再逐页导航，避免读到上一页。
     await cmd("Page.navigate",{url:base+"/#token=testtoken"});
-    await until('typeof TOKEN!=="undefined" && !!TOKEN && !!document.querySelector("#hqConv .msg")');
+    await until('typeof TOKEN!=="undefined" && !!TOKEN && !!document.getElementById("hqScreen").textContent.includes("terminal row 149")');
     let nav=0;
     async function load(home) {
       revision=0;
       const url = base + "/?run=" + (++nav);
       await cmd("Page.navigate",{url:url+(home?"#/":"#/p/main")});
       await until('location.search==="?run='+nav+'" && typeof HOME_VIEW!=="undefined" && HOME_VIEW==='+home+
-        ' && document.querySelectorAll("'+(home?"#hqConv":"#screen")+' .msg").length===40'+
+        ' && document.getElementById("'+(home?"hqScreen":"screen")+'").textContent.includes("terminal row 149")'+
         ' && document.querySelector("#sbHqInbox").textContent==="2"'+
         (home?' && document.querySelectorAll(".pendcard").length===2 && !!document.querySelector("#userInboxList .uimsg")':
           ' && !!document.querySelector("#board .card")'));
@@ -259,7 +259,7 @@ async function main() {
           check(label+"任务抽屉能展开长列表再关闭",first.boardClosed && board,{board,closed:first.boardClosed});
         }
         // 使用既有横幅位置模拟高 72px 的状态变化，量实际视口变化与底部距离。
-        const el = home?'$("hqConv")':'$("screen")';
+        const el = home?'$("hqScreen")':'$("screen")';
         const draw = home?"drawHqScreen()":"drawScreen()";
         const stats = () => evalJs('((e)=>[e.clientHeight,e.scrollTop,e.scrollHeight-e.scrollTop-e.clientHeight])('+el+')');
         await evalJs('scrollToBottom('+el+')');
@@ -290,13 +290,16 @@ async function main() {
         await evalJs(draw); await frame();
         const after = await stats();
         const held = await evalJs('!'+el+'.textContent.includes("revision-2")');
+        const hintUp = await evalJs('getComputedStyle(document.getElementById("'+(home?"hqNewHint":"newHint")+'")).display !== "none"');
         await resize(0);
-        const anchor = await evalJs('(async e=>{const a=e.querySelector(".msg"), y=a.getBoundingClientRect().top;'+
-          'await loadEarlier(e.querySelector(".convmore button"));const rows=[...e.querySelectorAll(".msg")];'+
-          'const i=rows.findIndex(x=>x.textContent===a.textContent);return [i,i<0?null:rows[i].getBoundingClientRect().top-y]})('+el+')');
-        check(label+"排队展开收起后上翻、横幅变化及前插历史保持原位置",
-          before[0]-queueReading[0]>40 && Math.abs(queueReading[1]-before[1])<2 && held && Math.abs(before[1]-after[1])<2 &&
-          anchor[0]>0 && Math.abs(anchor[1])<2,{before,queueReading,after,held,anchor});
+        await evalJs('document.getElementById("'+(home?"hqNewHint":"newHint")+'").click()');
+        await until('document.getElementById("'+(home?"hqScreen":"screen")+'").textContent.includes("revision-2")');
+        await frame();
+        const endStats = await stats();
+        check(label+"排队展开收起后上翻、横幅变化保持位置，点新内容提示后贴底显示",
+          before[0]-queueReading[0]>40 && Math.abs(queueReading[1]-before[1])<2 && held && hintUp &&
+          Math.abs(before[1]-after[1])<2 && endStats[2] < 2,
+          {before,queueReading,after,held,hintUp,endStats});
         await evalJs('$("'+queue+'").querySelector("summary")?.click();'+
           (home?'$("userInboxBox").querySelector("summary")?.click();document.querySelector("#pendingFold summary")?.click()':'$("taskSummary")?.click()'));
         await checkErrors();

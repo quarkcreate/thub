@@ -283,7 +283,7 @@ class CopyBackendTest(unittest.TestCase):
         self.assertEqual(jp["items"][0]["status_label"], "已发出，等待送达")
         self.assertNotIn("待确认", jp["items"][0]["status_label"])
         sends = []
-        self.ui.tmux = lambda *a, **k: sends.append(a)
+        self.ui.tmux = lambda *a, **k: (sends.append(a), subprocess.CompletedProcess(a, 0, "", ""))[1]
         msg = self.ui.action({"act": "key", "name": "w", "key": "esc"})
         self.assertNotEqual(msg, "ok")
         self.assertIn("Esc", msg)
